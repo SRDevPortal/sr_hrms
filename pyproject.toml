@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=61,<81"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sr_hrms"
+authors = [{name = "Multi Company HRMS Contributors"}]
+description = "A standalone, company-isolated employee profile application for Frappe v15"
+requires-python = ">=3.10"
+dynamic = ["version"]
+dependencies = ["setuptools>=61,<81"]
+
+[tool.setuptools.dynamic]
+version = {attr = "sr_hrms.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["sr_hrms*"]
+namespaces = false
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["sr_hrms/tests"]
+python_files = ["test_*.py"]

@@ -1,0 +1,15 @@
+{
+ "color": "#e67e22",
+ "docstatus": 0,
+ "doctype": "Number Card",
+ "document_type": "Leave Application HRO",
+ "filters_json": "[[\"Leave Application HRO\",\"status\",\"=\",\"Pending Approval\"]]",
+ "function": "Count",
+ "is_public": 1,
+ "is_standard": 1,
+ "label": "Pending Leave Applications HRO",
+ "module": "SR HRMS",
+ "name": "Pending Leave Applications HRO",
+ "show_percentage_stats": 0,
+ "type": "Document Type"
+}

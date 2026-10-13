@@ -1,0 +1,224 @@
+{
+ "doctype": "DocType",
+ "name": "Leave Monthly Settlement HRO",
+ "module": "SR HRMS",
+ "engine": "InnoDB",
+ "autoname": "hash",
+ "field_order": [
+  "settlement_key",
+  "employee",
+  "employee_name",
+  "company",
+  "allocation",
+  "leave_type",
+  "month",
+  "policy_version",
+  "status",
+  "opening",
+  "earned",
+  "used",
+  "encashed_days",
+  "carry_forward_days",
+  "expired_days",
+  "closing",
+  "daily_rate",
+  "amount",
+  "calculation",
+  "target_allocation",
+  "posted_by",
+  "posted_on",
+  "cancellation_reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "settlement_key",
+   "fieldtype": "Data",
+   "label": "Settlement Key",
+   "unique": 1,
+   "reqd": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Employee HRO",
+   "options": "Employee HRO",
+   "reqd": 1,
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "label": "Employee HRO Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company HRO",
+   "options": "Company HRO",
+   "reqd": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "allocation",
+   "fieldtype": "Link",
+   "label": "Leave Allocation HRO",
+   "options": "Leave Allocation HRO",
+   "reqd": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "leave_type",
+   "fieldtype": "Link",
+   "label": "Leave Type HRO",
+   "options": "Leave Type HRO",
+   "reqd": 1,
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "month",
+   "fieldtype": "Date",
+   "label": "Month",
+   "reqd": 1,
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "policy_version",
+   "fieldtype": "Link",
+   "label": "Policy Version",
+   "options": "HR Policy Settings HRO",
+   "reqd": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Posted\nCancelled",
+   "default": "Posted",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "opening",
+   "fieldtype": "Float",
+   "label": "Opening Ledger Balance",
+   "read_only": 1
+  },
+  {
+   "fieldname": "earned",
+   "fieldtype": "Float",
+   "label": "Credits / Adjustments",
+   "read_only": 1
+  },
+  {
+   "fieldname": "used",
+   "fieldtype": "Float",
+   "label": "Debits / Leave Used",
+   "read_only": 1
+  },
+  {
+   "fieldname": "encashed_days",
+   "fieldtype": "Float",
+   "label": "Encashed Days",
+   "read_only": 1
+  },
+  {
+   "fieldname": "carry_forward_days",
+   "fieldtype": "Float",
+   "label": "Transferred to Next Period",
+   "read_only": 1
+  },
+  {
+   "fieldname": "expired_days",
+   "fieldtype": "Float",
+   "label": "Expired at Period End",
+   "read_only": 1
+  },
+  {
+   "fieldname": "closing",
+   "fieldtype": "Float",
+   "label": "Closing Ledger Balance",
+   "read_only": 1
+  },
+  {
+   "fieldname": "daily_rate",
+   "fieldtype": "Currency",
+   "label": "Daily Rate",
+   "read_only": 1
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Encashment Amount",
+   "read_only": 1
+  },
+  {
+   "fieldname": "calculation",
+   "fieldtype": "Small Text",
+   "label": "Calculation Evidence",
+   "read_only": 1
+  },
+  {
+   "fieldname": "target_allocation",
+   "fieldtype": "Link",
+   "label": "Next Period Allocation",
+   "options": "Leave Allocation HRO",
+   "read_only": 1
+  },
+  {
+   "fieldname": "posted_by",
+   "fieldtype": "Link",
+   "label": "Posted By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "posted_on",
+   "fieldtype": "Datetime",
+   "label": "Posted On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cancellation_reason",
+   "fieldtype": "Small Text",
+   "label": "Cancellation Reason",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Admin HRO",
+   "read": 1,
+   "select": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "HR HRO",
+   "read": 1,
+   "select": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "HR Manager HRO",
+   "read": 1,
+   "select": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "select": 1,
+   "report": 1,
+   "export": 1
+  }
+ ],
+ "track_changes": 1
+}

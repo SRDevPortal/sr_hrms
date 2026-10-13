@@ -1,0 +1,160 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "format:APL-{YYYY}-{#####}",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "run_section",
+  "company",
+  "from_date",
+  "to_date",
+  "trigger_type",
+  "status",
+  "timing_section",
+  "started_on",
+  "completed_on",
+  "counts_section",
+  "total_employees",
+  "successful_count",
+  "skipped_count",
+  "failed_count",
+  "errors_section",
+  "processing_errors"
+ ],
+ "fields": [
+  {
+   "fieldname": "run_section",
+   "fieldtype": "Section Break",
+   "label": "Attendance HRO Processing Run"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company HRO",
+   "options": "Company HRO",
+   "reqd": 1
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "From Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "To Date",
+   "reqd": 1
+  },
+  {
+   "default": "Manual",
+   "fieldname": "trigger_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Trigger Type",
+   "options": "Scheduled\nManual\nImport\nRecalculation",
+   "reqd": 1
+  },
+  {
+   "default": "Queued",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Queued\nRunning\nCompleted\nCompleted with Errors\nFailed",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "timing_section",
+   "fieldtype": "Section Break",
+   "label": "Timing"
+  },
+  {
+   "fieldname": "started_on",
+   "fieldtype": "Datetime",
+   "label": "Started On"
+  },
+  {
+   "fieldname": "completed_on",
+   "fieldtype": "Datetime",
+   "label": "Completed On"
+  },
+  {
+   "fieldname": "counts_section",
+   "fieldtype": "Section Break",
+   "label": "Results"
+  },
+  {
+   "default": "0",
+   "fieldname": "total_employees",
+   "fieldtype": "Int",
+   "label": "Employee HRO Days Evaluated",
+   "description": "One evaluation per employee per date; this is not a count of distinct employees."
+  },
+  {
+   "default": "0",
+   "fieldname": "successful_count",
+   "fieldtype": "Int",
+   "label": "Successful"
+  },
+  {
+   "default": "0",
+   "fieldname": "skipped_count",
+   "fieldtype": "Int",
+   "label": "Skipped"
+  },
+  {
+   "default": "0",
+   "fieldname": "failed_count",
+   "fieldtype": "Int",
+   "label": "Failed"
+  },
+  {
+   "fieldname": "errors_section",
+   "fieldtype": "Section Break",
+   "label": "Processing Errors"
+  },
+  {
+   "fieldname": "processing_errors",
+   "fieldtype": "Table",
+   "label": "Processing Errors",
+   "options": "Attendance Processing Error HRO"
+  }
+ ],
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Attendance Processing Log HRO",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "HR Manager HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "role": "HR User HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "role": "HR HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "role": "Admin HRO",
+   "select": 1
+  }
+ ],
+ "search_fields": "company,trigger_type,status",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "track_changes": 1
+}

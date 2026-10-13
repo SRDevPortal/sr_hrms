@@ -1,0 +1,75 @@
+"""Admin HRO-reviewed backfill of existing employee accounts."""
+import frappe
+from frappe import _
+
+from sr_hrms.services.employee_login import provision_user_employee
+from sr_hrms.single_company import company, _employee_sync_user
+
+
+def eligible_user(user):
+    return (user.name not in {'Administrator', 'Guest'} and user.enabled
+            and user.user_type == 'System User'
+            and user.get('hro_role') in (None, '', 'Employee HRO')
+            and not ({'HR HRO', 'Admin HRO'} & {r.role for r in user.roles}))
+
+
+def require_sync_admin():
+    if frappe.session.user != 'Administrator' and not ({'HR HRO', 'Admin HRO'} & set(frappe.get_roles())):
+        frappe.throw(_('Only HR HRO or Admin HRO can sync employees.'), frappe.PermissionError)
+    if not company():
+        frappe.throw(_('Configure the SR HRMS company before syncing users.'))
+
+
+@frappe.whitelist(methods=['GET'])
+def preview():
+    require_sync_admin()
+    users = frappe.get_all('User', filters={'enabled': 1, 'hro_role': 'Employee HRO',
+                                           'name': ['not in', ['Administrator', 'Guest']]},
+                           fields=['name', 'full_name'], order_by='name')
+    linked = set(frappe.get_all('Employee HRO', filters={'user_id': ['is', 'set']}, pluck='user_id'))
+    return {'users': [user for user in users if user.name not in linked],
+            'already_linked': sum(user.name in linked for user in users)}
+
+
+@frappe.whitelist(methods=['POST'])
+def sync(users):
+    require_sync_admin()
+    if isinstance(users, str):
+        users = frappe.parse_json(users)
+    if not isinstance(users, list) or not users or len(users) > 100 or any(not isinstance(u, str) for u in users):
+        frappe.throw(_('Select between 1 and 100 users to sync.'))
+    results = []
+    for email in sorted(set(users)):
+        frappe.db.savepoint('user_employee_sync')
+        token = None
+        try:
+            # Recheck eligibility under the same lock used by automatic onboarding.
+            frappe.db.sql('SELECT name FROM `tabUser` WHERE name=%s FOR UPDATE', email)
+            if not frappe.db.exists('User', email):
+                results.append({'user': email, 'status': 'skipped', 'reason': _('User no longer exists.')})
+                continue
+            user = frappe.get_doc('User', email)
+            if not eligible_user(user):
+                results.append({'user': email, 'status': 'skipped', 'reason': _('User is no longer eligible.')})
+                continue
+            token = _employee_sync_user.set(user)
+            if not user.hro_role:
+                user.hro_role = 'Employee HRO'
+                user.save(ignore_permissions=True)
+            if frappe.db.exists('Employee HRO', {'user_id': email}):
+                results.append({'user': email, 'status': 'skipped', 'reason': _('Already linked.')})
+                continue
+            existing = frappe.db.exists('Employee HRO', {'login_email': email})
+            employee = provision_user_employee(user)
+            results.append({'user': email, 'status': 'linked' if existing else 'created', 'employee': employee})
+        except Exception:
+            frappe.db.rollback(save_point='user_employee_sync')
+            frappe.log_error(title='User to Employee HRO sync failed')
+            results.append({'user': email, 'status': 'failed',
+                            'reason': _('Could not sync this user. Ask Admin HRO to review the Error Log and existing Employee HRO mapping.')})
+        finally:
+            if token is not None:
+                _employee_sync_user.reset(token)
+    return {'results': results,
+            'counts': {status: sum(row['status'] == status for row in results)
+                       for status in ('created', 'linked', 'skipped', 'failed')}}

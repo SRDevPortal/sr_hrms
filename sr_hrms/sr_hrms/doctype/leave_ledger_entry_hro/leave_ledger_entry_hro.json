@@ -1,0 +1,160 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "format:LLE-{YYYY}-{#####}",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "ledger_section",
+  "employee",
+  "employee_name",
+  "company",
+  "leave_type",
+  "posting_date",
+  "transaction_type",
+  "leaves",
+  "allocation",
+  "balance_after_transaction",
+  "reference_section",
+  "reference_doctype",
+  "reference_name",
+  "remarks"
+ ],
+ "fields": [
+  {
+   "fieldname": "ledger_section",
+   "fieldtype": "Section Break",
+   "label": "Leave Ledger Entry HRO"
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Employee HRO",
+   "options": "Employee HRO",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "employee.full_name",
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Employee HRO Name",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "employee.company",
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company HRO",
+   "options": "Company HRO",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "leave_type",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Leave Type HRO",
+   "options": "Leave Type HRO",
+   "reqd": 1
+  },
+  {
+   "default": "Today",
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Posting Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "transaction_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Transaction Type",
+   "options": "Allocation\nApplication\nCancellation\nAdjustment\nExpiry\nEncashment\nAccrual",
+   "reqd": 1
+  },
+  {
+   "fieldname": "leaves",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Leaves",
+   "precision": "2",
+   "reqd": 1
+  },
+  {
+   "fieldname": "allocation",
+   "fieldtype": "Link",
+   "label": "Leave Allocation HRO",
+   "options": "Leave Allocation HRO"
+  },
+  {
+   "fieldname": "balance_after_transaction",
+   "fieldtype": "Float",
+   "label": "Balance After Transaction",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reference_section",
+   "fieldtype": "Section Break",
+   "label": "Reference"
+  },
+  {
+   "fieldname": "reference_doctype",
+   "fieldtype": "Link",
+   "label": "Reference DocType",
+   "options": "DocType"
+  },
+  {
+   "fieldname": "reference_name",
+   "fieldtype": "Dynamic Link",
+   "label": "Reference Name",
+   "options": "reference_doctype"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
+  }
+ ],
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Leave Ledger Entry HRO",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "HR Manager HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "role": "HR User HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "role": "Employee HRO"
+  },
+  {
+   "read": 1,
+   "role": "HR HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "role": "Admin HRO",
+   "select": 1
+  }
+ ],
+ "search_fields": "employee_name,employee,leave_type,company,reference_name",
+ "sort_field": "posting_date",
+ "sort_order": "DESC",
+ "title_field": "employee_name",
+ "track_changes": 1
+}

@@ -1,0 +1,38 @@
+<style>
+.print-format { font-family: Arial, sans-serif; font-size: 10pt; color: #17212b; }
+.hrms-payslip { width: 100%; }
+.hrms-payslip h1 { font-size: 20pt; margin-bottom: 4px; }
+.hrms-payslip h2 { font-size: 12pt; margin: 20px 0 8px; }
+.hrms-payslip table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.hrms-payslip th, .hrms-payslip td { padding: 7px; border-bottom: 1px solid #dce1e5; overflow-wrap: break-word; word-wrap: break-word; }
+.hrms-payslip th { background: #eef2f5; }
+.hrms-payslip .amount { width: 30%; text-align: right; white-space: nowrap; }
+.hrms-payslip tr { page-break-inside: avoid; }
+.hrms-payslip thead { display: table-header-group; }
+.hrms-payslip .total { font-weight: bold; background: #eef2f5; }
+.hrms-payslip .summary { page-break-inside: avoid; margin-top: 20px; }
+</style>
+<div class="hrms-payslip">
+  <h1>{{ _("Payslip") }}</h1>
+  <p>{{ doc.company | e }}</p>
+  <p>{{ doc.employee_name | e }} &middot; {{ doc.employee | e }}</p>
+  <p>{{ doc.get_formatted("start_date") }} - {{ doc.get_formatted("end_date") }}<br>
+    {{ _("Reference") }}: {{ doc.name | e }} &middot; {{ doc.status | e }}<br>
+    {{ _("Currency") }}: {{ doc.currency | e }} &middot; {{ _("Payable days") }}: {{ doc.payable_days }}</p>
+  {% for label, rows in [("Earnings", doc.earnings), ("Deductions", doc.deductions)] %}
+  <h2>{{ _(label) }}</h2>
+  <table>
+    <thead><tr><th>{{ _("Component") }}</th><th class="amount">{{ _("Amount") }} ({{ doc.currency | e }})</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+      <tr><td>{{ (row.component_name or row.salary_component) | e }}</td><td class="amount">{{ frappe.format(row.amount, {"fieldtype": "Float", "precision": 2}) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endfor %}
+  <table class="summary">
+    <tr><td>{{ _("Gross pay") }}</td><td class="amount">{{ doc.get_formatted("gross_pay") }}</td></tr>
+    <tr><td>{{ _("Total deductions") }}</td><td class="amount">{{ doc.get_formatted("total_deduction") }}</td></tr>
+    <tr class="total"><td>{{ _("Net pay") }}</td><td class="amount">{{ doc.get_formatted("net_pay") }}</td></tr>
+  </table>
+</div>

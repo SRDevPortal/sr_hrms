@@ -1,0 +1,1 @@
+frappe.ui.form.on('Leave Monthly Settlement HRO',{refresh(frm){if(frm.doc.status==='Posted')frm.add_custom_button(__('Cancel settlement'),()=>frappe.prompt({fieldname:'reason',fieldtype:'Small Text',label:'Reason',reqd:1},v=>frm.call('cancel_settlement',{reason:v.reason}).then(()=>frm.reload_doc())));}});

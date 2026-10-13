@@ -1,0 +1,429 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "employee_section",
+  "employee",
+  "employee_name",
+  "company",
+  "salary_section",
+  "salary_structure",
+  "salary_basis",
+  "annual_ctc",
+  "monthly_gross",
+  "base_salary",
+  "currency",
+  "from_date",
+  "to_date",
+  "status",
+  "payroll_setup_section",
+  "manage_payroll_profile",
+  "payroll_payment_mode",
+  "payroll_pf_applicable",
+  "payroll_pf_percent",
+  "payroll_pf_wage_limit_applicable",
+  "payroll_pf_wage_limit",
+  "payroll_tds_applicable",
+  "payroll_tds_monthly_amount",
+  "payroll_tax_regime",
+  "payroll_professional_tax_applicable",
+  "payroll_esi_applicable",
+  "payroll_remarks",
+  "statutory_section",
+  "pf_override_method",
+  "pf_override_rate",
+  "pf_override_wage_limit",
+  "pf_override_amount",
+  "tds_override_method",
+  "tds_override_amount",
+  "override_section",
+  "rule_overrides",
+  "governance_section",
+  "change_reason",
+  "submitted_by",
+  "submitted_on",
+  "approved_by",
+  "approved_on",
+  "rejection_reason",
+  "monthly_basic_pay"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee_section",
+   "fieldtype": "Section Break",
+   "label": "1. Choose employee"
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Employee HRO",
+   "options": "Employee HRO",
+   "reqd": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Employee HRO Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company HRO",
+   "options": "Company HRO",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "salary_section",
+   "fieldtype": "Section Break",
+   "label": "2. Set salary and start date"
+  },
+  {
+   "fieldname": "salary_structure",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Salary Breakup Template",
+   "options": "Salary Structure HRO",
+   "reqd": 1,
+   "description": "Choose the company salary structure containing earnings and deduction rules."
+  },
+  {
+   "default": "Monthly Gross",
+   "fieldname": "salary_basis",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Enter salary as",
+   "options": "Annual CTC\nMonthly Gross",
+   "reqd": 1,
+   "description": "Choose Monthly Gross for monthly salary before deductions, or Annual CTC for the agreed yearly amount."
+  },
+  {
+   "depends_on": "eval:doc.salary_basis == 'Annual CTC'",
+   "fieldname": "annual_ctc",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "in_list_view": 1,
+   "label": "Annual CTC",
+   "description": "Enter the agreed annual CTC from the offer letter."
+  },
+  {
+   "depends_on": "eval:doc.salary_basis == 'Monthly Gross'",
+   "fieldname": "monthly_gross",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "in_list_view": 1,
+   "label": "Monthly Salary Before Deductions",
+   "description": "Use the agreed gross salary from the offer letter, for example 30000. This is not take-home pay."
+  },
+  {
+   "fieldname": "base_salary",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "hidden": 1,
+   "label": "Legacy Base Salary",
+   "read_only": 1
+  },
+  {
+   "default": "INR",
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency"
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Salary Start Date",
+   "reqd": 1,
+   "description": "The date this salary starts applying."
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "label": "Salary End Date (optional)",
+   "description": "Leave blank until this salary has a known end date."
+  },
+  {
+   "default": "Active",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Draft\nPending Approval\nApproved\nRejected\nRetired\nActive\nInactive",
+   "reqd": 1
+  },
+  {
+   "description": "Advanced overrides for the configurable payroll engine. These override the corresponding PF/TDS calculation; Payment & deductions above maintains the required payroll profile.",
+   "fieldname": "statutory_section",
+   "fieldtype": "Section Break",
+   "label": "Advanced: employee-specific PF and TDS",
+   "collapsible": 1,
+   "collapsible_depends_on": "eval:(doc.pf_override_method && doc.pf_override_method != 'Company Rule') || (doc.tds_override_method && doc.tds_override_method != 'Automatic')"
+  },
+  {
+   "default": "Company Rule",
+   "description": "Choose exactly how employee PF is calculated for this employee.",
+   "fieldname": "pf_override_method",
+   "fieldtype": "Select",
+   "label": "PF Calculation",
+   "options": "Company Rule\nNot Applicable\nFixed Employee Contribution\nPercentage of Basic\nPercentage of Gross",
+   "reqd": 1
+  },
+  {
+   "depends_on": "eval:['Percentage of Basic','Percentage of Gross'].includes(doc.pf_override_method)",
+   "description": "Enter the employee-specific rate. No rate is assumed by the system.",
+   "fieldname": "pf_override_rate",
+   "fieldtype": "Percent",
+   "label": "PF Rate"
+  },
+  {
+   "depends_on": "eval:['Percentage of Basic','Percentage of Gross'].includes(doc.pf_override_method)",
+   "description": "Optional cap on the selected PF base. Leave zero for no cap.",
+   "fieldname": "pf_override_wage_limit",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "PF Wage Limit"
+  },
+  {
+   "depends_on": "eval:doc.pf_override_method=='Fixed Employee Contribution'",
+   "description": "Exact monthly employee PF deduction before payroll proration.",
+   "fieldname": "pf_override_amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "Fixed Employee HRO PF"
+  },
+  {
+   "default": "Automatic",
+   "description": "Automatic uses the approved tax declaration and effective tax rules.",
+   "fieldname": "tds_override_method",
+   "fieldtype": "Select",
+   "label": "TDS Calculation",
+   "options": "Automatic\nNot Applicable\nFixed Monthly Amount",
+   "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.tds_override_method=='Fixed Monthly Amount'",
+   "description": "Exact monthly TDS deduction for this employee.",
+   "fieldname": "tds_override_amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "Fixed Monthly TDS"
+  },
+  {
+   "fieldname": "override_section",
+   "fieldtype": "Section Break",
+   "label": "Advanced: custom salary rules",
+   "collapsible": 1,
+   "collapsible_depends_on": "eval:doc.rule_overrides && doc.rule_overrides.length"
+  },
+  {
+   "fieldname": "rule_overrides",
+   "fieldtype": "Table",
+   "label": "Rule Overrides",
+   "options": "Salary Assignment Override HRO"
+  },
+  {
+   "fieldname": "governance_section",
+   "fieldtype": "Section Break",
+   "label": "3. Reason and approval details"
+  },
+  {
+   "fieldname": "change_reason",
+   "fieldtype": "Small Text",
+   "label": "Why are you setting or changing this salary?",
+   "description": "For example: Initial salary assignment, Annual increment, or Promotion."
+  },
+  {
+   "fieldname": "submitted_by",
+   "fieldtype": "Link",
+   "label": "Submitted By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "submitted_on",
+   "fieldtype": "Datetime",
+   "label": "Submitted On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_on",
+   "fieldtype": "Datetime",
+   "label": "Approved On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rejection_reason",
+   "fieldtype": "Small Text",
+   "label": "Rejection Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "monthly_basic_pay",
+   "fieldtype": "Currency",
+   "label": "Monthly Basic Pay for Benefit Calculations",
+   "description": "Approved unprorated Basic amount. Required only when HR Policy Settings HRO use Basic for leave encashment / holiday pay."
+  },
+  {
+   "fieldname": "payroll_setup_section",
+   "fieldtype": "Section Break",
+   "label": "3. Payment & deductions",
+   "description": "Configure payroll here. Settings take effect when this salary is Active or Approved; draft settings do not change payroll."
+  },
+  {
+   "fieldname": "manage_payroll_profile",
+   "fieldtype": "Check",
+   "label": "Manage payment & deductions with this salary",
+   "default": "0",
+   "description": "Enable to save payment and deduction settings together with this salary. Existing profiles remain unchanged until enabled."
+  },
+  {
+   "fieldname": "payroll_payment_mode",
+   "fieldtype": "Select",
+   "label": "How will salary be paid?",
+   "options": "\nBank Transfer\nCheque\nCash",
+   "description": "Records the payment method. Saving this form does not transfer money.",
+   "depends_on": "eval:doc.manage_payroll_profile"
+  },
+  {
+   "default": "1",
+   "fieldname": "payroll_pf_applicable",
+   "fieldtype": "Check",
+   "label": "Deduct PF for this employee",
+   "description": "Use the PF settings confirmed by your payroll/accounts team.",
+   "depends_on": "eval:doc.manage_payroll_profile"
+  },
+  {
+   "default": "0",
+   "fieldname": "payroll_pf_percent",
+   "fieldtype": "Percent",
+   "label": "PF Deduction Rate (%)",
+   "depends_on": "eval:doc.manage_payroll_profile && doc.payroll_pf_applicable",
+   "description": "Enter the confirmed percentage. A positive rate is required when PF is enabled."
+  },
+  {
+   "default": "1",
+   "fieldname": "payroll_pf_wage_limit_applicable",
+   "fieldtype": "Check",
+   "label": "Apply a limit to wages used for PF",
+   "depends_on": "eval:doc.manage_payroll_profile && doc.payroll_pf_applicable"
+  },
+  {
+   "default": "0",
+   "fieldname": "payroll_pf_wage_limit",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "PF Wage Limit (INR)",
+   "depends_on": "eval:doc.manage_payroll_profile && doc.payroll_pf_applicable && doc.payroll_pf_wage_limit_applicable",
+   "description": "Maximum wage amount used for PF calculation; this is not the deduction amount."
+  },
+  {
+   "default": "0",
+   "fieldname": "payroll_tds_applicable",
+   "fieldtype": "Check",
+   "label": "Deduct income tax (TDS)",
+   "description": "Enable when income tax deductions apply to this employee.",
+   "depends_on": "eval:doc.manage_payroll_profile"
+  },
+  {
+   "default": "0",
+   "fieldname": "payroll_tds_monthly_amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "Monthly TDS Amount (INR)",
+   "depends_on": "eval:doc.manage_payroll_profile && doc.payroll_tds_applicable",
+   "description": "Enter the monthly deduction confirmed by payroll/accounts."
+  },
+  {
+   "fieldname": "payroll_tax_regime",
+   "fieldtype": "Data",
+   "label": "Tax Regime",
+   "description": "Employee HRO-selected tax regime, for example New or Old.",
+   "depends_on": "eval:doc.manage_payroll_profile"
+  },
+  {
+   "default": "0",
+   "fieldname": "payroll_professional_tax_applicable",
+   "fieldtype": "Check",
+   "label": "Professional Tax applies",
+   "depends_on": "eval:doc.manage_payroll_profile"
+  },
+  {
+   "default": "0",
+   "fieldname": "payroll_esi_applicable",
+   "fieldtype": "Check",
+   "label": "Employee HRO State Insurance (ESI) applies",
+   "depends_on": "eval:doc.manage_payroll_profile"
+  },
+  {
+   "fieldname": "payroll_remarks",
+   "fieldtype": "Small Text",
+   "label": "Notes (optional)",
+   "depends_on": "eval:doc.manage_payroll_profile"
+  }
+ ],
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Salary Structure Assignment HRO",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR Manager HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Accounts Manager HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "HR User HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "role": "Accounts User HRO",
+   "select": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Admin HRO",
+   "select": 1,
+   "write": 1
+  }
+ ],
+ "search_fields": "employee,employee_name,company,salary_structure",
+ "sort_field": "from_date",
+ "sort_order": "DESC",
+ "track_changes": 1
+}

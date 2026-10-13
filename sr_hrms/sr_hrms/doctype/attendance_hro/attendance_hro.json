@@ -1,0 +1,265 @@
+{
+ "actions": [],
+ "allow_import": 1,
+ "allow_rename": 0,
+ "autoname": "format:ATT-{YYYY}-{#####}",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "identity_section",
+  "employee",
+  "employee_name",
+  "company",
+  "attendance_date",
+  "attendance_status",
+  "assignment_section",
+  "shift_type",
+  "work_schedule",
+  "timing_section",
+  "first_checkin",
+  "last_checkout",
+  "manual_in_time",
+  "manual_out_time",
+  "manual_break_minutes",
+  "working_hours",
+  "flags_column",
+  "late_entry",
+  "early_exit",
+  "overtime_minutes",
+  "processing_section",
+  "source",
+  "processing_status",
+  "attendance_request",
+  "regularization_request",
+  "processing_log",
+  "remarks"
+ ],
+ "fields": [
+  {
+   "fieldname": "identity_section",
+   "fieldtype": "Section Break",
+   "label": "Attendance HRO"
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Employee HRO",
+   "options": "Employee HRO",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "employee.full_name",
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Employee HRO Name",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "employee.company",
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company HRO",
+   "options": "Company HRO",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "default": "Today",
+   "fieldname": "attendance_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Attendance HRO Date",
+   "reqd": 1
+  },
+  {
+   "default": "Present",
+   "fieldname": "attendance_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Attendance HRO Status",
+   "options": "Present\nAbsent\nHalf Day\nOn Leave\nWork From Home\nOn Duty\nField Work\nTraining\nWeekly Off\nHoliday HRO",
+   "reqd": 1
+  },
+  {
+   "fieldname": "assignment_section",
+   "fieldtype": "Section Break",
+   "label": "Schedule and Shift"
+  },
+  {
+   "fieldname": "shift_type",
+   "fieldtype": "Link",
+   "label": "Shift Type HRO",
+   "options": "Shift Type HRO"
+  },
+  {
+   "fieldname": "work_schedule",
+   "fieldtype": "Link",
+   "label": "Work Schedule HRO",
+   "options": "Work Schedule HRO"
+  },
+  {
+   "fieldname": "timing_section",
+   "fieldtype": "Section Break",
+   "label": "Working Time"
+  },
+  {
+   "fieldname": "first_checkin",
+   "fieldtype": "Link",
+   "label": "First Check-in",
+   "options": "Employee Checkin HRO"
+  },
+  {
+   "fieldname": "last_checkout",
+   "fieldtype": "Link",
+   "label": "Last Check-out",
+   "options": "Employee Checkin HRO"
+  },
+  {
+   "fieldname": "working_hours",
+   "fieldtype": "Float",
+   "label": "Working Hours",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "flags_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "late_entry",
+   "fieldtype": "Check",
+   "label": "Late Entry"
+  },
+  {
+   "default": "0",
+   "fieldname": "early_exit",
+   "fieldtype": "Check",
+   "label": "Early Exit"
+  },
+  {
+   "default": "0",
+   "fieldname": "overtime_minutes",
+   "fieldtype": "Int",
+   "label": "Overtime Minutes"
+  },
+  {
+   "fieldname": "processing_section",
+   "fieldtype": "Section Break",
+   "label": "Processing and Audit"
+  },
+  {
+   "default": "Manual",
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Source",
+   "options": "Automatic\nManual\nAttendance Request HRO\nLeave\nRegularization",
+   "reqd": 1
+  },
+  {
+   "default": "Draft",
+   "fieldname": "processing_status",
+   "fieldtype": "Select",
+   "label": "Processing Status",
+   "options": "Draft\nProcessed\nException\nManual Override\nLocked",
+   "reqd": 1
+  },
+  {
+   "fieldname": "attendance_request",
+   "fieldtype": "Link",
+   "label": "Attendance Request HRO",
+   "options": "Attendance Request HRO",
+   "read_only": 1
+  },
+  {
+   "fieldname": "regularization_request",
+   "fieldtype": "Link",
+   "label": "Regularization Request",
+   "options": "Attendance Regularization HRO",
+   "read_only": 1
+  },
+  {
+   "fieldname": "processing_log",
+   "fieldtype": "Link",
+   "label": "Processing Log",
+   "options": "Attendance Processing Log HRO",
+   "read_only": 1
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
+  },
+  {
+   "fieldname": "manual_in_time",
+   "label": "HR HRO Manual In",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "description": "Recorded by HR HRO using Mark Attendance HRO. Original device punches are preserved."
+  },
+  {
+   "fieldname": "manual_out_time",
+   "label": "HR HRO Manual Out",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "description": "Recorded by HR HRO using Mark Attendance HRO. Original device punches are preserved."
+  },
+  {
+   "fieldname": "manual_break_minutes",
+   "label": "Unpaid Break Minutes",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "description": "Recorded by HR HRO using Mark Attendance HRO. Original device punches are preserved."
+  }
+ ],
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Attendance HRO",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR Manager HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR User HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Employee HRO"
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Admin HRO",
+   "select": 1,
+   "write": 1
+  }
+ ],
+ "search_fields": "attendance_date,attendance_status,employee_name,company",
+ "sort_field": "attendance_date",
+ "sort_order": "DESC",
+ "title_field": "employee_name",
+ "track_changes": 1
+}

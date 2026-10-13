@@ -1,0 +1,230 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "identity_section",
+  "employee",
+  "employee_name",
+  "company",
+  "financial_year_start",
+  "financial_year_end",
+  "tax_regime",
+  "status",
+  "amount_section",
+  "annual_exemptions",
+  "annual_deductions",
+  "standard_deduction",
+  "previous_employer_income",
+  "previous_employer_tds",
+  "surcharge_rate",
+  "governance_section",
+  "change_reason",
+  "submitted_by",
+  "submitted_on",
+  "approved_by",
+  "approved_on",
+  "rejection_reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "identity_section",
+   "fieldtype": "Section Break",
+   "label": "Employee HRO Tax Declaration"
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Employee HRO",
+   "options": "Employee HRO",
+   "reqd": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "label": "Employee HRO Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company HRO",
+   "options": "Company HRO",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "financial_year_start",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Financial Year Start",
+   "reqd": 1
+  },
+  {
+   "fieldname": "financial_year_end",
+   "fieldtype": "Date",
+   "label": "Financial Year End",
+   "reqd": 1
+  },
+  {
+   "default": "New",
+   "fieldname": "tax_regime",
+   "fieldtype": "Select",
+   "label": "Tax Regime",
+   "options": "New\nOld",
+   "reqd": 1
+  },
+  {
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Draft\nPending Approval\nApproved\nRejected\nRetired",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "amount_section",
+   "fieldtype": "Section Break",
+   "label": "Approved Annual Amounts"
+  },
+  {
+   "default": "0",
+   "fieldname": "annual_exemptions",
+   "fieldtype": "Currency",
+   "label": "Annual Exemptions"
+  },
+  {
+   "default": "0",
+   "fieldname": "annual_deductions",
+   "fieldtype": "Currency",
+   "label": "Annual Deductions"
+  },
+  {
+   "default": "0",
+   "fieldname": "standard_deduction",
+   "fieldtype": "Currency",
+   "label": "Standard Deduction"
+  },
+  {
+   "default": "0",
+   "fieldname": "previous_employer_income",
+   "fieldtype": "Currency",
+   "label": "Previous Employer Taxable Income"
+  },
+  {
+   "default": "0",
+   "fieldname": "previous_employer_tds",
+   "fieldtype": "Currency",
+   "label": "Previous Employer TDS"
+  },
+  {
+   "default": "0",
+   "fieldname": "surcharge_rate",
+   "fieldtype": "Percent",
+   "label": "Surcharge Rate"
+  },
+  {
+   "fieldname": "governance_section",
+   "fieldtype": "Section Break",
+   "label": "Approval and Audit"
+  },
+  {
+   "fieldname": "change_reason",
+   "fieldtype": "Small Text",
+   "label": "Change Reason",
+   "reqd": 1
+  },
+  {
+   "fieldname": "submitted_by",
+   "fieldtype": "Link",
+   "label": "Submitted By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "submitted_on",
+   "fieldtype": "Datetime",
+   "label": "Submitted On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_on",
+   "fieldtype": "Datetime",
+   "label": "Approved On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rejection_reason",
+   "fieldtype": "Small Text",
+   "label": "Rejection Reason",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Payroll Tax Declaration HRO",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR Manager HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "HR User HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Accounts User HRO",
+   "select": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Admin HRO",
+   "select": 1,
+   "write": 1
+  }
+ ],
+ "search_fields": "employee,employee_name,company,tax_regime,status",
+ "sort_field": "financial_year_start",
+ "sort_order": "DESC",
+ "track_changes": 1
+}

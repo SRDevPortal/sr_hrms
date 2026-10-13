@@ -1,0 +1,19 @@
+{
+  "doctype": "Page",
+  "name": "absence-hro",
+  "page_name": "absence-hro",
+  "title": "Absence",
+  "module": "SR HRMS",
+  "standard": "Yes",
+  "roles": [
+    {
+      "role": "Employee HRO"
+    },
+    {
+      "role": "HR HRO"
+    },
+    {
+      "role": "Admin HRO"
+    }
+  ]
+}

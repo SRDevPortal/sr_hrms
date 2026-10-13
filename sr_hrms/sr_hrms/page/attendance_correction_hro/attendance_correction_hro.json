@@ -1,0 +1,13 @@
+{
+  "doctype": "Page",
+  "name": "attendance-correction-hro",
+  "page_name": "attendance-correction-hro",
+  "title": "Attendance HRO correction",
+  "module": "SR HRMS",
+  "standard": "Yes",
+  "roles": [
+    {
+      "role": "Employee HRO"
+    }
+  ]
+}

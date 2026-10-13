@@ -1,0 +1,3 @@
+# Frappe is supplied by the bench environment.
+# Frappe v15.79.0 integrations still import pkg_resources.
+setuptools>=61,<81

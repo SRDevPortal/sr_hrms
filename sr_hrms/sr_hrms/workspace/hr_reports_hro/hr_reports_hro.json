@@ -1,0 +1,126 @@
+{
+ "app": "sr_hrms",
+ "charts": [],
+ "content": "[{\"id\": \"reports-header\", \"type\": \"header\", \"data\": {\"text\": \"<b>HR Reports HRO</b>\", \"col\": 12}}, {\"id\": \"reports-help\", \"type\": \"paragraph\", \"data\": {\"text\": \"Use operational reports for decisions. Open raw ledgers or processing logs only when an audit or investigation requires them.\", \"col\": 12}}, {\"id\": \"reports-spacer\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"leave-report-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee Leave Balance HRO\", \"col\": 6}}, {\"id\": \"payroll-report-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payroll Readiness HRO\", \"col\": 6}}, {\"id\": \"reports-spacer-2\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"operational-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Operational reports\", \"col\": 6}}, {\"id\": \"audit-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Audit records\", \"col\": 6}}]",
+ "custom_blocks": [],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "chart",
+ "is_hidden": 0,
+ "label": "HR Reports HRO",
+ "links": [
+  {
+   "description": "Reports designed for routine checks",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Operational reports",
+   "link_count": 2,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Employee Leave Balance HRO",
+   "link_count": 0,
+   "link_to": "Employee Leave Balance HRO",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Payroll Readiness HRO",
+   "link_count": 0,
+   "link_to": "Payroll Readiness HRO",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "description": "Technical records used for investigation and reconciliation",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Audit records",
+   "link_count": 4,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Leave Ledger Entries",
+   "link_count": 0,
+   "link_to": "Leave Ledger Entry HRO",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Comp Off Ledger Entries",
+   "link_count": 0,
+   "link_to": "Comp Off Ledger Entry HRO",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Attendance HRO Processing Logs",
+   "link_count": 0,
+   "link_to": "Attendance Processing Log HRO",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Device Sync Logs",
+   "link_count": 0,
+   "link_to": "Device Sync Log HRO",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  }
+ ],
+ "module": "SR HRMS",
+ "name": "HR Reports HRO",
+ "number_cards": [],
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "restrict_to_domain": "",
+ "roles": [
+  {
+   "role": "HR HRO"
+  },
+  {
+   "role": "Admin HRO"
+  }
+ ],
+ "sequence_id": 6,
+ "shortcuts": [
+  {
+   "color": "Blue",
+   "label": "Employee Leave Balance HRO",
+   "link_to": "Employee Leave Balance HRO",
+   "report_ref_doctype": "Leave Allocation HRO",
+   "type": "Report"
+  },
+  {
+   "color": "Green",
+   "label": "Payroll Readiness HRO",
+   "link_to": "Payroll Readiness HRO",
+   "report_ref_doctype": "Payroll Entry HRO",
+   "type": "Report"
+  }
+ ],
+ "title": "HR Reports HRO"
+}

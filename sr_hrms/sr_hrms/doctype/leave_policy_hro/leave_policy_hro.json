@@ -1,0 +1,117 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "identity_section",
+  "policy_name",
+  "company",
+  "disabled",
+  "details_section",
+  "leave_policy_details",
+  "enable_monthly_accrual",
+  "accrual_start_date",
+  "credit_at_month_start"
+ ],
+ "fields": [
+  {
+   "fieldname": "identity_section",
+   "fieldtype": "Section Break",
+   "label": "Leave Policy HRO"
+  },
+  {
+   "fieldname": "policy_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Policy Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company HRO",
+   "options": "Company HRO",
+   "reqd": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Disabled"
+  },
+  {
+   "fieldname": "details_section",
+   "fieldtype": "Section Break",
+   "label": "Leave Entitlements"
+  },
+  {
+   "fieldname": "leave_policy_details",
+   "fieldtype": "Table",
+   "label": "Leave Policy HRO Details",
+   "options": "Leave Policy Detail HRO"
+  },
+  {
+   "fieldname": "enable_monthly_accrual",
+   "fieldtype": "Check",
+   "label": "Release Leave Entitlement Monthly",
+   "description": "Use monthly credits for existing leave types such as Sick or Casual. They count towards each type's yearly entitlement; they are not extra leave.",
+   "default": "0"
+  },
+  {
+   "fieldname": "accrual_start_date",
+   "fieldtype": "Date",
+   "label": "Start Monthly Credits From",
+   "description": "Only complete calendar months on or after this date are credited, on the following month. Requires an active leave allocation and open leave period.",
+   "mandatory_depends_on": "eval:doc.enable_monthly_accrual"
+  },
+  {
+   "fieldname": "credit_at_month_start",
+   "label": "Credit at start of month",
+   "fieldtype": "Check",
+   "default": "0",
+   "description": "Credit eligible full calendar months on the first day. Mid-month joiners start next month."
+  }
+ ],
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Leave Policy HRO",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR Manager HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "HR User HRO",
+   "select": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Admin HRO",
+   "select": 1,
+   "write": 1
+  }
+ ],
+ "search_fields": "policy_name,company",
+ "show_title_field_in_link": 1,
+ "sort_field": "policy_name",
+ "sort_order": "ASC",
+ "title_field": "policy_name",
+ "track_changes": 1
+}

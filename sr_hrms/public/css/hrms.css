@@ -1,0 +1,268 @@
+/* Task-oriented HR HRO guidance is scoped to its own components. */
+.hr-working-days { padding: 4px 0 16px; }
+.hr-working-day-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); gap: 12px; margin: 18px 0; }
+.hr-working-day { padding: 14px; border: 1px solid #dce3ed; border-radius: 10px; background: #fafbfd; min-width: 0; }
+.hr-working-day.is-working { background: #eff5ff; border-color: #8aacec; }
+.hr-working-day > label { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.hr-working-day input[type="checkbox"] { width: 17px; height: 17px; accent-color: #2457c5; }
+.hr-day-state { display: block; font-size: 12px; color: #627189; margin: 6px 0 12px; }
+.hr-working-day .hr-day-hours { display: flex; justify-content: space-between; font-size: 12px; font-weight: 400; }
+.hr-day-hours input { width: 62px; padding: 5px; background: #fff; border: 1px solid #ccd7e7; border-radius: 5px; }
+/* The manager task panel replaces the legacy Home shortcuts only on HR Home HRO.
+   Other workspaces and Employee HRO self-service retain their native content. */
+.hr-simple-home #page-Workspaces .editor-js-container { display: none; }
+.hr-home-more { margin-top: 20px; border-top: 1px solid var(--border-color, #dbe2e8); padding-top: 16px; }
+.hr-home-more summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.hr-home-more nav { display: flex; flex-wrap: wrap; gap: 10px 24px; padding-top: 14px; }
+.hr-home-more a { padding: 6px 0; line-height: 1.5; overflow-wrap: anywhere; }
+.hr-home-more summary:focus-visible, .hr-home-more a:focus-visible { outline: 2px solid var(--primary, #2864b4); outline-offset: 3px; }
+.hr-simple-tasks { padding: 24px; margin-bottom: 24px; background: var(--card-bg, #fff); border: 1px solid var(--border-color, #dbe2e8); border-radius: 12px; }
+.hr-simple-tasks h2 { font-size: 22px; margin: 0 0 8px; }
+.hr-simple-tasks > p { color: var(--text-muted, #526170); margin-bottom: 20px; max-width: 850px; }
+.hr-simple-task-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.hr-simple-task { display: flex; flex-direction: column; gap: 7px; padding: 18px; border: 1px solid var(--border-color, #dbe2e8); border-radius: 9px; color: var(--text-color, #203040); min-height: 104px; background: var(--control-bg, #f6f8fa); }
+.hr-simple-task strong { font-size: 15px; }
+.hr-simple-task span { font-size: 13px; line-height: 1.5; color: var(--text-muted, #526170); }
+.hr-simple-task, .hr-simple-task strong, .hr-simple-task span { min-width: 0; white-space: normal; overflow-wrap: anywhere; height: auto; }
+.hr-simple-manager .desk-sidebar .standard-sidebar-item { min-height: 40px; height: auto; }
+.hr-simple-manager .desk-sidebar .item-anchor { min-width: 0; align-items: center; padding-top: 9px; padding-bottom: 9px; }
+.hr-simple-manager .desk-sidebar .sidebar-item-label { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.45; overflow-wrap: anywhere; }
+.hr-simple-manager .desk-sidebar .sidebar-item-icon { flex-shrink: 0; }
+.hr-simple-manager #page-Workspaces .widget { min-width: 0; height: auto; }
+.hr-simple-manager #page-Workspaces .widget-head { align-items: flex-start; gap: 8px; height: auto; min-height: 24px; }
+.hr-simple-manager #page-Workspaces .widget-title { min-width: 0; white-space: normal !important; overflow: visible !important; text-overflow: clip; line-height: 1.5; height: auto; overflow-wrap: anywhere; }
+.hr-simple-manager #page-Workspaces .widget-label { min-width: 0; white-space: normal; line-height: 1.5; overflow-wrap: anywhere; }
+.hr-simple-manager #page-Workspaces .link-item { height: auto; min-height: 36px; align-items: flex-start; padding-top: 8px; padding-bottom: 8px; }
+.hr-simple-manager #page-Workspaces .link-content { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.hr-simple-manager #page-Workspaces .ellipsis { white-space: normal; overflow: visible; text-overflow: clip; }
+.hr-simple-manager #page-Workspaces .ce-block { min-width: 0; }
+.hr-simple-task:hover { border-color: var(--primary, #2864b4); text-decoration: none; }
+.hr-simple-task:focus-visible, .hr-simple-form-help a:focus-visible { outline: 3px solid var(--primary, #2864b4); outline-offset: 3px; }
+.hr-simple-form-help { padding: 16px 20px; margin: 16px; border-left: 4px solid var(--primary, #2864b4); border-radius: 6px; background: var(--control-bg, #f6f8fa); }
+.hr-simple-form-help strong { font-size: 16px; }
+.hr-simple-form-help p { margin: 7px 0; line-height: 1.6; max-width: 1000px; }
+.hr-simple-form-help a { font-weight: 600; }
+@media (max-width: 600px) { .hr-simple-tasks { padding: 16px; } .hr-simple-task-grid { grid-template-columns: 1fr; } .hr-simple-form-help { margin: 8px; padding: 12px; } }
+
+/* HR HRO workspace visual hierarchy. */
+.hr-simple-manager { --hr-blue: #2457c5; --hr-ink: #172b4d; }
+.hr-simple-manager #page-Workspaces .layout-main-section { background: #f6f8fc; border: 0; border-radius: 16px; padding: 12px; }
+.hr-simple-employee { --hr-blue: #2457c5; --hr-ink: #172b4d; }
+.hr-simple-employee #page-Workspaces .layout-main-section { background: #f6f8fc; border: 0; border-radius: 16px; padding: 12px; }
+.hr-simple-manager .desk-sidebar { padding-right: 8px; }
+.hr-simple-manager .desk-sidebar .standard-sidebar-item { margin-bottom: 5px; border-radius: 8px; }
+.hr-simple-manager .desk-sidebar .standard-sidebar-item.selected { background: #eaf0ff; box-shadow: inset 3px 0 var(--hr-blue); }
+.hr-simple-manager .desk-sidebar .selected .item-anchor { color: #204faf; font-weight: 600; }
+.hr-simple-manager .desk-sidebar .standard-sidebar-label { color: #71819a; font-size: 11px; letter-spacing: .08em; margin: 10px 0; }
+.hr-simple-tasks { padding: 26px; border-color: #e5eaf3; border-radius: 14px; }
+.hr-simple-tasks h2 { color: var(--hr-ink); font-size: 26px; font-weight: 650; letter-spacing: -.6px; }
+.hr-simple-task-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.hr-simple-task { display: flex; flex-direction: row; align-items: flex-start; gap: 14px; padding: 20px; min-height: 114px; background: #fff; border-color: #e2e8f2; border-radius: 12px; transition: border-color .15s, box-shadow .15s; }
+.hr-simple-task:hover { border-color: #9bb6eb; box-shadow: 0 4px 16px #1d39700b; }
+.hr-task-copy { flex: 1; min-width: 0; }
+.hr-task-copy strong { display: block; color: #233654; font-size: 14px; font-weight: 650; line-height: 1.5; }
+.hr-simple-task .hr-task-description { display: block; color: #64748b; font-size: 12px; line-height: 1.6; margin-top: 5px; }
+.hr-simple-task .hr-task-icon { display: grid; place-items: center; flex: 0 0 38px; width: 38px; height: 38px; background: #eff4ff; color: #315fc0; border-radius: 10px; }
+.hr-task-icon svg { width: 21px; height: 21px; }
+.hr-simple-task .hr-task-arrow { color: #93a1b6; flex: 0 0 auto; font-size: 17px; }
+.hr-home-dashboard { background: transparent; border: 0; padding: 18px; margin: 0; }
+.hr-dashboard-header { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin-bottom: 34px; padding: 8px 0 25px; border-bottom: 1px solid #e0e7f2; }
+.hr-eyebrow { color: #587197; font-size: 10px; letter-spacing: .14em; font-weight: 700; margin-bottom: 10px; }
+.hr-dashboard-header h2 { font-size: 30px; line-height: 1.25; margin: 0 0 9px; }
+.hr-dashboard-header p { color: #6c7c93; font-size: 13px; margin: 0; }
+.hr-primary-action { display: inline-flex; align-items: center; gap: 9px; padding: 12px 17px; background: #2457c5; color: white; border-radius: 8px; font-size: 13px; font-weight: 600; flex-shrink: 0; }
+.hr-primary-action svg { width: 18px; height: 18px; }
+.hr-primary-action:hover { background: #1b469f; color: white; text-decoration: none; }
+.hr-primary-action:focus-visible { outline: 3px solid #9cb9f5; outline-offset: 3px; }
+.hr-dashboard-section { margin-bottom: 28px; }
+.hr-section-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 13px; }
+.hr-section-heading h3 { color: #263b59; font-size: 16px; font-weight: 650; margin: 0; }
+.hr-section-heading > span { color: #78869c; font-size: 11px; }
+.hr-daily-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.hr-daily-grid .hr-simple-task { flex-wrap: wrap; min-height: 160px; position: relative; }
+.hr-daily-grid .hr-task-copy { flex-basis: 100%; }
+.hr-daily-grid .hr-task-arrow { position: absolute; right: 18px; top: 19px; }
+.hr-home-more { margin-top: 4px; padding-top: 16px; border-color: #e0e7f2; color: #536780; font-size: 12px; }
+@media (max-width: 1100px) { .hr-daily-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .hr-dashboard-header { align-items: flex-start; flex-direction: column; gap: 18px; } }
+@media (max-width: 600px) { .hr-simple-manager #page-Workspaces .layout-main-section { padding: 4px; } .hr-home-dashboard { padding: 14px; } .hr-simple-task-grid, .hr-daily-grid { grid-template-columns: minmax(0,1fr); } .hr-section-heading { align-items: flex-start; flex-direction: column; gap: 3px; } .hr-dashboard-header h2 { font-size: 26px; } .hr-daily-grid .hr-simple-task { flex-wrap: nowrap; min-height: 112px; } .hr-daily-grid .hr-task-copy { flex-basis: auto; } .hr-daily-grid .hr-task-arrow { position: static; } }
+@media (prefers-reduced-motion: reduce) { .hr-simple-task { transition: none; } }
+
+/* SR HRMS workspace presentation. All selectors are route-scoped so other apps remain untouched. */
+body[data-route="Workspaces/SR HRMS"],
+body[data-route="Workspaces/hrms"] {
+	--hrms-accent: #2563eb;
+	--hrms-accent-strong: #1d4ed8;
+	--hrms-accent-soft: rgba(37, 99, 235, 0.1);
+	--hrms-teal-soft: rgba(13, 148, 136, 0.1);
+	--hrms-card-border: color-mix(in srgb, var(--border-color) 72%, transparent);
+}
+
+body[data-route="Workspaces/SR HRMS"] #page-Workspaces .layout-main-section,
+body[data-route="Workspaces/hrms"] #page-Workspaces .layout-main-section {
+	background: transparent;
+	border: 0;
+	box-shadow: none;
+}
+
+body[data-route="Workspaces/SR HRMS"] #page-Workspaces .editor-js-container,
+body[data-route="Workspaces/hrms"] #page-Workspaces .editor-js-container {
+	max-width: 1180px;
+	margin: 0 auto;
+}
+
+body[data-route="Workspaces/SR HRMS"] #page-Workspaces #editorjs,
+body[data-route="Workspaces/hrms"] #page-Workspaces #editorjs {
+	padding: 20px 24px 44px;
+}
+
+body[data-route="Workspaces/SR HRMS"] #page-Workspaces .codex-editor__redactor > .ce-block:first-child,
+body[data-route="Workspaces/hrms"] #page-Workspaces .codex-editor__redactor > .ce-block:first-child {
+	margin-bottom: 0;
+	padding: 26px 30px 4px;
+	background: linear-gradient(125deg, var(--hrms-accent-soft), var(--hrms-teal-soft));
+	border: 1px solid var(--hrms-card-border);
+	border-bottom: 0;
+	border-radius: 18px 18px 0 0;
+}
+
+body[data-route="Workspaces/SR HRMS"] #page-Workspaces .codex-editor__redactor > .ce-block:nth-child(2),
+body[data-route="Workspaces/hrms"] #page-Workspaces .codex-editor__redactor > .ce-block:nth-child(2) {
+	margin-top: 0;
+	padding: 0 30px 26px;
+	background: linear-gradient(125deg, var(--hrms-accent-soft), var(--hrms-teal-soft));
+	border: 1px solid var(--hrms-card-border);
+	border-top: 0;
+	border-radius: 0 0 18px 18px;
+}
+
+body[data-route="Workspaces/SR HRMS"] .hrms-hero-kicker,
+body[data-route="Workspaces/hrms"] .hrms-hero-kicker {
+	color: var(--hrms-accent-strong);
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+}
+
+body[data-route="Workspaces/SR HRMS"] .hrms-hero-title,
+body[data-route="Workspaces/hrms"] .hrms-hero-title {
+	display: inline-block;
+	margin-top: 6px;
+	color: var(--heading-color);
+	font-size: clamp(28px, 4vw, 38px);
+	line-height: 1.12;
+}
+
+body[data-route="Workspaces/SR HRMS"] .hrms-hero-copy,
+body[data-route="Workspaces/hrms"] .hrms-hero-copy {
+	display: block;
+	max-width: 680px;
+	color: var(--text-muted);
+	font-size: 15px;
+	line-height: 1.65;
+}
+
+body[data-route="Workspaces/SR HRMS"] .hrms-section-title,
+body[data-route="Workspaces/hrms"] .hrms-section-title {
+	display: inline-block;
+	margin-top: 2px;
+	color: var(--heading-color);
+	font-size: 18px;
+	letter-spacing: -0.01em;
+}
+
+body[data-route="Workspaces/SR HRMS"] #page-Workspaces .shortcut-widget-box,
+body[data-route="Workspaces/hrms"] #page-Workspaces .shortcut-widget-box {
+	min-height: 72px;
+	padding: 15px 16px;
+	background: var(--card-bg);
+	border: 1px solid var(--hrms-card-border);
+	border-radius: 14px;
+	box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+	transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+}
+
+body[data-route="Workspaces/SR HRMS"] #page-Workspaces .shortcut-widget-box:hover,
+body[data-route="Workspaces/hrms"] #page-Workspaces .shortcut-widget-box:hover {
+	transform: translateY(-2px);
+	border-color: color-mix(in srgb, var(--hrms-accent) 38%, var(--border-color));
+	box-shadow: 0 10px 24px rgba(15, 23, 42, 0.09);
+}
+
+body[data-route="Workspaces/SR HRMS"] #page-Workspaces .shortcut-widget-box .widget-title,
+body[data-route="Workspaces/hrms"] #page-Workspaces .shortcut-widget-box .widget-title {
+	font-weight: 600;
+}
+
+body[data-route="Workspaces/SR HRMS"] #page-Workspaces .links-widget-box,
+body[data-route="Workspaces/hrms"] #page-Workspaces .links-widget-box {
+	min-height: 210px;
+	padding: 18px;
+	background: var(--card-bg);
+	border: 1px solid var(--hrms-card-border);
+	border-radius: 16px;
+	box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+body[data-route="Workspaces/SR HRMS"] #page-Workspaces .links-widget-box .widget-head,
+body[data-route="Workspaces/hrms"] #page-Workspaces .links-widget-box .widget-head {
+	padding-bottom: 10px;
+	border-bottom: 1px solid var(--hrms-card-border);
+}
+
+body[data-route="Workspaces/SR HRMS"] #page-Workspaces .links-widget-box .link-item,
+body[data-route="Workspaces/hrms"] #page-Workspaces .links-widget-box .link-item {
+	margin: 4px 0 0;
+	padding: 8px 6px;
+	border-radius: 9px;
+}
+
+body[data-route="Workspaces/SR HRMS"] #page-Workspaces .links-widget-box .link-item:hover,
+body[data-route="Workspaces/hrms"] #page-Workspaces .links-widget-box .link-item:hover {
+	background: var(--hrms-accent-soft);
+}
+
+body[data-route="Workspaces/SR HRMS"] .hrms-help-text,
+body[data-route="Workspaces/hrms"] .hrms-help-text {
+	display: block;
+	margin-top: 6px;
+	padding: 13px 16px;
+	color: var(--text-muted);
+	font-size: 12px;
+	line-height: 1.55;
+	background: var(--subtle-fg);
+	border-radius: 11px;
+}
+
+body[data-route="Workspaces/SR HRMS"] #page-Workspaces .standard-sidebar-item.selected,
+body[data-route="Workspaces/hrms"] #page-Workspaces .standard-sidebar-item.selected {
+	background: var(--hrms-accent-soft);
+}
+
+@media (max-width: 767px) {
+	body[data-route="Workspaces/SR HRMS"] #page-Workspaces #editorjs,
+	body[data-route="Workspaces/hrms"] #page-Workspaces #editorjs {
+		padding: 12px 8px 32px;
+	}
+
+	body[data-route="Workspaces/SR HRMS"] #page-Workspaces .codex-editor__redactor > .ce-block:first-child,
+	body[data-route="Workspaces/hrms"] #page-Workspaces .codex-editor__redactor > .ce-block:first-child {
+		padding: 22px 20px 4px;
+	}
+
+	body[data-route="Workspaces/SR HRMS"] #page-Workspaces .codex-editor__redactor > .ce-block:nth-child(2),
+	body[data-route="Workspaces/hrms"] #page-Workspaces .codex-editor__redactor > .ce-block:nth-child(2) {
+		padding: 0 20px 22px;
+	}
+
+	body[data-route="Workspaces/SR HRMS"] #page-Workspaces .links-widget-box,
+	body[data-route="Workspaces/hrms"] #page-Workspaces .links-widget-box {
+		min-height: auto;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	body[data-route="Workspaces/SR HRMS"] #page-Workspaces .shortcut-widget-box,
+	body[data-route="Workspaces/hrms"] #page-Workspaces .shortcut-widget-box {
+		transition: none;
+	}
+}

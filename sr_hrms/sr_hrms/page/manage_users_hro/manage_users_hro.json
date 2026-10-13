@@ -1,0 +1,5 @@
+{
+ "doctype": "Page", "name": "manage-users-hro", "page_name": "manage-users-hro",
+ "title": "Manage Users", "module": "SR HRMS", "standard": "Yes",
+ "roles": [{"role": "Admin HRO"}]
+}

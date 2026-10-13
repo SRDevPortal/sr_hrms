@@ -1,0 +1,22 @@
+{
+ "doctype": "Page",
+ "name": "todays-attendance-hro",
+ "page_name": "todays-attendance-hro",
+ "title": "Today's Attendance HRO",
+ "module": "SR HRMS",
+ "standard": "Yes",
+ "roles": [
+  {
+   "role": "HR Manager HRO"
+  },
+  {
+   "role": "HR User HRO"
+  },
+  {
+   "role": "HR HRO"
+  },
+  {
+   "role": "Admin HRO"
+  }
+ ]
+}

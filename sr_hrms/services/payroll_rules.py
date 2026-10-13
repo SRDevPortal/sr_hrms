@@ -1,0 +1,809 @@
+from __future__ import annotations
+
+import ast
+import json
+import re
+from dataclasses import dataclass
+from datetime import date
+from decimal import ROUND_DOWN, ROUND_HALF_EVEN, ROUND_HALF_UP, ROUND_UP, Decimal
+
+import frappe
+from frappe import _
+from frappe.utils import add_days, date_diff, flt, getdate
+
+CORE_VARIABLES = {
+    "annual_ctc",
+    "monthly_gross",
+    "base_salary",
+    "basic",
+    "gross",
+    "taxable_income",
+    "payable_days",
+    "month_days",
+    "payroll_month_days",
+    "working_days",
+    "scheduled_working_days",
+    "calendar_days",
+    "salary_proration_factor",
+    "calendar_proration_factor",
+    "overtime_hours",
+    "leave_without_pay_days",
+    "absent_days",
+    "calculated_amount",
+    "annual_exemptions",
+    "annual_deductions",
+    "standard_deduction",
+    "previous_employer_income",
+    "previous_employer_tds",
+    "tds_deducted_ytd",
+    "annual_projected_taxable_income",
+    "months_remaining",
+    "surcharge_rate",
+    "new_regime",
+    "old_regime",
+}
+SAFE_FUNCTIONS = {"min", "max", "round", "if_"}
+ROUNDING = {
+    "Half Up": ROUND_HALF_UP,
+    "Half Even": ROUND_HALF_EVEN,
+    "Up": ROUND_UP,
+    "Down": ROUND_DOWN,
+}
+
+
+@dataclass
+class RuleResult:
+    monthly_amount: float
+    amount: float
+    explanation: str
+    snapshot: str
+    category: str
+    affects_gross: bool
+    affects_net_pay: bool
+    affects_ctc: bool
+    affects_taxable_income: bool
+
+
+def company_payroll_settings(company):
+    if frappe.db.exists("Company Payroll Settings HRO", company):
+        return frappe.get_doc("Company Payroll Settings HRO", company)
+    return frappe._dict(
+        company=company,
+        currency=frappe.db.get_value("Company HRO", company, "default_currency") or "INR",
+        salary_basis="Monthly Gross",
+        proration_basis="Calendar Days",
+        fixed_month_days=30,
+        rounding_method="Half Up",
+        decimal_precision=2,
+        allow_negative_net_pay=0,
+        maker_checker_required=0,
+        configurable_engine_enabled=0,
+    )
+
+
+def allowed_names_for_rule(rule):
+    names = set(CORE_VARIABLES)
+    names.update(row.parameter_name for row in rule.parameters if row.parameter_name)
+    names.update(
+        (abbr or "").lower()
+        for abbr in frappe.get_all(
+            "Salary Component HRO", filters={"company": rule.company}, pluck="abbr", limit_page_length=0
+        )
+        if abbr
+    )
+    return names
+
+
+def validate_rule_document(rule):
+    method = rule.calculation_method
+    if method == "Fixed Amount" and rule.fixed_amount is None:
+        frappe.throw(_("Fixed Amount is required."))
+    if method == "Percentage":
+        if rule.percentage is None or not rule.calculation_base:
+            frappe.throw(_("Percentage and Calculation Base are required."))
+    if method == "Formula" and not rule.formula:
+        frappe.throw(_("Formula is required."))
+    if method == "Slab Based" and (not rule.calculation_base or not rule.slabs):
+        frappe.throw(_("Calculation Base and at least one slab are required."))
+    if method == "Quantity x Rate" and not rule.quantity_variable:
+        frappe.throw(_("Quantity Variable is required."))
+
+    parameter_names = []
+    for parameter in rule.parameters:
+        name = (parameter.parameter_name or "").strip()
+        if not name.isidentifier() or name in SAFE_FUNCTIONS:
+            frappe.throw(_("Invalid payroll parameter name: {0}.").format(name))
+        if name in parameter_names:
+            frappe.throw(_("Payroll parameter {0} is repeated.").format(name))
+        parameter.parameter_name = name
+        parameter_names.append(name)
+
+    allowed = allowed_names_for_rule(rule)
+    for expression, label in (
+        (rule.calculation_base, "Calculation Base"),
+        (rule.formula, "Formula"),
+        (rule.condition_expression, "Eligibility Condition"),
+        (rule.post_calculation_formula, "Post-calculation Formula"),
+    ):
+        if expression:
+            validate_expression(expression, allowed, label)
+
+    if flt(rule.minimum_amount) < 0 or flt(rule.maximum_amount) < 0:
+        frappe.throw(_("Minimum and Maximum Amount cannot be negative."))
+    if rule.maximum_amount and flt(rule.minimum_amount) > flt(rule.maximum_amount):
+        frappe.throw(_("Minimum Amount cannot exceed Maximum Amount."))
+    _validate_slabs(rule)
+
+
+def _validate_slabs(rule):
+    if rule.calculation_method != "Slab Based":
+        return
+    previous_to = None
+    ordered = sorted(rule.slabs, key=lambda row: flt(row.from_amount))
+    for index, slab in enumerate(ordered):
+        start = flt(slab.from_amount)
+        end = flt(slab.to_amount) if flt(slab.to_amount) > 0 else None
+        if start < 0 or (end is not None and end <= start):
+            frappe.throw(_("Each slab must have a valid increasing range."))
+        if end is None and index != len(ordered) - 1:
+            frappe.throw(_("Only the final Payroll Rule HRO slab can have no upper limit."))
+        if previous_to is not None and start < previous_to:
+            frappe.throw(_("Payroll Rule HRO slabs cannot overlap."))
+        if flt(slab.rate) < 0 or flt(slab.fixed_amount) < 0:
+            frappe.throw(_("Slab Rate and Fixed Amount cannot be negative."))
+        previous_to = end
+
+
+def validate_expression(expression, allowed_names, label="Expression"):
+    normalized = _normalize_expression(expression)
+    try:
+        tree = ast.parse(normalized, mode="eval")
+    except SyntaxError:
+        frappe.throw(_("Invalid {0}: {1}").format(label, expression))
+    referenced = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)} - SAFE_FUNCTIONS
+    unknown = sorted(referenced - set(allowed_names))
+    if unknown:
+        frappe.throw(_("Unknown variables in {0}: {1}").format(label, ", ".join(unknown)))
+    _validate_node(tree.body)
+
+
+def expression_names(*expressions):
+    names = set()
+    for expression in expressions:
+        if not expression:
+            continue
+        tree = ast.parse(_normalize_expression(expression), mode="eval")
+        names.update(node.id for node in ast.walk(tree) if isinstance(node, ast.Name))
+    return names - SAFE_FUNCTIONS
+
+
+def validate_rule_dependencies(candidate):
+    """Reject dependency cycles when a rule version is approved."""
+    on_date = candidate.effective_from
+    active = frappe.get_all(
+        "Payroll Rule HRO",
+        filters={
+            "company": candidate.company,
+            "status": "Approved",
+            "effective_from": ["<=", on_date],
+        },
+        fields=["name", "salary_component", "effective_to"],
+        limit_page_length=0,
+    )
+    rules = {}
+    for row in active:
+        if not row.effective_to or getdate(row.effective_to) >= getdate(on_date):
+            rules[row.salary_component] = frappe.get_doc("Payroll Rule HRO", row.name)
+    rules[candidate.salary_component] = candidate
+    _dependency_order(rules)
+
+
+def ordered_rule_rows(rows, company, on_date):
+    """Return structure rows in dependency order, preserving unrelated row order."""
+    rows = list(rows)
+    rules = {}
+    rule_rows = {}
+    for row in rows:
+        if row.rule_mode != "Approved Payroll Rule":
+            continue
+        rule = approved_rule(company, row.salary_component, on_date)
+        rules[row.salary_component] = rule
+        rule_rows[row.salary_component] = row
+    ordered_components = _dependency_order(rules)
+    ordered = [rule_rows[name] for name in ordered_components]
+    ordered.extend(row for row in rows if row.rule_mode != "Approved Payroll Rule")
+    return ordered
+
+
+def _dependency_order(rules):
+    abbreviations = {
+        (frappe.db.get_value("Salary Component HRO", component, "abbr") or "").lower(): component
+        for component in rules
+    }
+    graph = {}
+    for component, rule in rules.items():
+        names = expression_names(
+            rule.calculation_base,
+            rule.formula,
+            rule.condition_expression,
+            rule.post_calculation_formula,
+        )
+        graph[component] = {
+            abbreviations[name]
+            for name in names
+            if name in abbreviations and abbreviations[name] != component
+        }
+        own_abbr = (frappe.db.get_value("Salary Component HRO", component, "abbr") or "").lower()
+        if own_abbr and own_abbr in names:
+            graph[component].add(component)
+
+    ordered = []
+    visiting = set()
+    visited = set()
+
+    def visit(component):
+        if component in visiting:
+            frappe.throw(_("Circular Payroll Rule HRO dependency detected at {0}.").format(component))
+        if component in visited:
+            return
+        visiting.add(component)
+        for dependency in graph.get(component, set()):
+            visit(dependency)
+        visiting.remove(component)
+        visited.add(component)
+        ordered.append(component)
+
+    for component in rules:
+        visit(component)
+    return ordered
+
+
+def evaluate_expression(expression, context):
+    normalized = _normalize_expression(expression)
+    try:
+        tree = ast.parse(normalized, mode="eval")
+        return _eval_node(tree.body, context)
+    except (ZeroDivisionError, ValueError, TypeError):
+        frappe.throw(_("Unable to evaluate payroll expression: {0}").format(expression))
+
+
+def _normalize_expression(expression):
+    return re.sub(r"\bif\s*\(", "if_(", (expression or "").strip())
+
+
+def _validate_node(node):
+    allowed = (
+        ast.Constant,
+        ast.Name,
+        ast.UnaryOp,
+        ast.BinOp,
+        ast.BoolOp,
+        ast.Compare,
+        ast.IfExp,
+        ast.Call,
+        ast.Load,
+        ast.Add,
+        ast.Sub,
+        ast.Mult,
+        ast.Div,
+        ast.Mod,
+        ast.UAdd,
+        ast.USub,
+        ast.Not,
+        ast.And,
+        ast.Or,
+        ast.Eq,
+        ast.NotEq,
+        ast.Lt,
+        ast.LtE,
+        ast.Gt,
+        ast.GtE,
+    )
+    for item in ast.walk(node):
+        if not isinstance(item, allowed):
+            frappe.throw(_("Unsupported operation in payroll expression."))
+        if isinstance(item, ast.Call) and not (
+            isinstance(item.func, ast.Name) and item.func.id in SAFE_FUNCTIONS
+        ):
+            frappe.throw(_("Only min(), max(), round(), and if() are allowed in payroll formulas."))
+        if isinstance(item, ast.Constant) and not isinstance(item.value, (int, float, bool)):
+            frappe.throw(_("Only numeric and boolean constants are allowed in payroll formulas."))
+
+
+def _eval_node(node, context):
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, ast.Name):
+        if node.id not in context:
+            frappe.throw(_("Unknown payroll variable: {0}").format(node.id))
+        return context[node.id]
+    if isinstance(node, ast.UnaryOp):
+        value = _eval_node(node.operand, context)
+        if isinstance(node.op, ast.UAdd):
+            return value
+        if isinstance(node.op, ast.USub):
+            return -value
+        if isinstance(node.op, ast.Not):
+            return not value
+    if isinstance(node, ast.BinOp):
+        left, right = _eval_node(node.left, context), _eval_node(node.right, context)
+        operations = {
+            ast.Add: lambda: left + right,
+            ast.Sub: lambda: left - right,
+            ast.Mult: lambda: left * right,
+            ast.Div: lambda: left / right,
+            ast.Mod: lambda: left % right,
+        }
+        return operations[type(node.op)]()
+    if isinstance(node, ast.BoolOp):
+        values = [_eval_node(value, context) for value in node.values]
+        return all(values) if isinstance(node.op, ast.And) else any(values)
+    if isinstance(node, ast.Compare):
+        left = _eval_node(node.left, context)
+        for operator, comparator in zip(node.ops, node.comparators, strict=True):
+            right = _eval_node(comparator, context)
+            checks = {
+                ast.Eq: left == right,
+                ast.NotEq: left != right,
+                ast.Lt: left < right,
+                ast.LtE: left <= right,
+                ast.Gt: left > right,
+                ast.GtE: left >= right,
+            }
+            if not checks[type(operator)]:
+                return False
+            left = right
+        return True
+    if isinstance(node, ast.IfExp):
+        return _eval_node(node.body if _eval_node(node.test, context) else node.orelse, context)
+    if isinstance(node, ast.Call):
+        args = [_eval_node(arg, context) for arg in node.args]
+        if node.func.id == "min":
+            return min(args)
+        if node.func.id == "max":
+            return max(args)
+        if node.func.id == "round":
+            return round(*args)
+        if node.func.id == "if_":
+            if len(args) != 3:
+                frappe.throw(_("if() requires condition, true value, and false value."))
+            return args[1] if args[0] else args[2]
+    frappe.throw(_("Unsupported payroll expression."))
+
+
+def approved_rule(company, salary_component, on_date):
+    rows = frappe.get_all(
+        "Payroll Rule HRO",
+        filters={
+            "company": company,
+            "salary_component": salary_component,
+            "status": "Approved",
+            "effective_from": ["<=", on_date],
+        },
+        fields=["name", "effective_from", "effective_to"],
+        order_by="effective_from desc",
+        limit_page_length=0,
+    )
+    matching = [row for row in rows if not row.effective_to or getdate(row.effective_to) >= getdate(on_date)]
+    if not matching:
+        frappe.throw(_("No approved Payroll Rule HRO covers {0} for {1}.").format(salary_component, on_date))
+    if len(matching) > 1:
+        frappe.throw(_("Multiple approved Payroll Rules cover {0} on {1}.").format(salary_component, on_date))
+    return frappe.get_doc("Payroll Rule HRO", matching[0].name)
+
+
+def approved_rule_segments(company, salary_component, start_date, end_date):
+    start_date, end_date = getdate(start_date), getdate(end_date)
+    rows = frappe.get_all(
+        "Payroll Rule HRO",
+        filters={
+            "company": company,
+            "salary_component": salary_component,
+            "status": "Approved",
+            "effective_from": ["<=", end_date],
+        },
+        fields=["name", "effective_from", "effective_to"],
+        order_by="effective_from asc",
+        limit_page_length=0,
+    )
+    segments = []
+    cursor = start_date
+    for row in rows:
+        rule_end = getdate(row.effective_to) if row.effective_to else end_date
+        if rule_end < start_date:
+            continue
+        segment_start = max(start_date, getdate(row.effective_from))
+        segment_end = min(end_date, rule_end)
+        if segment_start > cursor:
+            frappe.throw(
+                _("No approved Payroll Rule HRO covers {0} from {1} to {2}.").format(
+                    salary_component, cursor, add_days(segment_start, -1)
+                )
+            )
+        if segment_start < cursor:
+            frappe.throw(_("Approved Payroll Rules overlap for {0}.").format(salary_component))
+        segments.append(
+            frappe._dict(rule=frappe.get_doc("Payroll Rule HRO", row.name), start=segment_start, end=segment_end)
+        )
+        cursor = add_days(segment_end, 1)
+        if cursor > end_date:
+            break
+    if cursor <= end_date:
+        frappe.throw(
+            _("No approved Payroll Rule HRO covers {0} from {1} to {2}.").format(
+                salary_component, cursor, end_date
+            )
+        )
+    return segments
+
+
+def calculate_effective_rule(
+    company, salary_component, context, assignment, employee, start_date, end_date, settings=None
+):
+    segments = approved_rule_segments(company, salary_component, start_date, end_date)
+    if len(segments) == 1:
+        segment = segments[0]
+        return segment.rule, calculate_rule(
+            segment.rule, context, assignment, employee, start_date, end_date, settings
+        )
+
+    settings = settings or company_payroll_settings(company)
+    employment_days = date_diff(end_date, start_date) + 1
+    monthly_amount = amount = 0
+    details = []
+    snapshots = []
+    categories = {segment.rule.category for segment in segments}
+    if len(categories) != 1:
+        frappe.throw(_("Payroll Rule HRO category cannot change inside one payroll period."))
+    for segment in segments:
+        segment_context = frappe._dict(context.copy())
+        segment_context.salary_proration_factor = 1
+        segment_context.calendar_proration_factor = 1
+        result = calculate_rule(
+            segment.rule,
+            segment_context,
+            assignment,
+            employee,
+            segment.start,
+            segment.end,
+            settings,
+        )
+        segment_days = date_diff(segment.end, segment.start) + 1
+        weight = segment_days / employment_days
+        if segment.rule.calculation_method in {"Manual Input", "Quantity x Rate"}:
+            monthly_amount += result.monthly_amount
+            amount += result.amount
+        else:
+            monthly_amount += result.monthly_amount * weight
+            if segment.rule.proration_method == "Attendance HRO":
+                amount += result.monthly_amount * weight * flt(context.salary_proration_factor, 6)
+            elif segment.rule.proration_method == "Calendar":
+                amount += result.monthly_amount * segment_days / flt(context.payroll_month_days, 6)
+            else:
+                amount += result.monthly_amount * weight
+        details.append(f"{segment.start} to {segment.end}: {segment.rule.name} = {result.monthly_amount}")
+        snapshots.append(json.loads(result.snapshot))
+    last_rule = segments[-1].rule
+    monthly_amount = round_amount(monthly_amount, last_rule.rounding_method, settings)
+    amount = round_amount(amount, last_rule.rounding_method, settings)
+    explanation = "Effective-dated split; " + "; ".join(details) + f"; result {amount}"
+    snapshot = json.dumps(
+        {
+            "effective_segments": snapshots,
+            "monthly_amount": monthly_amount,
+            "amount": amount,
+            "explanation": explanation,
+        },
+        sort_keys=True,
+        default=str,
+    )
+    return last_rule, RuleResult(
+        monthly_amount=monthly_amount,
+        amount=amount,
+        explanation=explanation,
+        snapshot=snapshot,
+        category=last_rule.category,
+        affects_gross=bool(last_rule.affects_gross),
+        affects_net_pay=bool(last_rule.affects_net_pay),
+        affects_ctc=bool(last_rule.affects_ctc),
+        affects_taxable_income=bool(last_rule.affects_taxable_income),
+    )
+
+
+def assignment_override(assignment, salary_component):
+    for row in assignment.get("rule_overrides") or []:
+        if row.salary_component == salary_component:
+            return row
+    return None
+
+
+def calculate_rule(rule, context, assignment, employee, start_date, end_date, settings=None):
+    settings = settings or company_payroll_settings(rule.company)
+    local_context = frappe._dict(context.copy())
+    for parameter in rule.parameters:
+        local_context[parameter.parameter_name] = flt(parameter.value, 6)
+
+    override = assignment_override(assignment, rule.salary_component)
+    if override and override.parameters_json:
+        try:
+            values = json.loads(override.parameters_json)
+        except json.JSONDecodeError:
+            frappe.throw(_("Invalid Parameter Overrides JSON for {0}.").format(rule.salary_component))
+        for key, value in values.items():
+            if key not in {row.parameter_name for row in rule.parameters}:
+                frappe.throw(_("Unknown override parameter {0}.").format(key))
+            local_context[key] = flt(value, 6)
+
+    if override and override.disabled:
+        return _result(rule, 0, 0, "Not applicable for this employee.", local_context, settings)
+    if rule.condition_expression and not evaluate_expression(rule.condition_expression, local_context):
+        return _result(rule, 0, 0, f"Condition not met: {rule.condition_expression}", local_context, settings)
+
+    statutory_result = employee_statutory_override(
+        rule, assignment, local_context, settings
+    )
+    if statutory_result is not None:
+        return statutory_result
+
+    method = rule.calculation_method
+    expression = rule.formula
+    if override and override.override_formula:
+        method, expression = "Formula", override.override_formula
+
+    if method == "Fixed Amount":
+        monthly = (
+            override.override_amount
+            if override and override.override_amount is not None
+            else rule.fixed_amount
+        )
+        detail = f"Fixed amount {flt(monthly, 2)}"
+    elif method == "Percentage":
+        base = flt(evaluate_expression(rule.calculation_base, local_context), 6)
+        percentage = (
+            override.override_percentage
+            if override and override.override_percentage is not None
+            else rule.percentage
+        )
+        monthly = base * flt(percentage, 6) / 100
+        detail = f"{rule.calculation_base} ({base}) x {flt(percentage, 6)}%"
+    elif method == "Formula":
+        monthly = evaluate_expression(expression, local_context)
+        detail = f"Formula: {expression}"
+    elif method == "Slab Based":
+        base = flt(evaluate_expression(rule.calculation_base, local_context), 6)
+        monthly = _calculate_slabs(base, rule.slabs, rule.slab_mode)
+        detail = f"{rule.slab_mode} slabs on {rule.calculation_base} ({base})"
+    elif method in {"Manual Input", "Quantity x Rate"}:
+        inputs = approved_variable_inputs(employee, rule.salary_component, start_date, end_date)
+        if method == "Manual Input":
+            monthly = sum(flt(row.amount) for row in inputs)
+            detail = f"Approved manual inputs: {len(inputs)}"
+        else:
+            monthly = sum(
+                flt(row.amount) if row.input_type == "Amount" else flt(row.quantity) * flt(row.rate)
+                for row in inputs
+            )
+            detail = f"Approved quantity/rate inputs: {len(inputs)}"
+    else:
+        frappe.throw(_("Unsupported Payroll Rule HRO calculation method: {0}").format(method))
+
+    monthly = flt(monthly, 6)
+    local_context.calculated_amount = monthly
+    if rule.post_calculation_formula:
+        monthly = flt(evaluate_expression(rule.post_calculation_formula, local_context), 6)
+    if rule.result_period == "Annual":
+        monthly = monthly / 12
+    if rule.minimum_amount is not None:
+        monthly = max(monthly, flt(rule.minimum_amount, 6))
+    if rule.maximum_amount:
+        monthly = min(monthly, flt(rule.maximum_amount, 6))
+
+    factor = 1
+    if rule.proration_method == "Attendance HRO":
+        factor = flt(local_context.salary_proration_factor, 6)
+    elif rule.proration_method == "Calendar":
+        factor = flt(local_context.calendar_proration_factor or 1, 6)
+    amount = monthly * factor
+    explanation = f"{detail}; proration {rule.proration_method} ({factor}); result {amount}"
+    return _result(rule, monthly, amount, explanation, local_context, settings)
+
+
+def employee_statutory_override(rule, assignment, context, settings):
+    """Apply the governed, employee-specific PF/TDS choices on a salary revision."""
+    template_code = rule.template_code or ""
+    override = None
+    monthly = 0
+    factor = 1
+
+    if template_code == "EPF_EMPLOYEE":
+        mode = assignment.get("pf_override_method") or "Company Rule"
+        if mode == "Company Rule":
+            return None
+        if mode == "Not Applicable":
+            detail = "Employee HRO-specific PF setting: Not Applicable"
+            override = {"type": "PF", "method": mode, "pf_wages": 0}
+        elif mode == "Fixed Employee Contribution":
+            monthly = flt(assignment.get("pf_override_amount"), 6)
+            detail = f"Employee HRO-specific fixed PF: {monthly}"
+            override = {"type": "PF", "method": mode, "fixed_amount": monthly, "pf_wages": 0}
+        elif mode in {"Percentage of Basic", "Percentage of Gross"}:
+            base_name = "basic" if mode == "Percentage of Basic" else "monthly_gross"
+            base = flt(context.get(base_name), 6)
+            wage_limit = flt(assignment.get("pf_override_wage_limit"), 6)
+            pf_wages = min(base, wage_limit) if wage_limit > 0 else base
+            rate = flt(assignment.get("pf_override_rate"), 6)
+            monthly = pf_wages * rate / 100
+            detail = (
+                f"Employee HRO-specific PF: {base_name} ({base})"
+                f" capped at {wage_limit if wage_limit > 0 else 'no limit'} x {rate}%"
+            )
+            override = {
+                "type": "PF",
+                "method": mode,
+                "base": base_name,
+                "base_amount": base,
+                "wage_limit": wage_limit,
+                "rate": rate,
+                "pf_wages": pf_wages,
+            }
+        else:
+            frappe.throw(_("Unsupported employee PF calculation: {0}").format(mode))
+    elif template_code in {"TDS", "TDS_NEW", "TDS_OLD"}:
+        mode = assignment.get("tds_override_method") or "Automatic"
+        if mode == "Automatic":
+            return None
+        if mode == "Not Applicable":
+            detail = "Employee HRO-specific TDS setting: Not Applicable"
+            override = {"type": "TDS", "method": mode}
+        elif mode == "Fixed Monthly Amount":
+            monthly = flt(assignment.get("tds_override_amount"), 6)
+            detail = f"Employee HRO-specific fixed monthly TDS: {monthly}"
+            override = {"type": "TDS", "method": mode, "fixed_amount": monthly}
+        else:
+            frappe.throw(_("Unsupported employee TDS calculation: {0}").format(mode))
+    else:
+        return None
+
+    if rule.proration_method == "Attendance HRO":
+        factor = flt(context.salary_proration_factor, 6)
+    elif rule.proration_method == "Calendar":
+        factor = flt(context.calendar_proration_factor or 1, 6)
+    amount = monthly * factor
+    if override.get("type") == "PF" and override.get("pf_wages"):
+        override["pf_wages"] = flt(override["pf_wages"] * factor, 6)
+    explanation = f"{detail}; proration {rule.proration_method} ({factor}); result {amount}"
+    result = _result(rule, monthly, amount, explanation, context, settings)
+    snapshot = json.loads(result.snapshot)
+    snapshot["employee_override"] = {
+        "salary_structure_assignment": assignment.name,
+        **override,
+    }
+    result.snapshot = json.dumps(snapshot, sort_keys=True, default=str)
+    return result
+
+
+def _calculate_slabs(value, slabs, mode):
+    ordered = sorted(slabs, key=lambda row: flt(row.from_amount))
+    if mode == "Single Slab":
+        for slab in ordered:
+            lower, upper = flt(slab.from_amount), flt(slab.to_amount) if slab.to_amount else None
+            if value >= lower and (upper is None or value <= upper):
+                return flt(slab.fixed_amount) + value * flt(slab.rate) / 100
+        return 0
+    total = 0
+    for slab in ordered:
+        lower, upper = flt(slab.from_amount), flt(slab.to_amount) if slab.to_amount else value
+        taxable = max(min(value, upper) - lower, 0)
+        total += flt(slab.fixed_amount) + taxable * flt(slab.rate) / 100 if taxable > 0 else 0
+    return total
+
+
+def approved_variable_inputs(employee, salary_component, start_date, end_date):
+    return frappe.get_all(
+        "Payroll Variable Input HRO",
+        filters={
+            "employee": employee,
+            "salary_component": salary_component,
+            "status": "Approved",
+            "payroll_date": ["between", [start_date, end_date]],
+        },
+        fields=["name", "input_type", "amount", "quantity", "rate", "reason", "reference"],
+        limit_page_length=0,
+    )
+
+
+def employee_tax_context(employee, company, on_date):
+    on_date = getdate(on_date)
+    start_year = on_date.year if on_date.month >= 4 else on_date.year - 1
+    financial_year_start = date(start_year, 4, 1)
+    financial_year_end = date(start_year + 1, 3, 31)
+    names = frappe.get_all(
+        "Payroll Tax Declaration HRO",
+        filters={
+            "employee": employee,
+            "company": company,
+            "status": "Approved",
+            "financial_year_start": ["<=", on_date],
+            "financial_year_end": [">=", on_date],
+        },
+        pluck="name",
+        limit_page_length=0,
+    )
+    if len(names) > 1:
+        frappe.throw(_("Multiple approved tax declarations cover {0}.").format(on_date))
+    declaration = frappe.get_doc("Payroll Tax Declaration HRO", names[0]) if names else frappe._dict()
+    tds_deducted_ytd = frappe.db.sql(
+        """
+        select coalesce(sum(tds_amount), 0)
+        from `tabSalary Slip HRO`
+        where employee = %(employee)s
+          and company = %(company)s
+          and status = 'Submitted'
+          and start_date >= %(financial_year_start)s
+          and end_date < %(on_date)s
+        """,
+        {
+            "employee": employee,
+            "company": company,
+            "financial_year_start": financial_year_start,
+            "on_date": on_date,
+        },
+    )[0][0]
+    regime = declaration.get("tax_regime")
+    return frappe._dict(
+        financial_year_start=financial_year_start,
+        financial_year_end=financial_year_end,
+        annual_exemptions=flt(declaration.get("annual_exemptions"), 6),
+        annual_deductions=flt(declaration.get("annual_deductions"), 6),
+        standard_deduction=flt(declaration.get("standard_deduction"), 6),
+        previous_employer_income=flt(declaration.get("previous_employer_income"), 6),
+        previous_employer_tds=flt(declaration.get("previous_employer_tds"), 6),
+        tds_deducted_ytd=flt(tds_deducted_ytd, 6),
+        months_remaining=((3 - on_date.month) % 12) + 1,
+        surcharge_rate=flt(declaration.get("surcharge_rate"), 6),
+        new_regime=int(regime == "New"),
+        old_regime=int(regime == "Old"),
+    )
+
+
+def _result(rule, monthly, amount, explanation, context, settings):
+    rounded_monthly = round_amount(monthly, rule.rounding_method, settings)
+    rounded_amount = round_amount(amount, rule.rounding_method, settings)
+    snapshot = json.dumps(
+        {
+            "rule": rule.name,
+            "rule_name": rule.rule_name,
+            "version_effective_from": str(rule.effective_from),
+            "calculation_method": rule.calculation_method,
+            "parameters": {row.parameter_name: row.value for row in rule.parameters},
+            "formula": rule.formula,
+            "condition": rule.condition_expression,
+            "post_calculation_formula": rule.post_calculation_formula,
+            "result_period": rule.result_period,
+            "proration_method": rule.proration_method,
+            "context": {key: value for key, value in context.items() if key in CORE_VARIABLES},
+            "monthly_amount": rounded_monthly,
+            "amount": rounded_amount,
+            "explanation": explanation,
+        },
+        sort_keys=True,
+        default=str,
+    )
+    return RuleResult(
+        monthly_amount=rounded_monthly,
+        amount=rounded_amount,
+        explanation=explanation,
+        snapshot=snapshot,
+        category=rule.category,
+        affects_gross=bool(rule.affects_gross),
+        affects_net_pay=bool(rule.affects_net_pay),
+        affects_ctc=bool(rule.affects_ctc),
+        affects_taxable_income=bool(rule.affects_taxable_income),
+    )
+
+
+def round_amount(value, method, settings):
+    method = settings.rounding_method if method in {None, "", "Company Default"} else method
+    precision = int(settings.decimal_precision or 2)
+    quantum = Decimal("1").scaleb(-precision)
+    return float(Decimal(str(value or 0)).quantize(quantum, rounding=ROUNDING.get(method, ROUND_HALF_UP)))

@@ -1,0 +1,15 @@
+{
+ "color": "#9b59b6",
+ "docstatus": 0,
+ "doctype": "Number Card",
+ "document_type": "Attendance Regularization HRO",
+ "filters_json": "[[\"Attendance Regularization HRO\",\"status\",\"=\",\"Pending Approval\"]]",
+ "function": "Count",
+ "is_public": 1,
+ "is_standard": 1,
+ "label": "Pending Regularizations HRO",
+ "module": "SR HRMS",
+ "name": "Pending Regularizations HRO",
+ "show_percentage_stats": 0,
+ "type": "Document Type"
+}

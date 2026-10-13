@@ -1,0 +1,166 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "format:DSL-{YYYY}-{#####}",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "sync_section",
+  "attendance_device",
+  "company",
+  "sync_reference",
+  "payload_hash",
+  "status",
+  "timing_section",
+  "started_on",
+  "completed_on",
+  "counts_section",
+  "total_received",
+  "imported_count",
+  "duplicate_count",
+  "failed_count",
+  "errors_section",
+  "sync_errors"
+ ],
+ "fields": [
+  {
+   "fieldname": "payload_hash",
+   "fieldtype": "Data",
+   "label": "Payload Hash",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "sync_section",
+   "fieldtype": "Section Break",
+   "label": "Device Sync"
+  },
+  {
+   "fieldname": "attendance_device",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Attendance Device HRO",
+   "options": "Attendance Device HRO",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company HRO",
+   "options": "Company HRO",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "sync_reference",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Sync Reference",
+   "reqd": 1
+  },
+  {
+   "default": "Running",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Running\nCompleted\nCompleted with Errors\nFailed",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "timing_section",
+   "fieldtype": "Section Break",
+   "label": "Timing"
+  },
+  {
+   "fieldname": "started_on",
+   "fieldtype": "Datetime",
+   "label": "Started On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "completed_on",
+   "fieldtype": "Datetime",
+   "label": "Completed On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "counts_section",
+   "fieldtype": "Section Break",
+   "label": "Results"
+  },
+  {
+   "default": "0",
+   "fieldname": "total_received",
+   "fieldtype": "Int",
+   "label": "Total Received",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "imported_count",
+   "fieldtype": "Int",
+   "label": "Imported",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "duplicate_count",
+   "fieldtype": "Int",
+   "label": "Duplicates",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "failed_count",
+   "fieldtype": "Int",
+   "label": "Failed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "errors_section",
+   "fieldtype": "Section Break",
+   "label": "Errors"
+  },
+  {
+   "fieldname": "sync_errors",
+   "fieldtype": "Table",
+   "label": "Sync Errors",
+   "options": "Device Sync Error HRO",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Device Sync Log HRO",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "HR Manager HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "role": "HR User HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "role": "HR HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "role": "Admin HRO",
+   "select": 1
+  }
+ ],
+ "search_fields": "attendance_device,sync_reference,company,status",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "track_changes": 1
+}

@@ -1,0 +1,299 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "field:company_name",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "identity_section",
+  "company_name",
+  "legal_name",
+  "abbreviation",
+  "disabled",
+  "country",
+  "default_currency",
+  "contact_section",
+  "email",
+  "phone",
+  "website",
+  "address_section",
+  "address_line_1",
+  "address_line_2",
+  "city",
+  "district",
+  "state",
+  "pin_code",
+  "legal_section",
+  "pan",
+  "gstin",
+  "cin",
+  "leave_counting_basis",
+  "holiday_work_section",
+  "holiday_work_benefit",
+  "weekly_off_work_benefit",
+  "off_day_work_benefit"
+ ],
+ "fields": [
+  {
+   "fieldname": "identity_section",
+   "fieldtype": "Section Break",
+   "label": "Identity"
+  },
+  {
+   "fieldname": "company_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Company HRO Name",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "legal_name",
+   "fieldtype": "Data",
+   "label": "Legal Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "abbreviation",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Abbreviation",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Disabled"
+  },
+  {
+   "default": "India",
+   "fieldname": "country",
+   "fieldtype": "Link",
+   "label": "Country",
+   "options": "Country",
+   "reqd": 1
+  },
+  {
+   "default": "INR",
+   "fieldname": "default_currency",
+   "fieldtype": "Link",
+   "label": "Default Currency",
+   "options": "Currency",
+   "reqd": 1
+  },
+  {
+   "fieldname": "contact_section",
+   "fieldtype": "Section Break",
+   "label": "Contact"
+  },
+  {
+   "fieldname": "email",
+   "fieldtype": "Data",
+   "label": "Email",
+   "options": "Email"
+  },
+  {
+   "fieldname": "phone",
+   "fieldtype": "Data",
+   "label": "Phone",
+   "options": "Phone"
+  },
+  {
+   "fieldname": "website",
+   "fieldtype": "Data",
+   "label": "Website",
+   "options": "URL"
+  },
+  {
+   "fieldname": "address_section",
+   "fieldtype": "Section Break",
+   "label": "Registered Address"
+  },
+  {
+   "fieldname": "address_line_1",
+   "fieldtype": "Data",
+   "label": "Address Line 1"
+  },
+  {
+   "fieldname": "address_line_2",
+   "fieldtype": "Data",
+   "label": "Address Line 2"
+  },
+  {
+   "fieldname": "city",
+   "fieldtype": "Data",
+   "label": "City"
+  },
+  {
+   "fieldname": "district",
+   "fieldtype": "Data",
+   "label": "District"
+  },
+  {
+   "fieldname": "state",
+   "fieldtype": "Data",
+   "label": "State"
+  },
+  {
+   "fieldname": "pin_code",
+   "fieldtype": "Data",
+   "label": "PIN Code"
+  },
+  {
+   "fieldname": "legal_section",
+   "fieldtype": "Section Break",
+   "label": "Indian Legal Identifiers"
+  },
+  {
+   "fieldname": "pan",
+   "fieldtype": "Data",
+   "label": "PAN",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "gstin",
+   "fieldtype": "Data",
+   "label": "GSTIN",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "cin",
+   "fieldtype": "Data",
+   "label": "CIN",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "leave_counting_basis",
+   "fieldtype": "Select",
+   "label": "Leave Day Counting",
+   "options": "Calendar Days\nWorking Days",
+   "default": "Working Days",
+   "description": "Working Days excludes weekly offs and non-optional holidays in the assigned work schedule. Calendar Days includes every date."
+  },
+  {
+   "fieldname": "holiday_work_section",
+   "fieldtype": "Section Break",
+   "label": "Holiday HRO and Weekly-off Work Benefits"
+  },
+  {
+   "fieldname": "holiday_work_benefit",
+   "fieldtype": "Select",
+   "label": "Working on a Calendar Holiday HRO",
+   "options": "Comp-off leave\nDouble pay",
+   "default": "Comp-off leave",
+   "reqd": 0,
+   "description": "Choose one benefit. Double pay adds one extra daily wage (monthly gross / calendar days in the work month) on top of normal paid holiday salary. HR HRO approval required.",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "weekly_off_work_benefit",
+   "fieldtype": "Select",
+   "label": "Working on a Weekly Off",
+   "options": "Comp-off leave\nDouble pay",
+   "default": "Comp-off leave",
+   "reqd": 0,
+   "description": "Choose one benefit. Double pay adds one extra daily wage (monthly gross / calendar days in the work month) on top of normal paid holiday salary. HR HRO approval required.",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "off_day_work_benefit",
+   "fieldtype": "Select",
+   "label": "Benefit for All Employees",
+   "options": "Comp-off leave\nDouble pay",
+   "default": "Comp-off leave",
+   "reqd": 1,
+   "description": "One company rule for all holiday and weekly-off work. Comp-off expires 3 calendar months after the work date; earliest expiry is used first. Double pay adds one daily wage to normal salary. Existing approved benefits remain unchanged."
+  }
+ ],
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Company HRO",
+ "naming_rule": "By fieldname",
+ "permissions": [
+  {
+   "permlevel": 0,
+   "read": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1,
+   "select": 1,
+   "role": "System Manager"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "write": 1,
+   "role": "System Manager"
+  },
+  {
+   "permlevel": 0,
+   "read": 1,
+   "role": "HR Manager HRO",
+   "select": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "HR Manager HRO"
+  },
+  {
+   "permlevel": 0,
+   "read": 1,
+   "role": "HR User HRO",
+   "select": 1
+  },
+  {
+   "permlevel": 0,
+   "role": "Employee HRO",
+   "select": 1
+  },
+  {
+   "permlevel": 0,
+   "role": "Accounts Manager HRO",
+   "select": 1
+  },
+  {
+   "permlevel": 0,
+   "role": "Accounts User HRO",
+   "select": 1
+  },
+  {
+   "permlevel": 0,
+   "read": 1,
+   "role": "HR HRO",
+   "select": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "HR HRO"
+  },
+  {
+   "permlevel": 0,
+   "read": 1,
+   "role": "Admin HRO",
+   "select": 1,
+   "write": 1,
+   "create": 0,
+   "delete": 0
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Admin HRO",
+   "write": 1,
+   "create": 0,
+   "delete": 0
+  }
+ ],
+ "search_fields": "company_name,abbreviation",
+ "sort_field": "company_name",
+ "sort_order": "ASC",
+ "title_field": "company_name",
+ "track_changes": 1
+}

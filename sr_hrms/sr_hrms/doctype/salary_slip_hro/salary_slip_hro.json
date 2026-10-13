@@ -1,0 +1,554 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "employee_section",
+  "employee",
+  "employee_name",
+  "company",
+  "currency",
+  "department",
+  "salary_section",
+  "salary_structure",
+  "salary_structure_assignment",
+  "salary_basis",
+  "annual_ctc",
+  "monthly_gross",
+  "payroll_entry",
+  "payroll_employee_detail",
+  "start_date",
+  "end_date",
+  "payment_date",
+  "status",
+  "days_section",
+  "payroll_start_date",
+  "payroll_end_date",
+  "employee_period_start_date",
+  "employee_period_end_date",
+  "calendar_days",
+  "payroll_month_days",
+  "scheduled_working_days",
+  "weekly_off_days",
+  "holiday_days",
+  "present_days",
+  "paid_leave_days",
+  "leave_without_pay_days",
+  "absent_days",
+  "half_day_count",
+  "comp_off_earned",
+  "comp_off_used",
+  "comp_off_expired",
+  "comp_off_balance",
+  "approved_weekly_off_holiday_work_days",
+  "payable_days",
+  "unpaid_days",
+  "salary_proration_factor",
+  "statutory_section",
+  "pf_applicable",
+  "pf_wages",
+  "pf_employee_contribution",
+  "pf_employer_contribution",
+  "tds_applicable",
+  "tds_amount",
+  "earnings_section",
+  "earnings",
+  "deductions_section",
+  "deductions",
+  "totals_section",
+  "gross_pay",
+  "total_deduction",
+  "net_pay",
+  "employer_contribution_total",
+  "reimbursement_total",
+  "taxable_income",
+  "total_ctc",
+  "calculation_snapshot"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee_section",
+   "fieldtype": "Section Break",
+   "label": "Employee HRO"
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Employee HRO",
+   "options": "Employee HRO",
+   "reqd": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Employee HRO Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company HRO",
+   "options": "Company HRO",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Data",
+   "label": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "department",
+   "fieldtype": "Link",
+   "label": "Department HRO",
+   "options": "Department HRO",
+   "read_only": 1
+  },
+  {
+   "fieldname": "salary_section",
+   "fieldtype": "Section Break",
+   "label": "Salary"
+  },
+  {
+   "fieldname": "salary_structure",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Salary Structure HRO",
+   "options": "Salary Structure HRO",
+   "read_only": 1
+  },
+  {
+   "fieldname": "salary_structure_assignment",
+   "fieldtype": "Link",
+   "label": "Salary Structure Assignment HRO",
+   "options": "Salary Structure Assignment HRO",
+   "read_only": 1
+  },
+  {
+   "fieldname": "salary_basis",
+   "fieldtype": "Data",
+   "label": "Salary Basis",
+   "read_only": 1
+  },
+  {
+   "fieldname": "annual_ctc",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "Annual CTC",
+   "read_only": 1
+  },
+  {
+   "fieldname": "monthly_gross",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "Monthly Gross",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payroll_entry",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Payroll Entry HRO",
+   "options": "Payroll Entry HRO"
+  },
+  {
+   "fieldname": "payroll_employee_detail",
+   "fieldtype": "Link",
+   "label": "Payroll Employee Detail HRO",
+   "options": "Payroll Employee Detail HRO",
+   "read_only": 1
+  },
+  {
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Start Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "end_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "End Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "payment_date",
+   "fieldtype": "Date",
+   "label": "Payment Date"
+  },
+  {
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Draft\nSubmitted\nCancelled",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "days_section",
+   "fieldtype": "Section Break",
+   "label": "Payroll Days"
+  },
+  {
+   "fieldname": "payroll_start_date",
+   "fieldtype": "Date",
+   "label": "Payroll Start Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payroll_end_date",
+   "fieldtype": "Date",
+   "label": "Payroll End Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "employee_period_start_date",
+   "fieldtype": "Date",
+   "label": "Employee HRO Period Start Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "employee_period_end_date",
+   "fieldtype": "Date",
+   "label": "Employee HRO Period End Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "calendar_days",
+   "fieldtype": "Float",
+   "label": "Calendar Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payroll_month_days",
+   "fieldtype": "Float",
+   "label": "Payroll Month Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "scheduled_working_days",
+   "fieldtype": "Float",
+   "label": "Scheduled Working Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "weekly_off_days",
+   "fieldtype": "Float",
+   "label": "Weekly Off Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "holiday_days",
+   "fieldtype": "Float",
+   "label": "Holiday HRO Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "present_days",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Present Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "paid_leave_days",
+   "fieldtype": "Float",
+   "label": "Paid Leave Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "leave_without_pay_days",
+   "fieldtype": "Float",
+   "label": "Leave Without Pay Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "absent_days",
+   "fieldtype": "Float",
+   "label": "Absent Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "half_day_count",
+   "fieldtype": "Float",
+   "label": "Half Day Count",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "comp_off_earned",
+   "fieldtype": "Float",
+   "label": "Comp Off Earned",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "comp_off_used",
+   "fieldtype": "Float",
+   "label": "Comp Off Used",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "comp_off_expired",
+   "fieldtype": "Float",
+   "label": "Comp Off Expired",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "comp_off_balance",
+   "fieldtype": "Float",
+   "label": "Comp Off Balance",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_weekly_off_holiday_work_days",
+   "fieldtype": "Float",
+   "label": "Approved Weekly Off/Holiday HRO Work Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payable_days",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Payable Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "unpaid_days",
+   "fieldtype": "Float",
+   "label": "Unpaid Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "salary_proration_factor",
+   "fieldtype": "Float",
+   "label": "Salary Proration Factor",
+   "precision": "4",
+   "read_only": 1
+  },
+  {
+   "fieldname": "statutory_section",
+   "fieldtype": "Section Break",
+   "label": "PF and TDS"
+  },
+  {
+   "default": "0",
+   "fieldname": "pf_applicable",
+   "fieldtype": "Check",
+   "label": "PF Applicable",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "pf_wages",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "PF Wages",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "pf_employee_contribution",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "PF Employee HRO Contribution",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "pf_employer_contribution",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "PF Employer Contribution",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "tds_applicable",
+   "fieldtype": "Check",
+   "label": "TDS Applicable",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "tds_amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "TDS Amount",
+   "read_only": 1
+  },
+  {
+   "fieldname": "earnings_section",
+   "fieldtype": "Section Break",
+   "label": "Earnings"
+  },
+  {
+   "fieldname": "earnings",
+   "fieldtype": "Table",
+   "label": "Earnings",
+   "options": "Salary Slip Component HRO",
+   "read_only": 1
+  },
+  {
+   "fieldname": "deductions_section",
+   "fieldtype": "Section Break",
+   "label": "Deductions"
+  },
+  {
+   "fieldname": "deductions",
+   "fieldtype": "Table",
+   "label": "Deductions",
+   "options": "Salary Slip Component HRO",
+   "read_only": 1
+  },
+  {
+   "fieldname": "totals_section",
+   "fieldtype": "Section Break",
+   "label": "Totals"
+  },
+  {
+   "fieldname": "gross_pay",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "in_list_view": 1,
+   "label": "Gross Pay",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_deduction",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "in_list_view": 1,
+   "label": "Total Deduction",
+   "read_only": 1
+  },
+  {
+   "fieldname": "net_pay",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "in_list_view": 1,
+   "label": "Net Pay",
+   "read_only": 1
+  },
+  {
+   "fieldname": "employer_contribution_total",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "Employer Contributions",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reimbursement_total",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "Reimbursements",
+   "read_only": 1
+  },
+  {
+   "fieldname": "taxable_income",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "Taxable Income",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_ctc",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "Total CTC",
+   "read_only": 1
+  },
+  {
+   "fieldname": "calculation_snapshot",
+   "fieldtype": "Code",
+   "label": "Calculation Snapshot",
+   "options": "JSON",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Salary Slip HRO",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "print": 1,
+   "role": "HR Manager HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "print": 1,
+   "role": "Accounts Manager HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "print": 1,
+   "role": "HR User HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "print": 1,
+   "role": "Accounts User HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "print": 1,
+   "role": "Employee HRO",
+   "select": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "print": 1,
+   "role": "HR HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "print": 1,
+   "role": "Admin HRO",
+   "select": 1,
+   "write": 1
+  }
+ ],
+ "search_fields": "employee,employee_name,company,payroll_entry",
+ "sort_field": "start_date",
+ "sort_order": "DESC",
+ "track_changes": 1
+}

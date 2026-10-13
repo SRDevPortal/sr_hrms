@@ -1,0 +1,98 @@
+import frappe
+from unittest.mock import patch
+from frappe.utils import add_days, today, getdate
+from sr_hrms.tests.shared.base import FrappeTestCase
+from sr_hrms.tests.shared.factories import create_company, create_company_masters, create_employee, create_user
+from sr_hrms.api.manual_attendance import get_rows, review_changes
+from sr_hrms.services.attendance.processor import process_employee_attendance
+
+
+class TestManualAttendance(FrappeTestCase):
+    def setUp(self):
+        frappe.set_user('Administrator')
+        self.company=create_company('Manual table')
+        self.employee=create_employee(self.company,create_company_masters(self.company))
+        self.day=add_days(today(),-1)
+        self.policy=frappe.get_doc(dict(doctype='Attendance Policy HRO',company=self.company.name,
+            policy_name=frappe.generate_hash(length=8),minimum_hours_present=8,minimum_hours_half_day=4,full_day_work_percentage=70)).insert()
+        self.shift=frappe.get_doc(dict(doctype='Shift Type HRO',company=self.company.name,shift_name=frappe.generate_hash(length=8),
+            attendance_policy=self.policy.name,start_time='09:00',end_time='18:00')).insert()
+        self.schedule=frappe.get_doc(dict(doctype='Work Schedule HRO',company=self.company.name,schedule_name=frappe.generate_hash(length=8),
+            schedule_type='Weekly',cycle_length_weeks=1,default_shift_type=self.shift.name,
+            schedule_days=[dict(day_of_week=d,cycle_week_number=1,is_working_day=1,expected_working_hours=8,shift_type=self.shift.name)
+            for d in ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']])).insert()
+        frappe.get_doc(dict(doctype='Work Schedule Assignment HRO',employee=self.employee.name,work_schedule=self.schedule.name,
+            from_date=self.employee.current_company_joining_date,status='Active')).insert()
+        # Administrator must still explicitly resolve the fixture company.
+        self.scope_patch=patch('sr_hrms.api.manual_attendance.allowed_company',return_value=self.company.name)
+        self.scope_patch.start()
+
+    def tearDown(self):
+        self.scope_patch.stop()
+        frappe.set_user('Administrator')
+
+    def change(self,**kw):
+        result=dict(employee=self.employee.name,modified=None,status='Present',reason='HR HRO verified attendance',manual_in='',manual_out='')
+        result.update(kw)
+        return result
+
+    def test_preview_then_save_preserves_punches_and_processing(self):
+        changes=[self.change()]
+        self.assertEqual(review_changes(self.day,changes)['preview'][0]['new']['status'],'Present')
+        self.assertFalse(frappe.db.exists('Attendance HRO',{'employee':self.employee.name}))
+        self.assertEqual(review_changes(self.day,changes,1)['saved'],1)
+        record=frappe.get_doc('Attendance HRO',frappe.db.get_value('Attendance HRO',{'employee':self.employee.name},'name'))
+        self.assertEqual(record.source,'Manual')
+        self.assertEqual(record.processing_status,'Manual Override')
+        self.assertEqual(process_employee_attendance(self.employee.name,self.day),'skipped')
+        self.assertFalse(frappe.db.exists('Employee Checkin HRO',{'employee':self.employee.name}))
+        self.assertTrue(frappe.db.exists('Comment',{'reference_doctype':'Attendance HRO','reference_name':record.name}))
+        self.assertEqual(review_changes(self.day,changes,1)['saved'],0)
+        self.assertEqual(frappe.db.count('Attendance HRO',{'employee':self.employee.name}),1)
+
+    def test_hours_threshold_and_break_deduction(self):
+        for end,breaks,status in [('14:35:59',0,'Half Day'),('14:36:00',0,'Present'),('15:00:00',30,'Half Day')]:
+            result=review_changes(self.day,[self.change(status='Calculate from times',manual_in=str(self.day)+' 09:00:00',
+                manual_out=str(self.day)+' '+end,break_minutes=breaks)])
+            self.assertEqual(result['preview'][0]['new']['status'],status)
+
+    def test_future_and_permissions(self):
+        with self.assertRaises(frappe.ValidationError): get_rows(add_days(today(),1))
+        user=create_user('Employee HRO');frappe.set_user(user.name)
+        with self.assertRaises(frappe.PermissionError): get_rows(self.day)
+        with self.assertRaises(frappe.PermissionError): review_changes(self.day,[self.change()],1)
+
+    def test_invalid_rows_do_not_partially_save(self):
+        invalid=self.change(reason='')
+        self.assertTrue(review_changes(self.day,[invalid],1)['errors'])
+        self.assertFalse(frappe.db.exists('Attendance HRO',{'employee':self.employee.name}))
+        with self.assertRaises(frappe.ValidationError): review_changes(self.day,[self.change(),self.change()],1)
+
+    def test_leave_off_day_and_closed_period_protection(self):
+        with patch('sr_hrms.api.manual_attendance._approved_leave',return_value=frappe._dict(name='leave')):
+            self.assertTrue(review_changes(self.day,[self.change()],1)['errors'])
+        for row in self.schedule.schedule_days:
+            if row.day_of_week==getdate(self.day).strftime('%A'):
+                row.is_working_day=0;row.expected_working_hours=0
+        self.schedule.save()
+        self.assertTrue(review_changes(self.day,[self.change()],1)['errors'])
+        with patch('sr_hrms.api.manual_attendance.ensure_period_is_open',side_effect=frappe.ValidationError('Closed')):
+            with self.assertRaises(frappe.ValidationError): review_changes(self.day,[self.change()],1)
+
+    def test_foreign_employee_denied(self):
+        other=create_company('Foreign manual')
+        person=create_employee(other,create_company_masters(other))
+        with self.assertRaises(frappe.PermissionError): review_changes(self.day,[self.change(employee=person.name)],1)
+
+    def test_locked_record_and_closed_period_are_read_only(self):
+        review_changes(self.day,[self.change()],1)
+        name=frappe.db.get_value('Attendance HRO',{'employee':self.employee.name},'name')
+        frappe.db.set_value('Attendance HRO',name,'processing_status','Locked')
+        row=get_rows(self.day)['rows'][0]
+        self.assertIn('locked',row['blocked'])
+        self.assertTrue(review_changes(self.day,[self.change(modified=row['modified'])],1)['errors'])
+        period=frappe.get_doc(dict(doctype='Attendance Period HRO',company=self.company.name,period_name='Manual closed',
+            from_date=self.day,to_date=self.day)).insert()
+        frappe.db.set_value('Attendance Period HRO',period.name,'status','Closed')
+        self.assertTrue(get_rows(self.day)['closed'])
+        with self.assertRaises(frappe.ValidationError):review_changes(self.day,[self.change()],1)

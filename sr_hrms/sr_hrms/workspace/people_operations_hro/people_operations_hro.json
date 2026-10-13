@@ -1,0 +1,101 @@
+{
+ "doctype": "Workspace",
+ "name": "People Operations HRO",
+ "label": "People Operations HRO",
+ "title": "People Operations HRO",
+ "module": "SR HRMS",
+ "app": "sr_hrms",
+ "public": 1,
+ "is_hidden": 0,
+ "icon": "users",
+ "roles": [
+  {
+   "role": "HR HRO"
+  },
+  {
+   "role": "Admin HRO"
+  }
+ ],
+ "content": "[{\"id\": \"shortcut-0\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee HRO\", \"col\": 4}}, {\"id\": \"shortcut-1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Work Schedule Assignment HRO\", \"col\": 4}}, {\"id\": \"shortcut-2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Shift Assignment HRO\", \"col\": 4}}, {\"id\": \"shortcut-3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Policy Assignment HRO\", \"col\": 4}}, {\"id\": \"shortcut-4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee Profile Change Request HRO\", \"col\": 4}}, {\"id\": \"shortcut-5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee Exit HRO\", \"col\": 4}}]",
+ "links": [
+  {
+   "type": "Card Break",
+   "label": "People Operations HRO",
+   "link_count": 6
+  },
+  {
+   "type": "Link",
+   "label": "Employee HRO",
+   "link_type": "DocType",
+   "link_to": "Employee HRO"
+  },
+  {
+   "type": "Link",
+   "label": "Work Schedule Assignment HRO",
+   "link_type": "DocType",
+   "link_to": "Work Schedule Assignment HRO"
+  },
+  {
+   "type": "Link",
+   "label": "Shift Assignment HRO",
+   "link_type": "DocType",
+   "link_to": "Shift Assignment HRO"
+  },
+  {
+   "type": "Link",
+   "label": "Leave Policy Assignment HRO",
+   "link_type": "DocType",
+   "link_to": "Leave Policy Assignment HRO"
+  },
+  {
+   "type": "Link",
+   "label": "Employee Profile Change Request HRO",
+   "link_type": "DocType",
+   "link_to": "Employee Profile Change Request HRO"
+  },
+  {
+   "type": "Link",
+   "label": "Employee Exit HRO",
+   "link_type": "DocType",
+   "link_to": "Employee Exit HRO"
+  }
+ ],
+ "shortcuts": [
+  {
+   "label": "Employee HRO",
+   "link_to": "Employee HRO",
+   "type": "DocType",
+   "color": "Blue"
+  },
+  {
+   "label": "Work Schedule Assignment HRO",
+   "link_to": "Work Schedule Assignment HRO",
+   "type": "DocType",
+   "color": "Blue"
+  },
+  {
+   "label": "Shift Assignment HRO",
+   "link_to": "Shift Assignment HRO",
+   "type": "DocType",
+   "color": "Blue"
+  },
+  {
+   "label": "Leave Policy Assignment HRO",
+   "link_to": "Leave Policy Assignment HRO",
+   "type": "DocType",
+   "color": "Blue"
+  },
+  {
+   "label": "Employee Profile Change Request HRO",
+   "link_to": "Employee Profile Change Request HRO",
+   "type": "DocType",
+   "color": "Blue"
+  },
+  {
+   "label": "Employee Exit HRO",
+   "link_to": "Employee Exit HRO",
+   "type": "DocType",
+   "color": "Blue"
+  }
+ ]
+}

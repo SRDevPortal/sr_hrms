@@ -1,0 +1,39 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "holiday_date",
+  "description",
+  "holiday_type"
+ ],
+ "fields": [
+  {
+   "fieldname": "holiday_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Holiday HRO Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Description",
+   "reqd": 1
+  },
+  {
+   "default": "Public",
+   "fieldname": "holiday_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Holiday HRO Type",
+   "options": "Public\nCompany HRO\nOptional\nSpecial\nNH\nDH",
+   "reqd": 1
+  }
+ ],
+ "istable": 1,
+ "module": "SR HRMS",
+ "name": "Holiday HRO"
+}

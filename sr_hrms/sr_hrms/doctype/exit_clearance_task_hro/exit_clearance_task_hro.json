@@ -1,0 +1,56 @@
+{
+ "doctype": "DocType",
+ "name": "Exit Clearance Task HRO",
+ "module": "SR HRMS",
+ "engine": "InnoDB",
+ "field_order": [
+  "task",
+  "responsible_team",
+  "completed",
+  "completed_by",
+  "completed_on",
+  "notes"
+ ],
+ "fields": [
+  {
+   "fieldname": "task",
+   "label": "Task",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "responsible_team",
+   "label": "Responsible Team",
+   "fieldtype": "Data",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "completed",
+   "label": "Completed",
+   "fieldtype": "Check",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "completed_by",
+   "label": "Completed By",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "completed_on",
+   "label": "Completed On",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "notes",
+   "label": "Notes",
+   "fieldtype": "Small Text"
+  }
+ ],
+ "track_changes": 1,
+ "istable": 1,
+ "permissions": []
+}

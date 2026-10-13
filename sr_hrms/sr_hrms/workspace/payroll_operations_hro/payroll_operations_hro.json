@@ -1,0 +1,77 @@
+{
+ "doctype": "Workspace",
+ "name": "Payroll Operations HRO",
+ "label": "Payroll Operations HRO",
+ "title": "Payroll Operations HRO",
+ "module": "SR HRMS",
+ "app": "sr_hrms",
+ "public": 1,
+ "is_hidden": 0,
+ "icon": "users",
+ "roles": [
+  {
+   "role": "HR HRO"
+  },
+  {
+   "role": "Admin HRO"
+  }
+ ],
+ "content": "[{\"id\": \"shortcut-0\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Salary Structure Assignment HRO\", \"col\": 4}}, {\"id\": \"shortcut-1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payroll Variable Input HRO\", \"col\": 4}}, {\"id\": \"shortcut-2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payroll Entry HRO\", \"col\": 4}}, {\"id\": \"shortcut-3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Salary Slip HRO\", \"col\": 4}}]",
+ "links": [
+  {
+   "type": "Card Break",
+   "label": "Payroll Operations HRO",
+   "link_count": 4
+  },
+  {
+   "type": "Link",
+   "label": "Salary Structure Assignment HRO",
+   "link_type": "DocType",
+   "link_to": "Salary Structure Assignment HRO"
+  },
+  {
+   "type": "Link",
+   "label": "Payroll Variable Input HRO",
+   "link_type": "DocType",
+   "link_to": "Payroll Variable Input HRO"
+  },
+  {
+   "type": "Link",
+   "label": "Payroll Entry HRO",
+   "link_type": "DocType",
+   "link_to": "Payroll Entry HRO"
+  },
+  {
+   "type": "Link",
+   "label": "Salary Slip HRO",
+   "link_type": "DocType",
+   "link_to": "Salary Slip HRO"
+  }
+ ],
+ "shortcuts": [
+  {
+   "label": "Salary Structure Assignment HRO",
+   "link_to": "Salary Structure Assignment HRO",
+   "type": "DocType",
+   "color": "Blue"
+  },
+  {
+   "label": "Payroll Variable Input HRO",
+   "link_to": "Payroll Variable Input HRO",
+   "type": "DocType",
+   "color": "Blue"
+  },
+  {
+   "label": "Payroll Entry HRO",
+   "link_to": "Payroll Entry HRO",
+   "type": "DocType",
+   "color": "Blue"
+  },
+  {
+   "label": "Salary Slip HRO",
+   "link_to": "Salary Slip HRO",
+   "type": "DocType",
+   "color": "Blue"
+  }
+ ]
+}

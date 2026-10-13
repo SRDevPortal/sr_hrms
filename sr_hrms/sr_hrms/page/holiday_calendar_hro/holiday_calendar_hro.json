@@ -1,0 +1,25 @@
+{
+ "doctype": "Page",
+ "name": "holiday-calendar-hro",
+ "page_name": "holiday-calendar-hro",
+ "title": "Holiday HRO Calendar",
+ "module": "SR HRMS",
+ "standard": "Yes",
+ "roles": [
+  {
+   "role": "HR Manager HRO"
+  },
+  {
+   "role": "HR User HRO"
+  },
+  {
+   "role": "Employee HRO"
+  },
+  {
+   "role": "HR HRO"
+  },
+  {
+   "role": "Admin HRO"
+  }
+ ]
+}

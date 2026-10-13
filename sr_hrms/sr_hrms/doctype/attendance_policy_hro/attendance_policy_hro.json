@@ -1,0 +1,184 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "identity_section",
+  "policy_name",
+  "company",
+  "disabled",
+  "hours_section",
+  "full_day_work_percentage",
+  "minimum_hours_present",
+  "minimum_hours_half_day",
+  "pairing_column",
+  "checkin_pairing_method",
+  "missing_punch_action",
+  "auto_mark_absent",
+  "grace_section",
+  "late_entry_grace_minutes",
+  "early_exit_grace_minutes",
+  "overtime_column",
+  "overtime_enabled",
+  "minimum_overtime_minutes"
+ ],
+ "fields": [
+  {
+   "fieldname": "full_day_work_percentage",
+   "fieldtype": "Percent",
+   "label": "Working Time Required for Full Day (%)",
+   "default": "70",
+   "description": "Percentage of expected hours in the work schedule. Valid IN/OUT punches below this are Half Day; at or above this are Present. Zero uses fixed minimum-hour settings."
+  },
+  {
+   "fieldname": "identity_section",
+   "fieldtype": "Section Break",
+   "label": "Attendance Policy HRO"
+  },
+  {
+   "fieldname": "policy_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Policy Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company HRO",
+   "options": "Company HRO",
+   "reqd": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Disabled"
+  },
+  {
+   "fieldname": "hours_section",
+   "fieldtype": "Section Break",
+   "label": "Working Hours"
+  },
+  {
+   "default": "8",
+   "depends_on": "eval:!doc.full_day_work_percentage",
+   "fieldname": "minimum_hours_present",
+   "fieldtype": "Float",
+   "label": "Minimum Hours for Present",
+   "precision": "2",
+   "reqd": 1
+  },
+  {
+   "default": "4",
+   "depends_on": "eval:!doc.full_day_work_percentage",
+   "fieldname": "minimum_hours_half_day",
+   "fieldtype": "Float",
+   "label": "Minimum Hours for Half Day",
+   "precision": "2",
+   "reqd": 1
+  },
+  {
+   "fieldname": "pairing_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "First IN / Last OUT",
+   "fieldname": "checkin_pairing_method",
+   "fieldtype": "Select",
+   "label": "Check-in Pairing Method",
+   "options": "First IN / Last OUT\nEvery Valid IN / OUT Pair",
+   "reqd": 1
+  },
+  {
+   "default": "Exception",
+   "fieldname": "missing_punch_action",
+   "fieldtype": "Select",
+   "label": "Missing Punch Action",
+   "options": "Exception\nAbsent\nHalf Day",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "auto_mark_absent",
+   "fieldtype": "Check",
+   "label": "Automatically Mark Absent"
+  },
+  {
+   "fieldname": "grace_section",
+   "fieldtype": "Section Break",
+   "label": "Grace and Overtime"
+  },
+  {
+   "default": "15",
+   "fieldname": "late_entry_grace_minutes",
+   "fieldtype": "Int",
+   "label": "Late Entry Grace Minutes"
+  },
+  {
+   "default": "15",
+   "fieldname": "early_exit_grace_minutes",
+   "fieldtype": "Int",
+   "label": "Early Exit Grace Minutes"
+  },
+  {
+   "fieldname": "overtime_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "overtime_enabled",
+   "fieldtype": "Check",
+   "label": "Overtime Enabled"
+  },
+  {
+   "default": "30",
+   "depends_on": "eval:doc.overtime_enabled",
+   "fieldname": "minimum_overtime_minutes",
+   "fieldtype": "Int",
+   "label": "Minimum Overtime Minutes"
+  }
+ ],
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Attendance Policy HRO",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR Manager HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "HR User HRO",
+   "select": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Admin HRO",
+   "select": 1,
+   "write": 1
+  }
+ ],
+ "search_fields": "policy_name,company",
+ "show_title_field_in_link": 1,
+ "sort_field": "policy_name",
+ "sort_order": "ASC",
+ "title_field": "policy_name",
+ "track_changes": 1
+}

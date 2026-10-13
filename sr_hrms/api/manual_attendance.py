@@ -1,0 +1,151 @@
+"""Company HRO-scoped, reviewed batch attendance marking. Device punches are never edited."""
+import json
+import frappe
+from frappe import _
+from frappe.utils import getdate, get_datetime, now_datetime, today, flt, escape_html
+from sr_hrms.api.daily_overview import allowed_company, display_status, effective_times
+from sr_hrms.services.attendance.rules import require_company_hr_manager, ensure_period_is_open, validate_attendance_date
+from sr_hrms.services.attendance.processor import _effective_assignment, _schedule_day, _is_holiday, _approved_leave, _approved_attendance_request, _approved_regularization
+
+
+def scope(date):
+    company = allowed_company()
+    require_company_hr_manager(company)
+    day = getdate(date)
+    if day > getdate(today()):
+        frappe.throw(_("Future attendance cannot be marked."))
+    return company, day
+
+
+def context(employee, company, day):
+    person = frappe.get_doc("Employee HRO", employee)
+    if person.company != company:
+        frappe.throw(_("Employee HRO does not belong to your company."), frappe.PermissionError)
+    validate_attendance_date(employee, day)
+    assignment = _effective_assignment("Work Schedule Assignment HRO", employee, company, day)
+    schedule = frappe.get_doc("Work Schedule HRO", assignment.work_schedule) if assignment else None
+    row = _schedule_day(schedule, assignment.from_date, day) if schedule else None
+    shift_assignment = _effective_assignment("Shift Assignment HRO", employee, company, day)
+    shift_name = (shift_assignment.shift_type if shift_assignment else None) or (row.shift_type if row else None) or (schedule.default_shift_type if schedule else None)
+    shift = frappe.get_doc("Shift Type HRO", shift_name) if shift_name else None
+    reason = None
+    if _approved_leave(employee, day): reason = "Approved leave: use the leave workflow to change this day."
+    elif _approved_attendance_request(employee, day): reason = "Approved work arrangement: use its request workflow."
+    elif _approved_regularization(employee, day): reason = "Approved attendance correction: use its request workflow."
+    elif not row: reason = "Assign a work schedule for this date first."
+    return person, schedule, row, shift, reason
+
+
+@frappe.whitelist()
+def get_rows(date):
+    company, day = scope(date)
+    closed = frappe.db.exists("Attendance Period HRO", {"company": company, "from_date": ["<=", day], "to_date": [">=", day], "status": "Closed"})
+    employees = frappe.get_all("Employee HRO", filters={"company": company, "current_company_joining_date": ["<=", day]},
+        fields=["name", "last_working_date", "status"], order_by="full_name asc")
+    rows = []
+    for employee in employees:
+        if employee.last_working_date and getdate(employee.last_working_date) < day: continue
+        if employee.status not in ("Active", "On Leave", "Exited"): continue
+        person, schedule, pattern, shift, blocked = context(employee.name, company, day)
+        record = frappe.db.get_value("Attendance HRO", {"employee": employee.name, "attendance_date": day},
+            ["name", "employee", "source", "regularization_request", "modified", "attendance_status", "working_hours", "processing_status", "manual_in_time", "manual_out_time", "manual_break_minutes"], as_dict=True)
+        if closed: blocked = "Attendance HRO period is closed."
+        if record and record.processing_status == "Locked": blocked = "Attendance HRO record is locked."
+        punches = frappe.get_all("Employee Checkin HRO", filters={"employee": employee.name,
+            "time": ["between", [str(day)+' 00:00:00', str(day)+' 23:59:59']]}, fields=["time", "log_type"], order_by="time asc")
+        ins=[str(p.time) for p in punches if p.log_type=='IN']; outs=[str(p.time) for p in punches if p.log_type=='OUT']
+        correction = frappe.get_doc("Attendance Regularization HRO", record.regularization_request) if record and record.regularization_request else None
+        effective_in, effective_out, time_source = effective_times(record, ins[0] if ins else None, outs[-1] if outs else None, correction)
+        off_day = "Holiday HRO" if schedule and _is_holiday(schedule.holiday_list, day) else "Weekly Off" if pattern and not pattern.is_working_day else None
+        presence = display_status(record, ins[0] if ins else None, _approved_attendance_request(employee.name, day), _approved_leave(employee.name, day), off_day, bool(pattern))
+        rows.append(dict(employee=employee.name, employee_name=person.full_name, employee_code=person.employee_code,
+            department=frappe.db.get_value("Department HRO",person.department,"department_name") if person.department else "Unassigned",
+            shift=shift.shift_name if shift else "Not assigned", status=record.attendance_status if record else "Not marked",
+            modified=str(record.modified) if record else None, blocked=blocked,
+            display_status=presence, day_type=off_day, time_source=time_source, effective_in=effective_in, effective_out=effective_out,
+            working_hours=flt(record.working_hours) if record else 0,
+            punch_in=ins[0] if ins else None, punch_out=outs[-1] if outs else None,
+            manual_in=str(record.manual_in_time) if record and record.manual_in_time else "",
+            break_minutes=flt(record.manual_break_minutes) if record else 0,
+            manual_out=str(record.manual_out_time) if record and record.manual_out_time else ""))
+    return dict(date=day, rows=rows, closed=bool(closed))
+
+
+def prepare(company, day, change):
+    person, schedule, pattern, shift, blocked = context(change.get('employee'), company, day)
+    if blocked: frappe.throw(_(blocked))
+    name = frappe.db.get_value("Attendance HRO", {"employee": person.name, "attendance_date": day}, "name")
+    doc = frappe.get_doc("Attendance HRO", name) if name else frappe.new_doc("Attendance HRO")
+    if name and doc.processing_status == "Locked": frappe.throw(_("Attendance HRO is locked."))
+    if (str(doc.modified) if name else None) != change.get('modified'):
+        frappe.throw(_("Attendance HRO changed since you loaded the table. Reload before saving."))
+    reason = (change.get('reason') or '').strip()
+    if not reason: frappe.throw(_("A reason is required for manual attendance."))
+    status = change.get('status')
+    if status not in ('Present','Absent','Half Day','Calculate from times'):
+        frappe.throw(_("Choose Present, Absent, Half Day or Calculate from times."))
+    first, last = change.get('manual_in'), change.get('manual_out')
+    if bool(first) != bool(last): frappe.throw(_("Enter both manual in and out times, or leave both empty."))
+    hours = 0
+    breaks=flt(change.get('break_minutes'))
+    if breaks<0 or (breaks and not first): frappe.throw(_("Break minutes require manual times and cannot be negative."))
+    if first:
+        first, last = get_datetime(first), get_datetime(last)
+        if first.date()!=day or last<=first or (last-first).total_seconds()>86400 or last>now_datetime():
+            frappe.throw(_("Times must start on this date, end after the start, stay within 24 hours and not be in the future."))
+        hours = (last-first).total_seconds()/3600
+        if breaks>=hours*60: frappe.throw(_("Break minutes must be less than the work interval."))
+        hours-=breaks/60
+    if status == 'Calculate from times':
+        if not first or not shift: frappe.throw(_("Manual times and an assigned shift are required to calculate attendance."))
+        policy=frappe.get_doc('Attendance Policy HRO',shift.attendance_policy)
+        if flt(policy.full_day_work_percentage) and flt(pattern.expected_working_hours)>0:
+            status='Present' if hours*100 >= flt(pattern.expected_working_hours)*flt(policy.full_day_work_percentage) else 'Half Day'
+        else:
+            status='Present' if hours>=flt(policy.minimum_hours_present) else 'Half Day' if hours>=flt(policy.minimum_hours_half_day) else 'Absent'
+    if status=='Absent' and first: frappe.throw(_("Remove manual work times before marking Absent, or choose a worked status."))
+    off_day = 'Holiday HRO' if _is_holiday(schedule.holiday_list, day) else 'Weekly Off' if not pattern.is_working_day else None
+    if off_day:
+        if status != 'Absent' and not first:
+            from sr_hrms.services.hr_policy import policy_for
+            version = policy_for(company, day)
+            if not version or not version.allow_hr_direct or not shift:
+                frappe.throw(_("Enter in and out times. Direct HR HRO verification is not enabled for this date."))
+            # HR HRO explicitly attests a full/half worked day. Do not invent punches.
+            hours = flt(version.full_day_hours if status == 'Present' else version.half_day_hours)
+            reason += _(" [HR HRO verified {0} worked hours without punches]").format(hours)
+        # Keep the paid rest-day classification; hours determine the extra benefit.
+        status = off_day
+    old=dict(status=doc.attendance_status if name else 'Not marked', working_hours=doc.working_hours if name else 0,
+             manual_in=str(doc.manual_in_time or ''), manual_out=str(doc.manual_out_time or ''), break_minutes=flt(doc.manual_break_minutes))
+    values=dict(employee=person.name, company=company, attendance_date=day, attendance_status=status,
+        work_schedule=schedule.name, shift_type=shift.name if shift else None, source='Manual', processing_status='Manual Override',
+        manual_in_time=first, manual_out_time=last, manual_break_minutes=breaks, remarks=reason,
+        working_hours=flt(hours,6) if first or off_day else (0 if status=='Absent' else flt(doc.working_hours)))
+    return doc, values, dict(employee=person.name, employee_name=person.full_name, old=old,
+        new=dict(status=status,working_hours=values['working_hours'],manual_in=str(first or ''),manual_out=str(last or ''),break_minutes=breaks),reason=reason)
+
+
+@frappe.whitelist(methods=["POST"])
+def review_changes(date, changes, save=0):
+    company, day = scope(date)
+    changes=frappe.parse_json(changes)
+    if not isinstance(changes,list) or not 1<=len(changes)<=200: frappe.throw(_("Select between 1 and 200 changed employees."))
+    ids=[r.get('employee') for r in changes]
+    if len(set(ids))!=len(ids): frappe.throw(_("An employee can only appear once."))
+    for employee in sorted(ids): frappe.get_doc('Employee HRO',employee,for_update=True)
+    # Hold period rows while saving; status changes must wait for this transaction.
+    frappe.db.sql('SELECT name FROM `tabAttendance Period HRO` WHERE company=%s AND from_date<=%s AND to_date>=%s FOR UPDATE',(company,day,day))
+    ensure_period_is_open(company,day)
+    prepared, errors = [], []
+    for change in changes:
+        try: prepared.append(prepare(company,day,change))
+        except frappe.ValidationError as exc:
+            errors.append(dict(employee=change.get('employee'),message=str(exc)))
+    if errors: return dict(errors=errors, saved=0)
+    if not int(save): return dict(preview=[p[2] for p in prepared], errors=[])
+    for doc,values,preview in prepared:
+        doc.update(values)
+        doc.save(ignore_permissions=True)
+        doc.add_comment('Info',escape_html('HR HRO attendance change: '+json.dumps(preview,default=str)))
+    return dict(saved=len(prepared), errors=[])

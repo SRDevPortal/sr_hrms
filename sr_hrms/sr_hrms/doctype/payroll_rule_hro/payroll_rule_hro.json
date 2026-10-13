@@ -1,0 +1,353 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "identity_section",
+  "rule_name",
+  "company",
+  "salary_component",
+  "category",
+  "status",
+  "effective_from",
+  "effective_to",
+  "calculation_section",
+  "calculation_method",
+  "fixed_amount",
+  "percentage",
+  "calculation_base",
+  "formula",
+  "condition_expression",
+  "post_calculation_formula",
+  "result_period",
+  "quantity_variable",
+  "slab_mode",
+  "parameters",
+  "slabs",
+  "controls_section",
+  "proration_method",
+  "minimum_amount",
+  "maximum_amount",
+  "rounding_method",
+  "affects_gross",
+  "affects_net_pay",
+  "affects_ctc",
+  "affects_taxable_income",
+  "is_statutory",
+  "template_code",
+  "statutory_reference",
+  "governance_section",
+  "change_reason",
+  "submitted_by",
+  "submitted_on",
+  "approved_by",
+  "approved_on",
+  "rejection_reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "identity_section",
+   "fieldtype": "Section Break",
+   "label": "Payroll Rule HRO"
+  },
+  {
+   "fieldname": "rule_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Rule Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company HRO",
+   "options": "Company HRO",
+   "reqd": 1
+  },
+  {
+   "fieldname": "salary_component",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Salary Component HRO",
+   "options": "Salary Component HRO",
+   "reqd": 1
+  },
+  {
+   "default": "Earning",
+   "fieldname": "category",
+   "fieldtype": "Select",
+   "label": "Category",
+   "options": "Earning\nEmployee Deduction\nEmployer Contribution\nReimbursement\nInformational",
+   "reqd": 1
+  },
+  {
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Draft\nPending Approval\nApproved\nRejected\nRetired",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "effective_from",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Effective From",
+   "reqd": 1
+  },
+  {
+   "fieldname": "effective_to",
+   "fieldtype": "Date",
+   "label": "Effective To"
+  },
+  {
+   "fieldname": "calculation_section",
+   "fieldtype": "Section Break",
+   "label": "Calculation"
+  },
+  {
+   "default": "Formula",
+   "fieldname": "calculation_method",
+   "fieldtype": "Select",
+   "label": "Calculation Method",
+   "options": "Fixed Amount\nPercentage\nFormula\nSlab Based\nManual Input\nQuantity x Rate",
+   "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.calculation_method == 'Fixed Amount'",
+   "fieldname": "fixed_amount",
+   "fieldtype": "Currency",
+   "label": "Fixed Amount"
+  },
+  {
+   "depends_on": "eval:doc.calculation_method == 'Percentage'",
+   "fieldname": "percentage",
+   "fieldtype": "Percent",
+   "label": "Percentage"
+  },
+  {
+   "depends_on": "eval:['Percentage','Slab Based'].includes(doc.calculation_method)",
+   "fieldname": "calculation_base",
+   "fieldtype": "Data",
+   "label": "Calculation Base"
+  },
+  {
+   "depends_on": "eval:doc.calculation_method == 'Formula'",
+   "fieldname": "formula",
+   "fieldtype": "Data",
+   "label": "Formula"
+  },
+  {
+   "fieldname": "condition_expression",
+   "fieldtype": "Data",
+   "label": "Eligibility Condition"
+  },
+  {
+   "fieldname": "post_calculation_formula",
+   "fieldtype": "Small Text",
+   "label": "Post-calculation Formula"
+  },
+  {
+   "default": "Monthly",
+   "fieldname": "result_period",
+   "fieldtype": "Select",
+   "label": "Result Period",
+   "options": "Monthly\nAnnual",
+   "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.calculation_method == 'Quantity x Rate'",
+   "fieldname": "quantity_variable",
+   "fieldtype": "Data",
+   "label": "Quantity Variable"
+  },
+  {
+   "default": "Progressive",
+   "depends_on": "eval:doc.calculation_method == 'Slab Based'",
+   "fieldname": "slab_mode",
+   "fieldtype": "Select",
+   "label": "Slab Mode",
+   "options": "Progressive\nSingle Slab"
+  },
+  {
+   "fieldname": "parameters",
+   "fieldtype": "Table",
+   "label": "Parameters",
+   "options": "Payroll Rule Parameter HRO"
+  },
+  {
+   "depends_on": "eval:doc.calculation_method == 'Slab Based'",
+   "fieldname": "slabs",
+   "fieldtype": "Table",
+   "label": "Slabs",
+   "options": "Payroll Rule Slab HRO"
+  },
+  {
+   "fieldname": "controls_section",
+   "fieldtype": "Section Break",
+   "label": "Amount Controls"
+  },
+  {
+   "default": "Attendance HRO",
+   "fieldname": "proration_method",
+   "fieldtype": "Select",
+   "label": "Proration Method",
+   "options": "Attendance HRO\nCalendar\nNone",
+   "reqd": 1
+  },
+  {
+   "fieldname": "minimum_amount",
+   "fieldtype": "Currency",
+   "label": "Minimum Amount"
+  },
+  {
+   "fieldname": "maximum_amount",
+   "fieldtype": "Currency",
+   "label": "Maximum Amount"
+  },
+  {
+   "default": "Company Default",
+   "fieldname": "rounding_method",
+   "fieldtype": "Select",
+   "label": "Rounding Method",
+   "options": "Company Default\nHalf Up\nHalf Even\nUp\nDown"
+  },
+  {
+   "default": "1",
+   "fieldname": "affects_gross",
+   "fieldtype": "Check",
+   "label": "Affects Gross"
+  },
+  {
+   "default": "0",
+   "fieldname": "affects_net_pay",
+   "fieldtype": "Check",
+   "label": "Affects Net Pay"
+  },
+  {
+   "default": "1",
+   "fieldname": "affects_ctc",
+   "fieldtype": "Check",
+   "label": "Affects CTC"
+  },
+  {
+   "default": "1",
+   "fieldname": "affects_taxable_income",
+   "fieldtype": "Check",
+   "label": "Affects Taxable Income"
+  },
+  {
+   "default": "0",
+   "fieldname": "is_statutory",
+   "fieldtype": "Check",
+   "label": "Is Statutory"
+  },
+  {
+   "fieldname": "template_code",
+   "fieldtype": "Data",
+   "label": "Template Code",
+   "read_only": 1
+  },
+  {
+   "fieldname": "statutory_reference",
+   "fieldtype": "Small Text",
+   "label": "Statutory Reference"
+  },
+  {
+   "fieldname": "governance_section",
+   "fieldtype": "Section Break",
+   "label": "Approval and Audit"
+  },
+  {
+   "fieldname": "change_reason",
+   "fieldtype": "Small Text",
+   "label": "Change Reason",
+   "reqd": 1
+  },
+  {
+   "fieldname": "submitted_by",
+   "fieldtype": "Link",
+   "label": "Submitted By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "submitted_on",
+   "fieldtype": "Datetime",
+   "label": "Submitted On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_on",
+   "fieldtype": "Datetime",
+   "label": "Approved On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rejection_reason",
+   "fieldtype": "Small Text",
+   "label": "Rejection Reason",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Payroll Rule HRO",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR Manager HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Accounts Manager HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "HR User HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "role": "Accounts User HRO",
+   "select": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Admin HRO",
+   "select": 1,
+   "write": 1
+  }
+ ],
+ "search_fields": "rule_name,company,salary_component,status",
+ "sort_field": "effective_from",
+ "sort_order": "DESC",
+ "track_changes": 1
+}

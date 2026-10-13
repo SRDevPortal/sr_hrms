@@ -1,0 +1,9 @@
+import "./hro_scope";
+// Use Frappe's content-hashed asset pipeline so updated helpers cannot be
+// paired with stale, unversioned browser/proxy copies after deployment.
+import "./request_guidance";
+import "./payroll_employee_identity";
+import "./hr_simple_ui";
+import "./buopso_workspace";
+
+import "./employee_history";

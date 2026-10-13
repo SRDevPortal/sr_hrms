@@ -1,0 +1,3 @@
+include license.txt
+recursive-include sr_hrms *.css *.csv *.html *.ico *.js *.json *.png *.py *.svg *.txt
+recursive-exclude sr_hrms *.pyc

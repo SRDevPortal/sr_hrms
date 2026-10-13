@@ -1,0 +1,298 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "format:ECT-{YYYY}-{#####}",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "employee_section",
+  "employee",
+  "employee_name",
+  "status",
+  "effective_date",
+  "reason",
+  "source_section",
+  "source_company",
+  "source_employee_code",
+  "source_department",
+  "source_designation",
+  "source_work_location",
+  "source_employee_grade",
+  "source_employment_type",
+  "source_reports_to",
+  "destination_section",
+  "destination_company",
+  "destination_employee_code",
+  "new_department",
+  "new_designation",
+  "new_work_location",
+  "new_employee_grade",
+  "new_employment_type",
+  "new_reports_to",
+  "approval_section",
+  "source_approved_by",
+  "source_approved_on",
+  "destination_approved_by",
+  "destination_approved_on",
+  "rejection_reason",
+  "execution_section",
+  "executed_on",
+  "execution_error"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee_section",
+   "fieldtype": "Section Break",
+   "label": "Transfer"
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "in_list_view": 1,
+   "label": "Employee HRO",
+   "options": "Employee HRO",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "employee.full_name",
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "label": "Employee HRO Name",
+   "read_only": 1
+  },
+  {
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Draft\nPending Destination Approval\nScheduled\nCompleted\nRejected\nExecution Failed",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "default": "Today",
+   "fieldname": "effective_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Effective Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "reqd": 1
+  },
+  {
+   "fieldname": "source_section",
+   "fieldtype": "Section Break",
+   "label": "Source Assignment"
+  },
+  {
+   "fetch_from": "employee.company",
+   "fieldname": "source_company",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "in_list_view": 1,
+   "label": "Source Company HRO",
+   "options": "Company HRO",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fetch_from": "employee.employee_code",
+   "fieldname": "source_employee_code",
+   "fieldtype": "Data",
+   "label": "Source Employee HRO Code",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "source_department",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Source Department HRO",
+   "options": "Department HRO",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_designation",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Source Designation HRO",
+   "options": "Designation HRO",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_work_location",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Source Work Location HRO",
+   "options": "Work Location HRO",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_employee_grade",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Source Employee Grade HRO",
+   "options": "Employee Grade HRO",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_employment_type",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Source Employment Type HRO",
+   "options": "Employment Type HRO",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_reports_to",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Source Reporting Manager",
+   "options": "Employee HRO",
+   "read_only": 1
+  },
+  {
+   "fieldname": "destination_section",
+   "fieldtype": "Section Break",
+   "label": "Destination Assignment"
+  },
+  {
+   "fieldname": "destination_company",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "in_list_view": 1,
+   "label": "Destination Company HRO",
+   "options": "Company HRO",
+   "reqd": 1
+  },
+  {
+   "fieldname": "destination_employee_code",
+   "fieldtype": "Data",
+   "label": "Destination Employee HRO Code",
+   "reqd": 1
+  },
+  {
+   "fieldname": "new_department",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "New Department HRO",
+   "options": "Department HRO",
+   "reqd": 1
+  },
+  {
+   "fieldname": "new_designation",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "New Designation HRO",
+   "options": "Designation HRO",
+   "reqd": 1
+  },
+  {
+   "fieldname": "new_work_location",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "New Work Location HRO",
+   "options": "Work Location HRO"
+  },
+  {
+   "fieldname": "new_employee_grade",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "New Employee Grade HRO",
+   "options": "Employee Grade HRO"
+  },
+  {
+   "fieldname": "new_employment_type",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "New Employment Type HRO",
+   "options": "Employment Type HRO",
+   "reqd": 1
+  },
+  {
+   "fieldname": "new_reports_to",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "New Reporting Manager",
+   "options": "Employee HRO"
+  },
+  {
+   "fieldname": "approval_section",
+   "fieldtype": "Section Break",
+   "label": "Approvals"
+  },
+  {
+   "fieldname": "source_approved_by",
+   "fieldtype": "Link",
+   "label": "Source Approved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_approved_on",
+   "fieldtype": "Datetime",
+   "label": "Source Approved On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "destination_approved_by",
+   "fieldtype": "Link",
+   "label": "Destination Approved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "destination_approved_on",
+   "fieldtype": "Datetime",
+   "label": "Destination Approved On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rejection_reason",
+   "fieldtype": "Small Text",
+   "label": "Rejection Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "execution_section",
+   "fieldtype": "Section Break",
+   "label": "Execution"
+  },
+  {
+   "fieldname": "executed_on",
+   "fieldtype": "Datetime",
+   "label": "Executed On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "execution_error",
+   "fieldtype": "Long Text",
+   "label": "Execution Error",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Employee Company Transfer HRO",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR Manager HRO",
+   "select": 1,
+   "write": 1
+  }
+ ],
+ "search_fields": "employee_name,source_employee_code,destination_employee_code",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "title_field": "employee_name",
+ "track_changes": 1
+}

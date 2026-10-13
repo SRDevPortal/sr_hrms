@@ -1,0 +1,1 @@
+"""Approved monthly payroll inputs."""

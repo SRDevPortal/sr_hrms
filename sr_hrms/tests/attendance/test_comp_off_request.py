@@ -11,6 +11,7 @@ from sr_hrms.tests.shared.factories import (
     create_employee,
     create_user,
     create_comp_off_attendance,
+    create_comp_off_schedule,
 )
 
 
@@ -85,6 +86,7 @@ class TestCompOffRequest(FrappeTestCase):
             user_id=self.employee_user.name,
         )
         frappe.clear_cache(user=self.employee_user.name)
+        create_comp_off_schedule(self.employee)
 
     def tearDown(self):
         frappe.set_user("Administrator")

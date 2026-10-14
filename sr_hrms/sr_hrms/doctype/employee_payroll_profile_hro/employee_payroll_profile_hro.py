@@ -17,7 +17,8 @@ class EmployeePayrollProfileHRO(Document):
     def before_validate(self):
         set_employee_details(self)
         set_payroll_display_currency(self)
-        for field in ("pf_percent", "pf_wage_limit", "tds_monthly_amount"):
+        self.pf_calculation_method = self.pf_calculation_method or 'Percentage'
+        for field in ("pf_percent", "pf_fixed_amount", "pf_wage_limit", "tds_monthly_amount"):
             self.set(field, flt(self.get(field)))
         for field in ("pf_applicable", "pf_wage_limit_applicable", "tds_applicable",
                       "professional_tax_applicable", "esi_applicable"):
@@ -32,7 +33,11 @@ class EmployeePayrollProfileHRO(Document):
             frappe.throw(_("PF Wage Limit cannot be negative."))
         if (self.tds_monthly_amount or 0) < 0:
             frappe.throw(_("TDS Monthly Amount cannot be negative."))
-        if self.pf_applicable and (self.pf_percent or 0) <= 0:
+        if self.pf_calculation_method == 'Fixed Amount':
+            if self.pf_fixed_amount < 0:
+                frappe.throw(_("Monthly employee PF amount cannot be negative."))
+            self.pf_wage_limit_applicable = 0
+        if self.pf_applicable and self.pf_calculation_method != 'Fixed Amount' and (self.pf_percent or 0) <= 0:
             frappe.throw(_("Enter an explicit PF Percent when PF is applicable."))
         if self.pf_applicable and self.pf_wage_limit_applicable and (self.pf_wage_limit or 0) <= 0:
             frappe.throw(_("Enter an explicit PF Wage Limit when the limit is applicable."))

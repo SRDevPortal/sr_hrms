@@ -7,7 +7,7 @@ frappe.pages["manage-users-hro"].on_page_load = function (wrapper) {
             {fieldname:"email", fieldtype:"Data", label:__("Login email"), reqd:1, read_only:!!user, default:user?.name},
             {fieldname:"full_name", fieldtype:"Data", label:__("Full name"), reqd:1, default:user?.full_name},
             ...(user ? [
-                {fieldname:"user_type", fieldtype:"Select", label:__("Access role"), options:["Employee HRO","HR HRO","Admin HRO"], reqd:1, default:user.hro_role},
+                {fieldname:"user_type", fieldtype:"Select", label:__("Access role"), options:["","Employee HRO","HR HRO","Admin HRO"], reqd:1, default:user.hro_role || ""},
                 {fieldname:"enabled", fieldtype:"Check", label:__("Can sign in"), default:user.enabled},
             ] : []),
             {fieldname:"password", fieldtype:"Password", label:user ? __("New password (leave blank to keep current)") : __("Initial password"), reqd:!user}
@@ -21,7 +21,7 @@ frappe.pages["manage-users-hro"].on_page_load = function (wrapper) {
         const result = await frappe.call({method:"sr_hrms.single_company.get_users"});
         body.html(`<p>${__("Employee HRO: own records. HR HRO: people, attendance, leave and payroll. Admin HRO: all HR HRO operations, company settings and user access.")}</p><p class="text-muted">${__("New users automatically get Employee HRO access and a linked employee profile. To grant HR HRO access, edit the user and change Access role to HR HRO.")}</p><div class="table-responsive"><table class="table table-bordered"><thead><tr><th>${__("Name")}</th><th>${__("Login email")}</th><th>${__("User type")}</th><th>${__("Access")}</th><th>${__("Action")}</th></tr></thead><tbody></tbody></table></div>`);
         result.message.forEach(user => {
-            const row = $(`<tr><td>${escape(user.full_name)}</td><td>${escape(user.name)}</td><td>${escape(user.hro_role)}</td><td>${user.enabled ? __("Enabled") : __("Disabled")}</td><td><button class="btn btn-default btn-sm">${__("Edit")}</button></td></tr>`).appendTo(body.find("tbody"));
+            const row = $(`<tr><td>${escape(user.full_name)}</td><td>${escape(user.name)}</td><td>${escape(user.hro_role || __("Not enrolled in HRMS"))}</td><td>${user.enabled ? __("Enabled") : __("Disabled")}</td><td><button class="btn btn-default btn-sm">${__("Edit")}</button></td></tr>`).appendTo(body.find("tbody"));
             row.find("button").on("click", () => edit(user));
         });
     }

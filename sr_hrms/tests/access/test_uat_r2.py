@@ -55,6 +55,7 @@ class TestUatR2(FrappeTestCase):
         assign_company(user, self.company)
         frappe.set_user(user.name)
         profile = frappe.get_doc(dict(doctype="Employee Payroll Profile HRO", employee=self.employee.name,
+                                     company=self.company.name,
                                      effective_from=today(), pf_applicable="0", tds_applicable="0",
                                      pf_percent="0", pf_wage_limit="0", tds_monthly_amount="0")).insert()
         self.assertEqual(profile.pf_percent, 0)
@@ -63,6 +64,7 @@ class TestUatR2(FrappeTestCase):
         profile.save()
         self.assertEqual(profile.currency, self.company.default_currency)
         tax = frappe.get_doc(dict(doctype="Payroll Tax Declaration HRO", employee=self.employee.name,
+                                 company=self.company.name,
                                  financial_year_start=get_first_day(today()), financial_year_end=get_last_day(today()),
                                  annual_exemptions="0", annual_deductions="0", standard_deduction="0",
                                  previous_employer_income="0", previous_employer_tds="0", surcharge_rate="0",

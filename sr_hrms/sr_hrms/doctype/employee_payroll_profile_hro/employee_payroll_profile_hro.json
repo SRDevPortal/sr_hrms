@@ -16,6 +16,8 @@
   "payment_mode",
   "pf_section",
   "pf_applicable",
+  "pf_calculation_method",
+  "pf_fixed_amount",
   "pf_percent",
   "pf_wage_limit_applicable",
   "pf_wage_limit",
@@ -107,7 +109,7 @@
    "fieldname": "pf_percent",
    "fieldtype": "Percent",
    "label": "PF Deduction Rate (%)",
-   "depends_on": "eval:doc.pf_applicable",
+   "depends_on": "eval:doc.pf_applicable && doc.pf_calculation_method!='Fixed Amount'",
    "mandatory_depends_on": "eval:doc.pf_applicable",
    "description": "Enter the confirmed percentage. A positive rate is required when PF is enabled."
   },
@@ -116,7 +118,7 @@
    "fieldname": "pf_wage_limit_applicable",
    "fieldtype": "Check",
    "label": "Apply a limit to wages used for PF",
-   "depends_on": "eval:doc.pf_applicable"
+   "depends_on": "eval:doc.pf_applicable && doc.pf_calculation_method!='Fixed Amount'"
   },
   {
    "default": "0",
@@ -124,7 +126,7 @@
    "fieldtype": "Currency",
    "options": "currency",
    "label": "PF Wage Limit (INR)",
-   "depends_on": "eval:doc.pf_applicable && doc.pf_wage_limit_applicable",
+   "depends_on": "eval:doc.pf_applicable && doc.pf_calculation_method!='Fixed Amount' && doc.pf_wage_limit_applicable",
    "mandatory_depends_on": "eval:doc.pf_applicable && doc.pf_wage_limit_applicable",
    "description": "Maximum wage amount used for PF calculation; this is not the deduction amount."
   },
@@ -184,6 +186,22 @@
    "fieldname": "remarks",
    "fieldtype": "Small Text",
    "label": "Notes (optional)"
+  },
+  {
+   "fieldname": "pf_calculation_method",
+   "fieldtype": "Select",
+   "label": "PF calculation",
+   "options": "Percentage\nFixed Amount",
+   "default": "Percentage",
+   "depends_on": "eval:doc.pf_applicable"
+  },
+  {
+   "fieldname": "pf_fixed_amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "Monthly employee PF amount",
+   "depends_on": "eval:doc.pf_applicable && doc.pf_calculation_method=='Fixed Amount'",
+   "description": "Monthly employee deduction before attendance proration. Employer contribution is configured separately."
   }
  ],
  "links": [],

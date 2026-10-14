@@ -81,6 +81,7 @@ class TestPolicySettlement(FrappeTestCase):
 
     def test_pending_request_blocks_close(self):
         self.version()
+        accrue_policy(self.leave_policy.name)
         doc=frappe.get_doc(dict(doctype="Leave Application HRO",employee=self.employee.name,leave_type=self.leave.name,
             from_date=self.start,to_date=self.start,reason="Pending")).insert()
         doc.submit_for_approval()
@@ -212,7 +213,6 @@ class TestPolicySettlement(FrappeTestCase):
 
     def test_special_date_eligibility_and_thresholds(self):
         from sr_hrms.tests.shared.factories import create_comp_off_attendance
-        from sr_hrms.sr_hrms.doctype.comp_off_request_hro.comp_off_request_hro import CompOffRequest
         version=self.version(eligible_holidays=0,eligible_weekly_offs=0,special_dates=today(),full_day_hours=7,half_day_hours=3)
         attendance=create_comp_off_attendance(self.employee,hours=3)
         attendance.db_set("attendance_status","Present")

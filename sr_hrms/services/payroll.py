@@ -156,6 +156,8 @@ def get_active_payroll_profile(employee, company, start_date, end_date):
             "effective_to",
             "pf_applicable",
             "pf_percent",
+            "pf_calculation_method",
+            "pf_fixed_amount",
             "pf_wage_limit_applicable",
             "pf_wage_limit",
             "tds_applicable",
@@ -394,7 +396,15 @@ def calculate_salary_slip(doc):
     )
     assignment = assignment_segments[-1].assignment
     structures = {segment.assignment.salary_structure for segment in assignment_segments}
-    if len(structures) != 1:
+    def pf_choice(revision):
+        mode = revision.get('pf_override_method') or 'Company Rule'
+        if mode == 'Fixed Employee Contribution':
+            return mode, flt(revision.get('pf_override_amount'))
+        if mode in ('Percentage of Basic', 'Percentage of Gross'):
+            return mode, flt(revision.get('pf_override_rate')), flt(revision.get('pf_override_wage_limit'))
+        return (mode,)
+    pf_choices = {pf_choice(segment.assignment) for segment in assignment_segments}
+    if len(structures) != 1 or len(pf_choices) != 1:
         return calculate_structure_segments(doc, assignment_segments)
     structure = frappe.get_doc("Salary Structure HRO", assignment.salary_structure)
     profile = get_active_payroll_profile(
@@ -402,6 +412,16 @@ def calculate_salary_slip(doc):
         doc.employee_period_start_date or doc.start_date,
         doc.employee_period_end_date or doc.end_date,
     )
+    # Salary-revision choices also apply to legacy salary components.
+    pf_mode = assignment.get('pf_override_method') or 'Company Rule'
+    if pf_mode == 'Fixed Employee Contribution':
+        profile = frappe._dict(profile)
+        profile.update(pf_applicable=1, pf_calculation_method='Fixed Amount',
+                       pf_fixed_amount=assignment.pf_override_amount,
+                       pf_wage_limit_applicable=0)
+    elif pf_mode == 'Not Applicable':
+        profile = frappe._dict(profile)
+        profile.pf_applicable = 0
     if segment_detail:
         profile = frappe._dict(profile)
         profile.tds_monthly_amount = flt(profile.tds_monthly_amount) * doc.flags.segment_share
@@ -557,11 +577,20 @@ def calculate_salary_slip(doc):
                 doc.tds_amount = amount
         else:
             monthly_amount = component_monthly_amount(row, context)
-            amount = calculate_deduction_amount(component, monthly_amount, row, doc, profile)
+            amount = calculate_deduction_amount(component, monthly_amount, row, doc, profile, assignment, context)
+            if component.is_pf and profile.get('pf_calculation_method') == 'Fixed Amount':
+                monthly_amount = flt(profile.pf_fixed_amount)
             if segment_detail and not row.depends_on_payment_days and not component.is_pf and not component.is_tds:
                 amount = flt(amount * doc.flags.segment_share, 2)
             total_deduction += amount
             line = salary_slip_component(row, component, monthly_amount, amount)
+            if component.is_pf and profile.get('pf_calculation_method') == 'Fixed Amount':
+                line['formula'] = ''
+                line['depends_on_payment_days'] = 1
+                line['calculation_explanation'] = (
+                    f'Fixed monthly employee PF {monthly_amount}; attendance proration '
+                    f'{doc.salary_proration_factor}; result {amount}. Employer PF is configured separately.'
+                )
         if component.abbr:
             context[component.abbr.lower()] = monthly_amount
         doc.append("deductions", line)
@@ -674,12 +703,30 @@ def prorate_amount(monthly_amount, depends_on_payment_days, salary_proration_fac
     return flt(monthly_amount, 2)
 
 
-def calculate_deduction_amount(component, monthly_amount, row, doc, profile):
+def calculate_deduction_amount(component, monthly_amount, row, doc, profile, assignment=None, context=None):
     if component.is_pf:
+        mode = assignment.get('pf_override_method') if assignment else None
+        if mode in ('Percentage of Basic', 'Percentage of Gross'):
+            base = flt(context.get('basic' if mode == 'Percentage of Basic' else 'monthly_gross'))
+            limit = flt(assignment.pf_override_wage_limit)
+            wages = (min(base, limit) if limit > 0 else base) * flt(doc.salary_proration_factor)
+            amount = flt(wages * flt(assignment.pf_override_rate) / 100, 2)
+            doc.pf_wages = flt(wages, 2)
+            doc.pf_employee_contribution = amount
+            # Preserve the legacy employer calculation separately from employee overrides.
+            doc.pf_employer_contribution = flt(prorate_pf_wages(flt(context.basic), profile,
+                doc.salary_proration_factor) * flt(profile.pf_percent) / 100, 2) if profile.pf_applicable else 0
+            return amount
         if not profile.pf_applicable:
             doc.pf_employee_contribution = 0
             doc.pf_employer_contribution = 0
             return 0
+        if profile.get('pf_calculation_method') == 'Fixed Amount':
+            amount = flt(flt(profile.pf_fixed_amount) * flt(doc.salary_proration_factor), 2)
+            doc.pf_employee_contribution = amount
+            # An employee-specific amount must not invent an employer contribution.
+            doc.pf_employer_contribution = 0
+            return amount
         wages = doc.pf_wages or prorate_pf_wages(monthly_amount, profile, doc.salary_proration_factor)
         if flt(profile.pf_percent) <= 0:
             frappe.throw(_("An explicit positive PF Percent is required for this employee."))

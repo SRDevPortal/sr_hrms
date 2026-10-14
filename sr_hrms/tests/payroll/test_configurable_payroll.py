@@ -167,6 +167,16 @@ class TestConfigurablePayroll(FrappeTestCase):
         self.assertEqual(result.amount, 3600)
         self.assertEqual(json.loads(result.snapshot)["employee_override"]["pf_wages"], 30000)
 
+        assignment.pf_override_method = 'Fixed Employee Contribution'
+        assignment.pf_override_amount = 1800
+        assignment.pf_override_rate = 0
+        context.salary_proration_factor = .5
+        _, fixed = calculate_effective_rule(self.company.name, component.name, context,
+            assignment, 'TEST-EMPLOYEE', self.effective_from, self.effective_from)
+        self.assertEqual(fixed.monthly_amount, 1800)
+        self.assertEqual(fixed.amount, 900)
+        self.assertEqual(json.loads(fixed.snapshot)['employee_override']['fixed_amount'], 1800)
+
     def test_circular_component_dependencies_are_rejected_on_approval(self):
         component_a = self._component("Cycle A", "CYCLEA")
         component_b = self._component("Cycle B", "CYCLEB")

@@ -127,8 +127,11 @@ def boot_session(bootinfo):
 @frappe.whitelist()
 def get_users():
     require_admin()
-    return frappe.get_all("User", filters={"name": ["not in", ["Administrator", "Guest"]], "hro_role": ["in", USER_TYPES]},
-        fields=["name", "full_name", "enabled", "hro_role"], order_by="full_name")
+    return frappe.db.sql("""SELECT name, full_name, enabled, hro_role FROM `tabUser`
+        WHERE name NOT IN ('Administrator', 'Guest')
+        AND (hro_role IN ('Employee HRO', 'HR HRO', 'Admin HRO')
+             OR (COALESCE(hro_role, '') = '' AND user_type = 'System User' AND enabled = 1))
+        ORDER BY full_name""", as_dict=True)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -142,14 +145,17 @@ def save_user(email, full_name, user_type=None, enabled=1, password=None):
     if not (full_name or "").strip():
         frappe.throw(_("Full name is required."))
     user = frappe.get_doc("User", email) if frappe.db.exists("User", email) else frappe.new_doc("User")
-    if not user.is_new() and not user.get("hro_role") and frappe.session.user != "Administrator":
-        frappe.throw(_("Ask the site Administrator to enroll this existing account in HRO."), frappe.PermissionError)
+    if (not user.is_new() and not user.get("hro_role")
+            and frappe.session.user != "Administrator" and "System Manager" not in frappe.get_roles()):
+        frappe.throw(_("Ask the site Administrator or an Admin HRO with System Manager access to enroll this existing account in HRO."), frappe.PermissionError)
     if not user.is_new() and frappe.session.user != "Administrator" and "System Manager" not in frappe.get_roles():
         native_roles = {row.role for row in user.roles} - set(USER_TYPES) - {"All", "Guest", "Desk User"}
         if native_roles:
             frappe.throw(_("A site System Manager must manage this shared application account."), frappe.PermissionError)
     if user_type is None:
         user_type = 'Employee HRO' if user.is_new() else user.hro_role
+    if not user_type:
+        frappe.throw(_("Choose an Access role to enroll this user in HRMS."))
     if user.is_new() and not password:
         frappe.throw(_("Set an initial password for the new account."))
     if email == frappe.session.user and (user_type != "Admin HRO" or not frappe.utils.cint(enabled)):

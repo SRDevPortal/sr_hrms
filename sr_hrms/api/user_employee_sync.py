@@ -13,6 +13,17 @@ def eligible_user(user):
             and not ({'HR HRO', 'Admin HRO'} & {r.role for r in user.roles}))
 
 
+def candidate_users():
+    """Use the same employee eligibility for interactive and bulk previews."""
+    return frappe.db.sql("""SELECT name FROM `tabUser`
+        WHERE enabled=1 AND user_type='System User'
+        AND name NOT IN ('Administrator', 'Guest')
+        AND COALESCE(hro_role, '') IN ('', 'Employee HRO')
+        AND NOT EXISTS (SELECT 1 FROM `tabHas Role` r WHERE r.parent=`tabUser`.name
+            AND r.parenttype='User' AND r.role IN ('HR HRO', 'Admin HRO'))
+        ORDER BY name""", pluck=True)
+
+
 def require_sync_admin():
     if frappe.session.user != 'Administrator' and not ({'HR HRO', 'Admin HRO'} & set(frappe.get_roles())):
         frappe.throw(_('Only HR HRO or Admin HRO can sync employees.'), frappe.PermissionError)
@@ -23,8 +34,8 @@ def require_sync_admin():
 @frappe.whitelist(methods=['GET'])
 def preview():
     require_sync_admin()
-    users = frappe.get_all('User', filters={'enabled': 1, 'hro_role': 'Employee HRO',
-                                           'name': ['not in', ['Administrator', 'Guest']]},
+    candidates = candidate_users()
+    users = frappe.get_all('User', filters={'name': ['in', candidates]},
                            fields=['name', 'full_name'], order_by='name')
     linked = set(frappe.get_all('Employee HRO', filters={'user_id': ['is', 'set']}, pluck='user_id'))
     return {'users': [user for user in users if user.name not in linked],

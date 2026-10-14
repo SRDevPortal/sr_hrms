@@ -3,7 +3,7 @@ import frappe
 from frappe.utils import getdate, add_days, cint, flt
 from sr_hrms.services.payroll import require_company_payroll_manager
 
-FIELDS = ('payment_mode', 'pf_applicable', 'pf_percent', 'pf_wage_limit_applicable',
+FIELDS = ('payment_mode', 'pf_applicable', 'pf_calculation_method', 'pf_fixed_amount', 'pf_percent', 'pf_wage_limit_applicable',
           'pf_wage_limit', 'tds_applicable', 'tds_monthly_amount', 'tax_regime',
           'professional_tax_applicable', 'esi_applicable', 'remarks')
 
@@ -24,6 +24,19 @@ def defaults(employee, from_date):
 def profile_document(assignment):
     doc = frappe.new_doc('Employee Payroll Profile HRO')
     doc.update({field: assignment.get('payroll_' + field) for field in FIELDS})
+    doc.pf_calculation_method = 'Percentage'
+    doc.pf_fixed_amount = 0
+    mode = assignment.get('pf_override_method') or 'Company Rule'
+    if mode == 'Not Applicable':
+        doc.pf_applicable = 0
+    elif mode == 'Fixed Employee Contribution':
+        doc.update(dict(pf_applicable=1, pf_calculation_method='Fixed Amount',
+                        pf_fixed_amount=assignment.get('pf_override_amount'),
+                        pf_percent=0, pf_wage_limit_applicable=0, pf_wage_limit=0))
+    elif mode in ('Percentage of Basic', 'Percentage of Gross'):
+        doc.update(dict(pf_applicable=1, pf_percent=assignment.get('pf_override_rate'),
+                        pf_wage_limit=assignment.get('pf_override_wage_limit') or 0,
+                        pf_wage_limit_applicable=int(flt(assignment.get('pf_override_wage_limit')) > 0)))
     doc.update(dict(employee=assignment.employee, company=assignment.company,
                effective_from=assignment.from_date, effective_to=assignment.to_date, status='Active'))
     return doc
@@ -35,15 +48,15 @@ def validate_settings(assignment):
     # Reuse the profile's numeric rules without its overlap query (revision replaces coverage).
     doc = profile_document(assignment)
     doc.before_validate()
-    if doc.pf_applicable and doc.pf_percent <= 0:
+    if doc.pf_applicable and doc.pf_calculation_method != 'Fixed Amount' and doc.pf_percent <= 0:
         frappe.throw('Enter a positive PF deduction rate in Payment & deductions.')
     if doc.pf_applicable and doc.pf_wage_limit_applicable and doc.pf_wage_limit <= 0:
         frappe.throw('Enter a positive PF wage limit, or disable the wage limit.')
-    if any(doc.get(f) < 0 for f in ('pf_percent','pf_wage_limit','tds_monthly_amount')):
+    if any(doc.get(f) < 0 for f in ('pf_percent','pf_wage_limit','pf_fixed_amount','tds_monthly_amount')):
         frappe.throw('Payment & deduction amounts cannot be negative.')
 
 def same_settings(current, desired):
-    numeric = {'pf_applicable','pf_percent','pf_wage_limit_applicable','pf_wage_limit','tds_applicable','tds_monthly_amount','professional_tax_applicable','esi_applicable'}
+    numeric = {'pf_applicable','pf_fixed_amount','pf_percent','pf_wage_limit_applicable','pf_wage_limit','tds_applicable','tds_monthly_amount','professional_tax_applicable','esi_applicable'}
     return all((flt(current.get(f)) == flt(desired.get(f))) if f in numeric else (str(current.get(f) or '') == str(desired.get(f) or '')) for f in FIELDS)
 
 def sync_profile(assignment):

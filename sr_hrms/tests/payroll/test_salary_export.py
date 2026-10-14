@@ -15,7 +15,7 @@ class TestSalaryExport(TestCase):
         rounding = patch.object(frappe, "get_system_settings", return_value="Banker's Rounding")
         rounding.start()
         self.addCleanup(rounding.stop)
-        flags = patch.object(frappe.local, "flags", frappe._dict(in_test=True), create=True)
+        flags = patch.dict(frappe.flags, {"in_test": True})
         flags.start()
         self.addCleanup(flags.stop)
 

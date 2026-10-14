@@ -69,6 +69,89 @@ class TestEmployeeLogin(FrappeTestCase):
             with self.assertRaises(frappe.PermissionError):
                 sync([self.users['Employee HRO']])
 
+    def test_blank_role_users_appear_in_both_previews_and_manage_users(self):
+        from sr_hrms.api.user_employee_sync import preview, sync
+        from sr_hrms.api.bulk_employee_sync import candidate_users
+        from sr_hrms.single_company import get_users
+        frappe.set_user(self.users['Admin HRO'])
+        blank, null, disabled, privileged = [self.legacy_user() for _ in range(4)]
+        for email, role in ((blank, ''), (null, None), (disabled, ''), (privileged, '')):
+            frappe.db.set_value('User', email, 'hro_role', role)
+        frappe.db.set_value('User', disabled, 'enabled', 0)
+        frappe.set_user('Administrator')
+        privileged_user = frappe.get_doc('User', privileged)
+        privileged_user.hro_role = 'HR HRO'
+        privileged_user.save()
+        frappe.db.set_value('User', privileged, 'hro_role', '')
+        frappe.set_user(self.users['Admin HRO'])
+        visible = {row.name for row in get_users()}
+        interactive = {row.name for row in preview()['users']}
+        bulk = set(candidate_users())
+        self.assertTrue({blank, null}.issubset(visible & interactive & bulk))
+        self.assertTrue({disabled, privileged, 'Administrator', 'Guest'}.isdisjoint(interactive | bulk))
+        self.assertEqual(sync([blank])['counts']['created'], 1)
+        self.assertEqual(sync([blank])['counts']['skipped'], 1)
+        self.assertNotIn(blank, {row.name for row in preview()['users']})
+
+    def test_existing_account_enrollment_requires_admin_and_system_manager(self):
+        frappe.set_user(self.users['Admin HRO'])
+        email = self.legacy_user()
+        frappe.db.set_value('User', email, 'hro_role', '')
+        with self.assertRaises(frappe.PermissionError):
+            save_user(email, 'Existing user', 'HR HRO')
+        frappe.set_user('Administrator')
+        admin = frappe.get_doc('User', self.users['Admin HRO'])
+        admin.add_roles('System Manager')
+        target = frappe.get_doc('User', email)
+        target.add_roles('System Manager')
+        frappe.db.set_value('User', email, 'hro_role', '')
+        frappe.set_user(admin.name)
+        with self.assertRaises(frappe.ValidationError):
+            save_user(email, 'Existing user')
+        save_user(email, 'Existing user', 'HR HRO')
+        updated = frappe.get_doc('User', email)
+        self.assertEqual(updated.hro_role, 'HR HRO')
+        self.assertIn('System Manager', {row.role for row in updated.roles})
+
+    def test_sync_preserves_other_app_roles_and_does_not_enroll_unselected_users(self):
+        from sr_hrms.api.user_employee_sync import preview, sync
+        frappe.set_user(self.users['Admin HRO'])
+        selected, unselected = self.legacy_user(), self.legacy_user()
+        frappe.set_user('Administrator')
+        frappe.get_doc('User', selected).add_roles('System Manager')
+        for email in (selected, unselected):
+            frappe.db.set_value('User', email, 'hro_role', '')
+        frappe.set_user(self.users['Admin HRO'])
+        self.assertIn(selected, {row.name for row in preview()['users']})
+        self.assertFalse(frappe.db.get_value('User', selected, 'hro_role'))
+        self.assertEqual(sync([selected])['counts']['created'], 1)
+        updated = frappe.get_doc('User', selected)
+        self.assertEqual(updated.hro_role, 'Employee HRO')
+        self.assertIn('System Manager', {row.role for row in updated.roles})
+        self.assertFalse(frappe.db.get_value('User', unselected, 'hro_role'))
+        self.assertFalse(frappe.db.exists('Employee HRO', {'user_id': unselected}))
+
+    def test_sync_rejects_invalid_selection_before_creating_profiles(self):
+        from sr_hrms.api.user_employee_sync import sync
+        frappe.set_user(self.users['Admin HRO'])
+        email = self.legacy_user()
+        for selection in ([], [email] * 101, [None], {'user': email}):
+            with self.subTest(selection_type=type(selection).__name__):
+                with self.assertRaises(frappe.ValidationError):
+                    sync(selection)
+        self.assertFalse(frappe.db.exists('Employee HRO', {'user_id': email}))
+
+    def test_system_manager_without_admin_hro_cannot_assign_hro_roles(self):
+        frappe.set_user(self.users['Admin HRO'])
+        target = self.legacy_user()
+        frappe.set_user('Administrator')
+        manager = frappe.get_doc('User', self.users['Employee HRO'])
+        manager.add_roles('System Manager')
+        frappe.set_user(manager.name)
+        with self.assertRaises(frappe.PermissionError):
+            save_user(target, 'Unauthorized promotion', 'Admin HRO')
+        self.assertEqual(frappe.db.get_value('User', target, 'hro_role'), 'Employee HRO')
+
     def test_existing_user_sync_rolls_back_failed_row_and_continues(self):
         from sr_hrms.api.user_employee_sync import sync
         from sr_hrms.services.employee_login import provision_user_employee

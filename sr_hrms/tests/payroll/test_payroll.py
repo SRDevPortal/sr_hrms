@@ -14,6 +14,46 @@ from sr_hrms.tests.shared.factories import (
 
 
 class TestPayroll(FrappeTestCase):
+    def test_fixed_pf_salary_saves_without_percentage_and_reaches_payslip(self):
+        employee = self._employee_with_payroll()
+        assignment = frappe.get_doc('Salary Structure Assignment HRO',
+            frappe.db.get_value('Salary Structure Assignment HRO', {'employee': employee.name}, 'name'))
+        assignment.update(dict(manage_payroll_profile=1, payroll_payment_mode='Bank Transfer',
+            payroll_pf_applicable=1, payroll_pf_percent=0, payroll_pf_wage_limit=0,
+            payroll_pf_wage_limit_applicable=1, pf_override_method='Fixed Employee Contribution',
+            pf_override_amount=1800))
+        assignment.save()
+        profile = frappe.get_doc('Employee Payroll Profile HRO', {'employee': employee.name, 'status': 'Active'})
+        self.assertEqual(profile.pf_calculation_method, 'Fixed Amount')
+        self.assertEqual(profile.pf_fixed_amount, 1800)
+        self.assertEqual(profile.pf_percent, 0)
+        self.assertEqual(profile.pf_wage_limit_applicable, 0)
+        slip = frappe.get_doc('Salary Slip HRO', self._payroll_entry().generate_salary_slips()[0])
+        self.assertEqual(slip.pf_employee_contribution, 1800)
+        self.assertEqual(slip.pf_employer_contribution, 0)
+        self.assertEqual(slip.net_pay, slip.gross_pay - 1800)
+        pf_line = next(row for row in slip.deductions
+                       if frappe.db.get_value('Salary Component HRO', row.salary_component, 'is_pf'))
+        self.assertEqual(pf_line.monthly_amount, 1800)
+        self.assertFalse(pf_line.formula)
+        self.assertIn('Fixed monthly employee PF', pf_line.calculation_explanation)
+
+    def test_fixed_pf_prorates_and_rejects_negative_amount(self):
+        from sr_hrms.services.payroll import calculate_deduction_amount
+        employee = self._employee_with_payroll()
+        profile = frappe.get_doc('Employee Payroll Profile HRO', {'employee': employee.name, 'status': 'Active'})
+        profile.update(dict(pf_calculation_method='Fixed Amount', pf_fixed_amount=1800, pf_percent=0))
+        profile.save()
+        slip = frappe._dict(salary_proration_factor=.5)
+        self.assertEqual(calculate_deduction_amount(frappe._dict(is_pf=1), 0, None, slip, profile), 900)
+        profile.pf_fixed_amount = -1
+        with self.assertRaises(frappe.ValidationError):
+            profile.save()
+        profile.pf_fixed_amount = 1800
+        profile.pf_calculation_method = 'Percentage'
+        with self.assertRaises(frappe.ValidationError):
+            profile.save()
+
     def test_manual_attendance_table_updates_payroll_days(self):
         from unittest.mock import patch
         from sr_hrms.api.manual_attendance import review_changes

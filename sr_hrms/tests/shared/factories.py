@@ -123,7 +123,23 @@ def assign_company(user, company):
     ).insert(ignore_permissions=True)
 
 
+def create_comp_off_schedule(employee, work_date=None):
+    day = work_date or today()
+    from frappe.utils import getdate
+    working_day = 'Tuesday' if getdate(day).strftime('%A') == 'Monday' else 'Monday'
+    if frappe.db.exists('Work Schedule Assignment HRO', {'employee': employee.name, 'status': 'Active'}):
+        return
+    schedule = frappe.get_doc(dict(doctype='Work Schedule HRO', company=employee.company,
+        schedule_name=frappe.generate_hash(length=10), schedule_type='Weekly', cycle_length_weeks=1,
+        schedule_days=[dict(cycle_week_number=1, day_of_week=name, is_working_day=int(name == working_day),
+                            expected_working_hours=8 if name == working_day else 0)
+                       for name in ('Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday')])).insert(ignore_permissions=True)
+    frappe.get_doc(dict(doctype='Work Schedule Assignment HRO', company=employee.company,
+        employee=employee.name, work_schedule=schedule.name, from_date=day, status='Active')).insert(ignore_permissions=True)
+
+
 def create_comp_off_attendance(employee, work_date=None, hours=8):
+    create_comp_off_schedule(employee, work_date)
     policy = frappe.get_doc(dict(doctype="Attendance Policy HRO", company=employee.company,
         policy_name=frappe.generate_hash(length=10), minimum_hours_present=8,
         minimum_hours_half_day=4)).insert(ignore_permissions=True)

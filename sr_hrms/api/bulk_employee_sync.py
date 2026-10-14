@@ -1,22 +1,10 @@
 """Resumable, administrator initiated User-to-Employee HRO backfill."""
 import frappe
 from frappe import _
-from sr_hrms.api.user_employee_sync import require_sync_admin, sync
+from sr_hrms.api.user_employee_sync import candidate_users, require_sync_admin, sync
 
 JOB_ID = 'sr-hrms-user-employee-sync'
 STATE_KEY = 'sr_hrms:employee_sync:state'
-
-
-def candidate_users():
-    # Query Builder is unnecessary here; include blank roles and existing employee
-    # roles explicitly. Per-user checks under lock are authoritative.
-    return frappe.db.sql("""SELECT name FROM `tabUser`
-        WHERE enabled=1 AND user_type='System User'
-        AND name NOT IN ('Administrator', 'Guest')
-        AND COALESCE(hro_role, '') IN ('', 'Employee HRO')
-        AND NOT EXISTS (SELECT 1 FROM `tabHas Role` r WHERE r.parent=`tabUser`.name
-            AND r.parenttype='User' AND r.role IN ('HR HRO', 'Admin HRO'))
-        ORDER BY name""", pluck=True)
 
 
 def store(state):

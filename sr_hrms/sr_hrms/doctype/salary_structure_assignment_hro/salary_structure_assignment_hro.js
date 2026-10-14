@@ -39,5 +39,11 @@ async function load_salary_payment_defaults(frm) {
     frm._payroll_defaults_key = key;
     const {message} = await frappe.call({method:'sr_hrms.services.salary_setup.defaults', args:{employee:frm.doc.employee,from_date:frm.doc.from_date}});
     if (key !== frm.doc.employee + ':' + frm.doc.from_date) return;
-    for (const [field,value] of Object.entries(message || {})) await frm.set_value('payroll_' + field, value);
+    for (const [field,value] of Object.entries(message || {})) {
+        if (frm.fields_dict['payroll_' + field]) await frm.set_value('payroll_' + field, value);
+    }
+    if (message?.pf_calculation_method === 'Fixed Amount' && (!frm.doc.pf_override_method || frm.doc.pf_override_method === 'Company Rule')) {
+        await frm.set_value('pf_override_method', 'Fixed Employee Contribution');
+        await frm.set_value('pf_override_amount', message.pf_fixed_amount);
+    }
 }

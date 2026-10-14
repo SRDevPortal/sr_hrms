@@ -1,4 +1,5 @@
 import frappe
+from unittest.mock import patch
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import today
 
@@ -24,7 +25,10 @@ class TestSingleCompany(FrappeTestCase):
         self.users = {}
         for role in ('Employee HRO','HR HRO','Admin HRO'):
             email = f'single-{role.lower().replace(chr(32), chr(45))}-{frappe.generate_hash(length=8)}@example.com'
-            save_user(email, f'Test {role}', role, password='TestOnly@2026Strong')
+            # These tests attach a fully populated employee below; onboarding
+            # itself is exercised by the employee-login suite.
+            with patch('sr_hrms.services.employee_login.provision_user_employee'):
+                save_user(email, f'Test {role}', role, password='TestOnly@2026Strong')
             self.users[role] = email
         self.employee.user_id = self.users['Employee HRO']
         self.employee.save()

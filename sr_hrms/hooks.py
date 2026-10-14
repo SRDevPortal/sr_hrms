@@ -5,6 +5,11 @@ app_description = "sr_hrms employee, attendance, leave, and payroll management"
 app_email = "support@example.com"
 app_license = "MIT"
 
+# Optional Raven integration: a missing avatar must not abort employee sync.
+override_doctype_class = {
+    "Raven User": "sr_hrms.services.raven_user.HRORavenUser",
+}
+
 from hashlib import sha256
 from pathlib import Path
 

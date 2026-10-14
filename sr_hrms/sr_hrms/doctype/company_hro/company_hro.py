@@ -6,6 +6,10 @@ from frappe.model.document import Document
 
 
 class CompanyHRO(Document):
+    def autoname(self):
+        # Choose the stable ID once; later display-name edits must not rename links.
+        self.name = " ".join((self.company_name or "").split())
+
     def validate(self):
         self.company_name = " ".join((self.company_name or "").split())
         self.abbreviation = (self.abbreviation or "").strip().upper()

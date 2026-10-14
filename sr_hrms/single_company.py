@@ -58,7 +58,7 @@ def validate_document(doc, method=None):
         reject_transfer()
     if doc.doctype == "Company HRO":
         require_admin()
-        if doc.company_name != configured or (not doc.is_new() and doc.name != configured):
+        if (doc.is_new() and doc.company_name != configured) or (not doc.is_new() and doc.name != configured):
             frappe.throw(_("Only the configured company {0} is allowed.").format(configured))
         if doc.disabled:
             frappe.throw(_("The single company cannot be disabled."))
@@ -121,6 +121,7 @@ def validate_user(doc, method=None):
 def boot_session(bootinfo):
     if company() and (is_admin() or set(frappe.get_roles()) & set(USER_TYPES)):
         bootinfo.hro_company = company()
+        bootinfo.hro_company_name = frappe.db.get_value('Company HRO', company(), 'company_name') or company()
         bootinfo.hro_user_type = "Admin HRO" if is_admin() else ("HR HRO" if "HR HRO" in frappe.get_roles() else "Employee HRO")
 
 

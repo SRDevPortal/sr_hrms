@@ -69,6 +69,82 @@ class TestEmployeeLogin(FrappeTestCase):
             with self.assertRaises(frappe.PermissionError):
                 sync([self.users['Employee HRO']])
 
+    def raven_sync_candidate(self, photo):
+        if 'raven' not in frappe.get_installed_apps():
+            self.skipTest('Raven integration is not installed')
+        frappe.set_user('Administrator')
+        frappe.db.set_single_value('Raven Settings', 'auto_add_system_users', 0)
+        email = self.legacy_user()
+        frappe.db.set_value('User', email, {'hro_role': '', 'user_image': photo})
+        frappe.db.set_single_value('Raven Settings', 'auto_add_system_users', 1)
+        frappe.set_user(self.users['Admin HRO'])
+        return email
+
+    def test_sync_missing_public_and_private_photos_preserves_user_and_creates_raven(self):
+        from sr_hrms.api.user_employee_sync import sync
+        for prefix in ('/files/', '/private/files/'):
+            with self.subTest(prefix=prefix):
+                source = prefix + 'missing-avatar-' + frappe.generate_hash(length=12) + '.png'
+                email = self.raven_sync_candidate(source)
+                errors = []
+                with patch.object(frappe, 'log_error', side_effect=lambda **kwargs: errors.append(frappe.get_traceback())):
+                    result = sync([email])
+                self.assertEqual(result['counts']['created'], 1, '\n'.join(errors))
+                self.assertIn('source file is missing', result['results'][0]['reason'])
+                self.assertEqual(frappe.db.get_value('User', email, 'user_image'), source)
+                self.assertEqual(frappe.db.get_value('User', email, 'hro_role'), 'Employee HRO')
+                raven = frappe.get_doc('Raven User', email)
+                self.assertFalse(raven.user_image)
+                self.assertFalse(frappe.db.exists('File', {'attached_to_doctype': 'Raven User', 'attached_to_name': email}))
+                self.assertEqual(sync([email])['counts']['skipped'], 1)
+                self.assertEqual(frappe.db.count('Employee HRO', {'user_id': email}), 1)
+
+    def test_sync_no_photo_succeeds_without_warning(self):
+        from sr_hrms.api.user_employee_sync import sync
+        email = self.raven_sync_candidate(None)
+        result = sync([email])
+        self.assertEqual(result['counts']['created'], 1)
+        self.assertNotIn('reason', result['results'][0])
+        self.assertTrue(frappe.db.exists('Raven User', email))
+
+    def test_sync_does_not_swallow_unrelated_file_or_permission_errors(self):
+        if 'raven' not in frappe.get_installed_apps():
+            self.skipTest('Raven integration is not installed')
+        from sr_hrms.api.user_employee_sync import sync
+        from raven.raven.doctype.raven_user.raven_user import RavenUser
+        for failure in (FileNotFoundError(2, 'Missing unrelated file', '/unrelated/config.json'),
+                        PermissionError('Photo access denied')):
+            email = self.raven_sync_candidate('/files/missing-avatar.png')
+            with patch.object(RavenUser, 'update_photo_from_user', side_effect=failure):
+                self.assertEqual(sync([email])['counts']['failed'], 1)
+            self.assertFalse(frappe.db.get_value('User', email, 'hro_role'))
+            self.assertFalse(frappe.db.exists('Employee HRO', {'user_id': email}))
+            self.assertFalse(frappe.db.exists('Raven User', email))
+
+    def test_missing_photo_handling_is_scoped_to_sync(self):
+        if 'raven' not in frappe.get_installed_apps():
+            self.skipTest('Raven integration is not installed')
+        from sr_hrms.services.raven_user import HRORavenUser
+        from raven.raven.doctype.raven_user.raven_user import RavenUser
+        failure = FileNotFoundError(2, 'Missing photo', '/files/missing.png')
+        doc = HRORavenUser({'doctype': 'Raven User', 'user': self.users['Employee HRO']})
+        with patch.object(RavenUser, 'update_photo_from_user', side_effect=failure):
+            with self.assertRaises(FileNotFoundError):
+                doc.update_photo_from_user()
+
+    def test_sync_preserves_successful_storage_provider_photo_copy(self):
+        from sr_hrms.api.user_employee_sync import sync
+        email = self.raven_sync_candidate('/files/storage-managed-photo.png')
+        from raven.raven.doctype.raven_user.raven_user import RavenUser
+        def copy_photo(doc):
+            doc.user_image = '/private/files/copied-avatar.png'
+        with patch.object(RavenUser, 'update_photo_from_user', autospec=True, side_effect=copy_photo) as copy:
+            result = sync([email])
+        copy.assert_called_once()
+        self.assertEqual(result['counts']['created'], 1)
+        self.assertNotIn('reason', result['results'][0])
+        self.assertEqual(frappe.db.get_value('Raven User', email, 'user_image'), '/private/files/copied-avatar.png')
+
     def test_blank_role_users_appear_in_both_previews_and_manage_users(self):
         from sr_hrms.api.user_employee_sync import preview, sync
         from sr_hrms.api.bulk_employee_sync import candidate_users

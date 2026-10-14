@@ -1,7 +1,7 @@
 {
  "actions": [],
  "allow_rename": 0,
- "autoname": "field:company_name",
+ "autoname": "",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -213,7 +213,7 @@
  "links": [],
  "module": "SR HRMS",
  "name": "Company HRO",
- "naming_rule": "By fieldname",
+ "naming_rule": "By script",
  "permissions": [
   {
    "permlevel": 0,

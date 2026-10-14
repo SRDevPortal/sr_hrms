@@ -102,6 +102,27 @@ class TestSingleCompany(FrappeTestCase):
         with self.assertRaises(frappe.ValidationError):
             frappe.delete_doc('Company HRO',self.fixture.company.name,ignore_permissions=True,force=True)
 
+    def test_admin_can_change_company_display_name_without_changing_scope(self):
+        from sr_hrms.single_company import boot_session
+        frappe.set_user(self.users['Admin HRO'])
+        doc = frappe.get_doc('Company HRO', self.fixture.company.name)
+        doc.company_name = 'Sriaas'
+        doc.save()
+        self.assertEqual(doc.name, self.fixture.company.name)
+        self.assertEqual(frappe.db.get_value('Employee HRO', self.employee.name, 'company'), doc.name)
+        for role in ('Admin HRO', 'HR HRO', 'Employee HRO'):
+            frappe.set_user(self.users[role])
+            boot = frappe._dict()
+            boot_session(boot)
+            self.assertEqual(boot.hro_company, doc.name)
+            self.assertEqual(boot.hro_company_name, 'Sriaas')
+        for role in ('HR HRO', 'Employee HRO'):
+            frappe.set_user(self.users[role])
+            doc = frappe.get_doc('Company HRO', self.fixture.company.name)
+            doc.company_name = 'Unauthorized rename'
+            with self.assertRaises(frappe.PermissionError):
+                doc.save(ignore_permissions=True)
+
     def test_company_is_automatically_set_and_forged_value_denied(self):
         doc = frappe.get_doc({'doctype':'Department HRO','department_name':frappe.generate_hash()})
         # Do not depend on the deployment's default value when testing a fixture company.

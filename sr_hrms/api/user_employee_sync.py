@@ -72,7 +72,10 @@ def sync(users):
                 continue
             existing = frappe.db.exists('Employee HRO', {'login_email': email})
             employee = provision_user_employee(user)
-            results.append({'user': email, 'status': 'linked' if existing else 'created', 'employee': employee})
+            result = {'user': email, 'status': 'linked' if existing else 'created', 'employee': employee}
+            if user.flags.get('hro_missing_photo'):
+                result['reason'] = _('Synced without a profile photo because the source file is missing. Re-upload the photo when available.')
+            results.append(result)
         except Exception:
             frappe.db.rollback(save_point='user_employee_sync')
             frappe.log_error(title='User to Employee HRO sync failed')

@@ -4,6 +4,7 @@
   let shell, lastRoute = '', dashboardRequest = 0;
   const manager = () => ['HR HRO', 'Admin HRO'].includes(frappe.boot?.hro_user_type);
   const link = (label, route) => `<a href="/app/${esc(sr_hrms.hro_route(route))}">${esc(label)}</a>`;
+  const companyLabel = () => frappe.boot.hro_company_name || frappe.boot.hro_company;
   function start() {
     const active = !!frappe.boot?.hro_company && !!window.buopsoNavigation && sr_hrms.is_hro_route();
     document.body.classList.toggle('buopso-app', active);
@@ -21,7 +22,7 @@
         ['Attendance HRO',[['My attendance','attendance'],['Correct attendance','attendance-correction-hro'],['Device punch records','employee-checkin-hro']]],
         ['My profile & salary',[['My profile','employee'],['Update my details','employee-profile-change-request-hro'],['My payslips','salary-slip-hro']]],
       ].map(([title,items])=>`<details><summary>${title}<span class="bp-chevron">⌄</span></summary><div>${items.map(([l,r])=>link(l,r)).join('')}</div></details>`).join('');
-      shell = $(`<aside class="bp-sidebar" aria-label="Main navigation"><a class="bp-brand" href="/app/hr-home-hro"><span class="bp-brand-mark">${esc(frappe.boot.hro_company.slice(0,1))}</span><span>${esc(frappe.boot.hro_company)}<small>PEOPLE WORKSPACE</small></span></a><div class="bp-nav-caption">${manager()?'WORKSPACE':'SELF SERVICE'}</div><nav>${link(manager()?'Dashboard':'My Dashboard','hr-home-hro')}${link('Absence','absence-hro')}${manager()?link('Employee HRO attendance & leave','employee-attendance-summary-hro'):''}${!manager()?link('Holiday HRO calendar','holiday-calendar-hro'):''}${frappe.boot.hro_user_type==='HR HRO'?link('People Committee events','people-event-hro'):''}${groups}${manager()?`<details><summary><span class="bp-nav-icon" aria-hidden="true">⌘</span>Devices<span class="bp-chevron">⌄</span></summary><div>${link('Attendance HRO devices','attendance-device-hro')}${link('Employee HRO mappings','employee-biometric-mapping-hro')}${link('Device sync logs','device-sync-log-hro')}</div></details>`:''}${frappe.boot.hro_user_type==='Admin HRO'?`<details><summary>Administration<span class="bp-chevron">⌄</span></summary><div>${link('Users & access','manage-users-hro')}${link('Company HRO settings','company/'+encodeURIComponent(frappe.boot.hro_company))}</div></details>`:''}</nav><footer><span class="bp-company-dot"></span><span>${esc(frappe.boot.hro_company)}<small>${esc(frappe.boot.hro_user_type)} workspace</small></span></footer></aside>`).appendTo(document.body);
+      shell = $(`<aside class="bp-sidebar" aria-label="Main navigation"><a class="bp-brand" href="/app/hr-home-hro"><span class="bp-brand-mark">${esc(companyLabel().slice(0,1))}</span><span><span class="bp-company-name">${esc(companyLabel())}</span><small>PEOPLE WORKSPACE</small></span></a><div class="bp-nav-caption">${manager()?'WORKSPACE':'SELF SERVICE'}</div><nav>${link(manager()?'Dashboard':'My Dashboard','hr-home-hro')}${link('Absence','absence-hro')}${manager()?link('Employee HRO attendance & leave','employee-attendance-summary-hro'):''}${!manager()?link('Holiday HRO calendar','holiday-calendar-hro'):''}${frappe.boot.hro_user_type==='HR HRO'?link('People Committee events','people-event-hro'):''}${groups}${manager()?`<details><summary><span class="bp-nav-icon" aria-hidden="true">⌘</span>Devices<span class="bp-chevron">⌄</span></summary><div>${link('Attendance HRO devices','attendance-device-hro')}${link('Employee HRO mappings','employee-biometric-mapping-hro')}${link('Device sync logs','device-sync-log-hro')}</div></details>`:''}${frappe.boot.hro_user_type==='Admin HRO'?`<details><summary>Administration<span class="bp-chevron">⌄</span></summary><div>${link('Users & access','manage-users-hro')}${link('Company HRO settings','company/'+encodeURIComponent(frappe.boot.hro_company))}</div></details>`:''}</nav><footer><span class="bp-company-dot"></span><span><span class="bp-company-name">${esc(companyLabel())}</span><small>${esc(frappe.boot.hro_user_type)} workspace</small></span></footer></aside>`).appendTo(document.body);
       const toggle = $('<button type="button" class="bp-menu-toggle" aria-label="Open navigation" aria-expanded="false">☰</button>').appendTo(document.body);
       const backdrop = $('<button class="bp-nav-backdrop" aria-label="Close navigation"></button>').appendTo(document.body);
       function close() { document.body.classList.remove('bp-nav-open'); toggle.attr('aria-expanded','false'); }
@@ -107,6 +108,12 @@
       section.find('.bp-refresh').on('click',()=>{section.remove();enhanceDashboard();});
     } catch(e) { section.html('<p role="alert">Overview could not be loaded. <button class="btn btn-sm btn-default">Try again</button></p>').find('button').on('click',()=>{section.remove();enhanceDashboard();}); }
   }
+  frappe.ui.form.on('Company HRO', {after_save(frm) {
+    if (frm.doc.name !== frappe.boot?.hro_company) return;
+    frappe.boot.hro_company_name = frm.doc.company_name;
+    $('.bp-sidebar .bp-company-name').text(companyLabel());
+    $('.bp-sidebar .bp-brand-mark').text(companyLabel().slice(0,1));
+  }});
   frappe.ui.form.on('Employee HRO', {refresh(frm) {
     if (!frappe.boot?.hro_company || frm.is_new()) return;
     const wrapper=$(frm.$wrapper).find('.form-layout').first();

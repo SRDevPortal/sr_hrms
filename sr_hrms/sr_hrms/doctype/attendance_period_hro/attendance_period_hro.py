@@ -20,6 +20,10 @@ class AttendancePeriodHRO(Document):
         validate_date_range(self.from_date, self.to_date)
         self._validate_overlap()
         old_doc = self.get_doc_before_save()
+        if old_doc and old_doc.status == 'Processing' and not getattr(self.flags, 'period_action', False):
+            if any(old_doc.get(f) != self.get(f) for f in ('company', 'from_date', 'to_date')):
+                frappe.throw(_('Dates and company cannot change while processing.'))
+
         if self.is_new() and self.status != "Open":
             frappe.throw(_("New Attendance HRO Periods must start as Open."))
         if old_doc and old_doc.status != self.status and not getattr(self.flags, "period_action", False):
@@ -48,35 +52,13 @@ class AttendancePeriodHRO(Document):
 
     @frappe.whitelist(methods=["POST"])
     def start_processing(self):
-        require_company_hr_manager(self.company)
-        if self.status not in {"Open", "Reopened"}:
-            frappe.throw(_("Only an open period can start processing."))
-        self.flags.period_action = True
-        self.status = "Processing"
-        self.save(ignore_permissions=True)
-        frappe.enqueue(
-            "sr_hrms.services.attendance.processor.run_attendance_processing",
-            company=self.company,
-            from_date=self.from_date,
-            to_date=min(getdate(self.to_date), getdate(today())),
-            trigger_type="Manual",
-            queue="short",
-            enqueue_after_commit=True,
-            job_id=f"attendance-period::{self.name}",
-            deduplicate=True,
-        )
+        from sr_hrms.services.attendance.period_processing import queue_period
+        return queue_period(self, close=False)
 
     @frappe.whitelist(methods=["POST"])
     def close_period(self):
-        require_company_hr_manager(self.company)
-        if self.status not in {"Open", "Processing", "Reopened"}:
-            frappe.throw(_("This Attendance Period HRO cannot be closed."))
-        self._validate_ready_to_close()
-        self.flags.period_action = True
-        self.status = "Closed"
-        self.closed_by = frappe.session.user
-        self.closed_on = now_datetime()
-        self.save(ignore_permissions=True)
+        from sr_hrms.services.attendance.period_processing import queue_period
+        return queue_period(self, close=True)
 
     @frappe.whitelist(methods=["POST"])
     def reopen_period(self, reason=None):
@@ -93,24 +75,8 @@ class AttendancePeriodHRO(Document):
         self.save(ignore_permissions=True)
 
     def _validate_ready_to_close(self):
-        from sr_hrms.services.attendance.processor import run_attendance_processing
-
-        # Reprocess the entire period now: a historic or employee-only log is not
-        # proof that all current employee/date combinations have been evaluated.
-        log = run_attendance_processing(self.company, self.from_date, self.to_date)
-        if frappe.db.get_value("Attendance Processing Log HRO", log, "status") != "Completed":
-            frappe.throw(_("Resolve attendance processing errors before closing this period."))
-        completed_log = frappe.db.exists(
-            "Attendance Processing Log HRO",
-            {
-                "company": self.company,
-                "from_date": ["<=", self.from_date],
-                "to_date": [">=", self.to_date],
-                "status": "Completed",
-            },
-        )
-        if not completed_log:
-            frappe.throw(_("A successful processing run covering this period is required."))
+        # Processing coverage is supplied by the current background run, never
+        # inferred from an old employee-only processing log.
         exception = frappe.db.exists(
             "Attendance HRO",
             {

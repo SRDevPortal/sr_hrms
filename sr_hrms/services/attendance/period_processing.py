@@ -1,0 +1,104 @@
+"""Resumable day-wise attendance processing, including asynchronous closing."""
+import frappe
+from frappe import _
+from frappe.utils import add_days, getdate, now_datetime, today
+from frappe.utils.background_jobs import get_job_status
+from sr_hrms.services.attendance.rules import require_company_hr_manager
+
+
+def _lock(name):
+    frappe.db.sql('select name from `tabAttendance Period HRO` where name=%s for update', name)
+    return frappe.get_doc('Attendance Period HRO', name)
+
+
+def _enqueue(doc):
+    job_id = f'attendance-period::{doc.name}::{doc.processing_run}::{doc.processed_days}'
+    doc.db_set('processing_job', job_id, update_modified=False)
+    frappe.enqueue('sr_hrms.services.attendance.period_processing.process_day',
+        period=doc.name, run=doc.processing_run, day=str(doc.next_processing_date),
+        queue='long', timeout=1800, enqueue_after_commit=True, job_id=job_id, deduplicate=True)
+
+
+def queue_period(period, close=False):
+    require_company_hr_manager(period.company)
+    doc = _lock(period.name)
+    require_company_hr_manager(doc.company)
+    if doc.status == 'Closed':
+        frappe.throw(_('Reopen the period before processing.'))
+    if doc.status == 'Processing':
+        job = doc.processing_job or f'attendance-period::{doc.name}'
+        if get_job_status(job) in ('queued', 'started', 'deferred', 'scheduled'):
+            frappe.throw(_('Attendance processing is already queued or running.'))
+    if close and getdate(doc.to_date) > getdate(today()):
+        frappe.throw(_('A future attendance period cannot be closed.'))
+    end = min(getdate(doc.to_date), getdate(today()))
+    if getdate(doc.from_date) > end:
+        frappe.throw(_('Attendance processing cannot start for a future period.'))
+    # Always restart verification on an explicit retry: source data may have
+    # changed since a failed run. Existing attendance is recalculated in place.
+    doc.flags.period_action = True
+    doc.status = 'Processing'
+    doc.processing_run = frappe.generate_hash(length=16)
+    doc.processing_state = 'Queued'
+    doc.processing_error = ''
+    doc.close_requested = int(close)
+    doc.processing_end = end
+    doc.next_processing_date = doc.from_date
+    doc.processed_days = 0
+    doc.total_processing_days = (end - getdate(doc.from_date)).days + 1
+    doc.save(ignore_permissions=True)
+    _enqueue(doc)
+    period.update(doc.as_dict())
+    return {'status': 'Queued', 'total_days': doc.total_processing_days}
+
+
+def process_day(period, run, day):
+    from sr_hrms.services.attendance.processor import run_attendance_processing
+    doc = _lock(period)
+    if (doc.status != 'Processing' or doc.processing_run != run
+            or getdate(doc.next_processing_date) != getdate(day)):
+        return  # A stale/delivered-twice job must not advance a different run.
+    from sr_hrms.services.attendance.rules import _period_processing_context
+    token = _period_processing_context.set(period)
+    frappe.db.savepoint('period_day')
+    try:
+        log = run_attendance_processing(doc.company, day, day, trigger_type='Manual')
+        doc.last_processing_log = log
+        if frappe.db.get_value('Attendance Processing Log HRO', log, 'status') != 'Completed':
+            doc.flags.period_action = True
+            doc.status = 'Open'
+            doc.processing_state = 'Failed'
+            doc.processing_error = _('Resolve the errors in processing log {0}, then retry.').format(log)
+            doc.save(ignore_permissions=True)
+            return
+        doc.processed_days += 1
+        doc.flags.period_action = True
+        if getdate(day) < getdate(doc.processing_end):
+            doc.next_processing_date = add_days(day, 1)
+            doc.processing_state = 'Queued'
+            doc.save(ignore_permissions=True)
+            _enqueue(doc)
+        else:
+            if doc.close_requested:
+                doc._validate_ready_to_close()
+                doc.status = 'Closed'
+                doc.closed_by = frappe.session.user
+                doc.closed_on = now_datetime()
+            else:
+                doc.status = 'Open'
+            doc.processing_state = 'Completed'
+            doc.processing_error = ''
+            doc.save(ignore_permissions=True)
+    except Exception as exc:
+        # Includes RQ JobTimeoutException. Preserve prior committed days and
+        # make the failure visible rather than leaving the form Processing.
+        frappe.db.rollback(save_point='period_day')
+        doc = frappe.get_doc('Attendance Period HRO', period)
+        doc.flags.period_action = True
+        doc.status = 'Open'
+        doc.processing_state = 'Failed'
+        doc.processing_error = str(exc)[:1000]
+        doc.save(ignore_permissions=True)
+        frappe.log_error(title='Attendance period processing failed')
+    finally:
+        _period_processing_context.reset(token)

@@ -150,3 +150,16 @@ def create_comp_off_attendance(employee, work_date=None, hours=8):
         attendance_date=work_date or today(), shift_type=shift.name,
         attendance_status="Weekly Off", working_hours=hours,
         source="Manual", processing_status="Manual Override")).insert(ignore_permissions=True)
+
+
+def close_attendance_period(period):
+    """Drain real period workers inline; tests never enqueue production jobs."""
+    from unittest.mock import patch
+    from sr_hrms.services.attendance.period_processing import process_day
+    with patch('frappe.enqueue'):
+        period.close_period()
+        while period.status == 'Processing':
+            process_day(period.name, period.processing_run, str(period.next_processing_date))
+            period.reload()
+    if period.processing_state == 'Failed':
+        frappe.throw(period.processing_error)

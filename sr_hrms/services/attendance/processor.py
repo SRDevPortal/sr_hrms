@@ -50,13 +50,7 @@ def run_attendance_processing(
     if end > getdate(today()):
         frappe.throw(_("Attendance HRO cannot be processed for a future date."))
 
-    employees = _employees_for_company_dates(company, start, end, employee)
-    attempts = [
-        (employee_name, attendance_date)
-        for employee_name in employees
-        for attendance_date in _date_range(start, end)
-        if get_employee_company_on_date(employee_name, attendance_date) == company
-    ]
+    attempts = _attendance_attempts(company, start, end, employee)
     processing_log = frappe.get_doc(
         {
             "doctype": "Attendance Processing Log HRO",
@@ -93,6 +87,9 @@ def run_attendance_processing(
             else:
                 processing_log.successful_count = (processing_log.successful_count or 0) + 1
         except Exception as exc:
+            from rq.timeouts import JobTimeoutException
+            if isinstance(exc, JobTimeoutException):
+                raise
             frappe.db.rollback(save_point=savepoint)
             processing_log.failed_count = (processing_log.failed_count or 0) + 1
             _append_processing_error(
@@ -230,6 +227,48 @@ def process_recent_attendance():
                 job_id=f"scheduled-attendance::{company}::{attendance_date}",
                 deduplicate=True,
             )
+
+
+def _attendance_attempts(company, start, end, employee=None):
+    """Read employment windows in bulk, rather than twice per employee/day.
+
+    Pending onboarding without a joining date is not employed attendance coverage.
+    Historical company windows still apply to transferred/exited employees.
+    """
+    history = frappe.get_all('Employee Company History HRO',
+        filters={'from_date': ['<=', end], 'to_date': ['>=', start],
+                 **({'parent': employee} if employee else {})},
+        fields=['parent', 'company', 'from_date', 'to_date'], order_by='from_date desc',
+        limit_page_length=0)
+    names = {h.parent for h in history if h.company == company}
+    if employee:
+        employees = frappe.get_all('Employee HRO', filters={'name': employee},
+            fields=['name', 'company', 'current_company_joining_date', 'original_joining_date',
+                    'last_working_date', 'status'], limit_page_length=0)
+    else:
+        employees = frappe.get_all('Employee HRO',
+            or_filters={'company': company, 'name': ['in', list(names) or ['']]},
+            fields=['name', 'company', 'current_company_joining_date', 'original_joining_date',
+                    'last_working_date', 'status'], limit_page_length=0)
+    histories = {}
+    for row in history:
+        histories.setdefault(row.parent, []).append(row)
+    attempts = []
+    for person in employees:
+        joined = person.current_company_joining_date or person.original_joining_date
+        if not joined and person.status == 'Pending Onboarding':
+            continue
+        for day in _date_range(start, end):
+            if person.last_working_date and day > getdate(person.last_working_date):
+                continue
+            if not joined or day >= getdate(joined):
+                assigned = person.company
+            else:
+                assigned = next((h.company for h in histories.get(person.name, [])
+                                 if getdate(h.from_date) <= day <= getdate(h.to_date)), None)
+            if assigned == company:
+                attempts.append((person.name, day))
+    return sorted(attempts)
 
 
 def _employees_for_company_dates(company, start, end, employee=None):

@@ -252,7 +252,8 @@ class TestPayroll(FrappeTestCase):
                 "completed_on": frappe.utils.now_datetime(),
             }
         ).insert(ignore_permissions=True)
-        attendance_period.close_period()
+        from sr_hrms.tests.shared.factories import close_attendance_period
+        close_attendance_period(attendance_period)
         period = frappe.get_doc(
             {
                 "doctype": "Payroll Period HRO",

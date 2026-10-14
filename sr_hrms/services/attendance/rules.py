@@ -2,6 +2,10 @@ from __future__ import annotations
 
 from datetime import date
 
+from contextvars import ContextVar
+
+_period_processing_context = ContextVar("attendance_period_processing", default=None)
+
 import frappe
 from sr_hrms.single_company import effective_roles
 from frappe import _
@@ -105,21 +109,16 @@ def validate_attendance_date(employee, attendance_date):
 def ensure_period_is_open(company, attendance_date, to_date=None):
     if not company or not attendance_date:
         return
-    closed = frappe.db.exists(
-        "Attendance Period HRO",
-        {
-            "company": company,
-            "from_date": ["<=", getdate(to_date or attendance_date)],
-            "to_date": [">=", getdate(attendance_date)],
-            "status": "Closed",
-        },
-    )
-    if closed:
-        frappe.throw(
-            _("Attendance HRO period {0} is closed.").format(
-                frappe.utils.get_link_to_form("Attendance Period HRO", closed)
-            )
-        )
+    periods = frappe.get_all('Attendance Period HRO', filters={
+        'company': company, 'from_date': ['<=', getdate(to_date or attendance_date)],
+        'to_date': ['>=', getdate(attendance_date)],
+    }, fields=['name', 'status', 'close_requested'])
+    for period in periods:
+        if period.status == 'Closed':
+            frappe.throw(_('Attendance HRO period {0} is closed.').format(period.name))
+        if (period.status == 'Processing' and period.close_requested
+                and _period_processing_context.get() != period.name):
+            frappe.throw(_('Attendance period {0} is being closed. Wait for completion before making corrections.').format(period.name))
 
 
 def validate_private_file(file_url, label="Supporting Document"):

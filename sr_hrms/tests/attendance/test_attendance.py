@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import frappe
 from sr_hrms.tests.shared.base import FrappeTestCase
 from frappe.utils import add_days, get_first_day, today
@@ -147,6 +149,10 @@ class TestAttendance(FrappeTestCase):
         self.assertIn("09:05", checkin.checkin_title)
         self.assertTrue(checkin.checkin_title.endswith("- IN"))
 
+    def _close_period(self, period):
+        from sr_hrms.tests.shared.factories import close_attendance_period
+        close_attendance_period(period)
+
     def test_closed_period_blocks_attendance(self):
         frappe.get_doc({"doctype": "Attendance HRO", "employee": self.employee.name,
                         "attendance_date": today(), "attendance_status": "Present", "source": "Manual",
@@ -174,7 +180,7 @@ class TestAttendance(FrappeTestCase):
                 "completed_on": frappe.utils.now_datetime(),
             }
         ).insert(ignore_permissions=True)
-        period.close_period()
+        self._close_period(period)
         with self.assertRaises(frappe.ValidationError):
             frappe.get_doc({"doctype": "Employee Checkin HRO", "employee": self.employee.name,
                             "time": f"{today()} 18:00:00", "log_type": "OUT"}).insert()
@@ -230,11 +236,85 @@ class TestAttendance(FrappeTestCase):
         ).insert(ignore_permissions=True)
 
         with self.assertRaises(frappe.ValidationError):
-            period.close_period()
+            self._close_period(period)
         request.reload()
         request.reject("Request not approved")
-        period.close_period()
+        self._close_period(period)
         with self.assertRaises(frappe.ValidationError):
             period.reopen_period()
         period.reopen_period("Approved attendance correction")
         self.assertEqual(period.status, "Reopened")
+
+    def test_bulk_eligibility_uses_two_reads_for_large_company(self):
+        from sr_hrms.services.attendance.processor import _attendance_attempts
+        from frappe.utils import getdate
+        start, end = getdate('2026-09-01'), getdate('2026-09-30')
+        people = [frappe._dict(name=f'pending-{i}', company='A', status='Pending Onboarding',
+                    current_company_joining_date=None, original_joining_date=None,
+                    last_working_date=None) for i in range(600)]
+        def person(name, company='A', joined='2026-09-01', last=None):
+            return frappe._dict(name=name, company=company, status='Active',
+                current_company_joining_date=joined, original_joining_date=joined,
+                last_working_date=last)
+        people += [person('active'), person('future', joined='2026-10-01'),
+                   person('exited', last='2026-09-10'), person('transfer', company='B', joined='2026-09-16')]
+        history = [frappe._dict(parent='transfer', company='A', from_date=start, to_date='2026-09-15')]
+        with patch('frappe.get_all', side_effect=[history, people]) as reads:
+            attempts = _attendance_attempts('A', start, end)
+        self.assertEqual(reads.call_count, 2)
+        from collections import Counter
+        self.assertEqual(Counter(name for name, day in attempts), {'active': 30, 'exited': 10, 'transfer': 15})
+
+    def test_period_day_batches_failure_retry_and_duplicate_delivery(self):
+        from sr_hrms.services.attendance.period_processing import process_day
+        period = frappe.get_doc(dict(doctype='Attendance Period HRO', company=self.company.name,
+            period_name='Batch test', from_date=add_days(today(), -2), to_date=add_days(today(), -1))).insert()
+        def completed(*args, **kwargs):
+            return frappe.get_doc(dict(doctype='Attendance Processing Log HRO', company=self.company.name,
+                from_date=args[1], to_date=args[2], trigger_type='Manual', status='Completed',
+                started_on=frappe.utils.now_datetime())).insert().name
+        with patch('frappe.enqueue') as enqueue:
+            period.start_processing()
+            first_run = period.processing_run
+            first_day = str(period.next_processing_date)
+            self.assertEqual(enqueue.call_args.kwargs['queue'], 'long')
+            with patch('sr_hrms.services.attendance.period_processing.get_job_status', return_value='queued'):
+                with self.assertRaises(frappe.ValidationError):
+                    period.start_processing()
+            with patch('sr_hrms.services.attendance.processor.run_attendance_processing', side_effect=completed) as process:
+                process_day(period.name, first_run, first_day)
+                period.reload()
+                self.assertEqual(period.processed_days, 1)
+                process_day(period.name, first_run, first_day)
+                self.assertEqual(process.call_count, 1)
+            from rq.timeouts import JobTimeoutException
+            with patch('sr_hrms.services.attendance.processor.run_attendance_processing', side_effect=JobTimeoutException('test timeout')):
+                process_day(period.name, first_run, str(period.next_processing_date))
+            period.reload()
+            self.assertEqual(period.status, 'Open')
+            self.assertEqual(period.processing_state, 'Failed')
+            self.assertIn('test timeout', period.processing_error)
+            period.start_processing()
+            process_day(period.name, first_run, first_day)
+            period.reload()
+            self.assertEqual(period.processed_days, 0)
+            with patch('sr_hrms.services.attendance.processor.run_attendance_processing', side_effect=completed):
+                while period.status == 'Processing':
+                    process_day(period.name, period.processing_run, str(period.next_processing_date))
+                    period.reload()
+            self.assertEqual(period.processing_state, 'Completed')
+            self.assertEqual(period.processed_days, 2)
+
+    def test_period_retries_legacy_stuck_job_and_blocks_closing_writes(self):
+        from sr_hrms.services.attendance.rules import ensure_period_is_open
+        period = frappe.get_doc(dict(doctype='Attendance Period HRO', company=self.company.name,
+            period_name='Legacy timeout', from_date=add_days(today(), -1), to_date=add_days(today(), -1))).insert()
+        frappe.db.set_value('Attendance Period HRO', period.name, 'status', 'Processing')
+        period.reload()
+        with patch('frappe.enqueue'), patch('sr_hrms.services.attendance.period_processing.get_job_status', return_value='failed'):
+            period.close_period()
+        with self.assertRaises(frappe.ValidationError):
+            ensure_period_is_open(self.company.name, period.from_date)
+        period.to_date = today()
+        with self.assertRaises(frappe.ValidationError):
+            period.save()

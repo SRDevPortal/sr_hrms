@@ -784,7 +784,7 @@ def salary_slip_has_permission(doc, user=None, ptype=None, debug=False):
     company = get_payroll_user_company(user)
     if company and _is_payroll_user(user) and doc.company == company:
         if ptype in WRITE_PERMISSIONS:
-            return _is_payroll_manager(user) and ptype != "delete"
+            return _is_payroll_manager(user) and (ptype != "delete" or is_admin(user))
         return True
 
     employee = _employee_for_user(user)

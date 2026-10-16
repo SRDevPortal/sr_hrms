@@ -5,6 +5,7 @@ from frappe.model.document import Document
 from sr_hrms.services.attendance.rules import validate_employee_immutable
 from sr_hrms.services.payroll import calculate_salary_slip, require_company_payroll_manager
 from sr_hrms.services.payroll_rules import company_payroll_settings
+from sr_hrms.single_company import is_admin
 
 FINAL_STATUSES = {"Submitted", "Cancelled"}
 
@@ -145,5 +146,5 @@ class SalarySlipHRO(Document):
         if self.status == "Draft" and getattr(self.flags, "payroll_withdrawal", False):
             require_company_payroll_manager(self.company)
             return
-        if frappe.session.user != "Administrator":
+        if not is_admin():
             frappe.throw(_("Salary Slips cannot be deleted; cancel them instead."), frappe.PermissionError)

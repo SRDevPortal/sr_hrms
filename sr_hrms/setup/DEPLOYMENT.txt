@@ -4,6 +4,10 @@ Native HRMS deployment
 Pushing source does not migrate a site's database. The deployment must install
 the complete release and run bench migrate. Do not deploy only selected files.
 
+For automatic deployments, DevOps should add scripts/deploy-migrate.sh to the
+existing deployment job once. See scripts/DEVOPS-INTEGRATION.txt at the repository
+root for the exact command and its position in the maintenance/restart sequence.
+
 From the server's bench directory, with workers stopped by your process manager:
 
     bench --site YOUR_SITE backup --with-files

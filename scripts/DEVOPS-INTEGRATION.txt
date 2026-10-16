@@ -1,0 +1,32 @@
+Add automatic HRMS migration to the existing deployment job
+===========================================================
+
+This repository has no existing deployment pipeline or server connection.
+The DevOps-owned deployment job must call the script below. Merely pushing
+this file cannot execute commands on the hosting server.
+
+One-time integration (after checkout/install of the new sr_hrms release):
+
+    bash "$BENCH_DIR/apps/sr_hrms/scripts/deploy-migrate.sh" "$BENCH_DIR" "$FRAPPE_SITE"
+
+BENCH_DIR must be the actual server/container bench directory.
+FRAPPE_SITE must be the actual Frappe site directory name, not a guessed URL.
+Run as the bench owner, with bench on PATH; HRMS_BENCH_BIN can specify its
+absolute executable path if needed. Do not put API tokens in this command.
+
+Run this inside the existing deployment's maintenance window:
+1. Put the site in maintenance mode, pause the scheduler, and stop/drain workers.
+2. Check out/install the complete release, then call deploy-migrate.sh.
+3. Only if the script exits 0, restart/roll out the web and worker processes,
+   restore the scheduler's prior state, and remove maintenance mode.
+4. If it exits nonzero, fail the deployment job and retain maintenance mode.
+
+The script runs backup --with-files, migrate, the frontend build, clear-cache,
+and the application's post-migration verification. Any failed command stops
+later commands and returns a failed job status. It does not guess whether the
+hosting platform uses Docker, Supervisor, systemd, Kubernetes or Frappe Cloud,
+and does not change the existing service-management steps.
+
+For Docker, execute the command inside the container that has bench, this
+release, site configuration, database/Redis access and persistent backup storage.
+Do not use `bench migrate --skip-failing` and do not append `|| true`.

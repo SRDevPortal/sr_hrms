@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Run from the deployment's maintenance window, after stopping workers.
+set -Eeuo pipefail
+
+if [[ $# -ne 2 ]]; then
+    echo "Usage: bash deploy-migrate.sh BENCH_DIRECTORY SITE_NAME" >&2
+    exit 2
+fi
+
+bench_directory=$(cd -- "$1" && pwd -P)
+site=$2
+if [[ ! "$site" =~ ^[[:alnum:]][[:alnum:]._-]*$ || "$site" == "all" ]]; then
+    echo "Provide one concrete Frappe site name." >&2
+    exit 2
+fi
+if [[ ! -f "$bench_directory/sites/$site/site_config.json" || ! -d "$bench_directory/apps/sr_hrms" ]]; then
+    echo "The bench directory must contain this site and the sr_hrms app." >&2
+    exit 2
+fi
+
+bench_executable=${HRMS_BENCH_BIN:-$(command -v bench)}
+if [[ ! -x "$bench_executable" ]]; then
+    echo "Cannot find an executable bench command." >&2
+    exit 2
+fi
+command -v flock >/dev/null
+cd -- "$bench_directory"
+# Serialize migrations/builds across sites sharing this bench.
+exec 9>"$bench_directory/.hrms-deploy.lock"
+if ! flock -n 9; then
+    echo "Another HRMS deployment is already running in this bench." >&2
+    exit 1
+fi
+
+trap 'echo "HRMS deployment failed. Do not resume traffic/workers; inspect the failed step and retain the backup." >&2' ERR
+
+echo "Backing up $site before native HRMS migration..."
+"$bench_executable" --site "$site" backup --with-files
+echo "Migrating $site..."
+"$bench_executable" --site "$site" migrate
+"$bench_executable" build --app sr_hrms
+"$bench_executable" --site "$site" clear-cache
+"$bench_executable" --site "$site" execute sr_hrms.setup.deployment_migration.verify
+echo "HRMS migration and verification succeeded for $site."

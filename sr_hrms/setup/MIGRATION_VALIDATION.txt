@@ -57,3 +57,22 @@ Automatic employee reuse validation (2026-10-16):
 - Full repeat migration passed with unchanged counts across all seven checked
   business/history tables, zero registered HRO DocTypes and HRMS workspace present.
 - These are isolated backup/fixture results, not a completed dev-site deployment.
+
+Interrupted employee child migration recovery (2026-10-16):
+- 41 focused migration, mapping, permissions and deployment-script tests passed.
+- Reproduced missing Employee Emergency Contact HRO metadata with its physical
+  rows retained: one child already copied to the existing target, one missing.
+- Full migration recovered both children without reloading/deleting the target
+  schema; existing native employee mapping, payroll amounts/status, attendance,
+  leave, files, Version links and native history checks passed.
+- A second database connection was denied the migration advisory lock while
+  schema work ran. The lock was available after the migration connection closed.
+- Seeded a Company permission Server Script containing `tabCompany HRO` and
+  verified the normal after_migrate hook repaired the table identifier while
+  retaining its company predicate. Generated permission SQL executed correctly.
+- Full repeat migration passed with unchanged business/history/child counts,
+  zero registered legacy HRO DocTypes and the HRMS workspace present.
+- Server scripting was enabled only for this isolated test and the bench setting
+  restored afterward. Remote dev data/configuration were not changed.
+- The actual hosted deployment still needs the updated release and a restart
+  of backend/worker processes; a Redis-only restart leaves old Python loaded.

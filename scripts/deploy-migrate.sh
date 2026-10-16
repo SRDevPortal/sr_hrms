@@ -42,3 +42,4 @@ echo "Migrating $site..."
 "$bench_executable" --site "$site" clear-cache
 "$bench_executable" --site "$site" execute sr_hrms.setup.deployment_migration.verify
 echo "HRMS migration and verification succeeded for $site."
+echo "Restart/recreate backend and worker processes from this release before resuming traffic; restarting Redis alone does not load Python changes."

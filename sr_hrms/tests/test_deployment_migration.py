@@ -15,7 +15,7 @@ class DeploymentPreflightTests(unittest.TestCase):
         self.db.get_value.side_effect = lambda dt, filters, fields, **kw: (
             'BUOPSO' if fields == 'name' else frappe._dict(country='India', default_currency='INR'))
         self.source = frappe._dict(name='Buopso', company_name='Buopso', country='India', default_currency='INR')
-        self.patches = [patch.object(frappe, 'db', self.db, create=True),
+        self.patches = [patch.object(migration, 'acquire_migration_lock'), patch.object(frappe, 'db', self.db, create=True),
                         patch.object(frappe, 'conf', frappe._dict(hro_company='Buopso'), create=True),
                         patch.object(frappe, 'get_all', return_value=[self.source]),
                         patch.object(frappe, 'throw', side_effect=fail),

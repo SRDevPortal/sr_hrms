@@ -30,3 +30,15 @@ and does not change the existing service-management steps.
 For Docker, execute the command inside the container that has bench, this
 release, site configuration, database/Redis access and persistent backup storage.
 Do not use `bench migrate --skip-failing` and do not append `|| true`.
+
+Interrupted migration recovery:
+The employee child patch now resumes identical already-copied rows and recovers
+retained legacy child SQL rows when their DocType metadata is already absent.
+Conflicting rows stop migration instead of overwriting employee data.
+The before_migrate hook also obtains a MariaDB advisory lock, preventing two
+updated containers from migrating the same database simultaneously.
+
+After success, restart/recreate the BACKEND and WORKER processes with the same
+release used for migration. Restarting only redis-cache leaves old Python
+permission code loaded and can produce references to retired HRO tables.
+Do not serve requests using the old release while the schema is being migrated.

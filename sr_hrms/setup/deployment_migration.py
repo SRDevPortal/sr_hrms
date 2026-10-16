@@ -3,6 +3,7 @@ import frappe
 
 
 def before_migrate():
+    acquire_migration_lock()
     if not frappe.db.exists("DocType", "Company HRO"):
         return
     legacy = frappe.get_all("Company HRO", fields=["name", "company_name", "country", "default_currency"])
@@ -83,7 +84,9 @@ def verify():
     legacy = frappe.get_all("DocType", filters={"module":"SR HRMS", "name":["like","% HRO"]}, pluck="name")
     if legacy:
         frappe.throw("Native HRMS migration is incomplete: " + ", ".join(legacy))
-    for child in ("Salary Detail", "Payroll Employee Detail", "Employee Education", "Employee External Work History"):
+    for child in ("Salary Detail", "Payroll Employee Detail", "Employee Education", "Employee External Work History",
+                  "SR Employee Address", "SR Employee Dependent", "SR Employee Document",
+                  "SR Employee Emergency Contact", "SR Employee Company History"):
         if frappe.db.exists("DocType", child) and frappe.db.exists(child, {
                 "parenttype":["in",["Salary Slip HRO","Salary Structure HRO","Payroll Entry HRO","Employee HRO"]]}):
             frappe.throw("Legacy child ownership remains in " + child)
@@ -91,5 +94,48 @@ def verify():
         marker = "custom_sr_status" if dt == "Employee" else "custom_sr_managed"
         if not frappe.get_meta(dt).has_field(marker):
             frappe.throw("Native HRMS schema setup is missing: " + dt + "." + marker)
+    # Exercise the actual permission-query hooks/server script against the native
+    # table. A stale SQL table alias must fail verification, not the first UI load.
+    from frappe.model.db_query import DatabaseQuery
+    query = DatabaseQuery("Company")
+    query.user = frappe.session.user
+    condition = query.get_permission_query_conditions()
+    if condition:
+        frappe.db.sql("SELECT `tabCompany`.`name` FROM `tabCompany` WHERE (" + condition + ") LIMIT 0")
     return {"legacy_doctypes":0, "employees":frappe.db.count("Employee"),
             "salary_slips":frappe.db.count("Salary Slip"), "hrms_workspace":bool(frappe.db.exists("Workspace","HRMS"))}
+
+
+def acquire_migration_lock():
+    """Serialize this site's schema changes even across different containers.
+
+    MariaDB advisory locks survive DDL commits and release when the migration
+    connection closes. A filesystem lock alone cannot protect separate pods.
+    """
+    from hashlib import sha256
+    key = 'sr_hrms_migrate_' + sha256(frappe.conf.db_name.encode()).hexdigest()[:32]
+    result = frappe.db.sql('SELECT GET_LOCK(%s, 0)', (key,))
+    if not result or result[0][0] != 1:
+        frappe.throw('Another HRMS migration is already running for this database. Wait for it to finish before retrying.')
+
+
+def repair_company_permission_scripts():
+    """Retarget the SQL identifier in migrated Company permission scripts only.
+
+    DocType Link fields are retargeted by migration, but script text is not.
+    Keep every predicate and role check; never disable permission enforcement.
+    """
+    if not frappe.db.exists("DocType", "Server Script"):
+        return
+    for row in frappe.get_all("Server Script", filters={"script_type":"Permission Query",
+            "reference_doctype":"Company", "disabled":0}, fields=["name", "script"]):
+        updated = native_company_permission_script(row.script or "")
+        if updated != row.script:
+            doc = frappe.get_doc("Server Script", row.name)
+            doc.script = updated
+            doc.save(ignore_permissions=True)
+            frappe.clear_cache()
+
+
+def native_company_permission_script(script):
+    return script.replace("`tabCompany HRO`", "`tabCompany`")

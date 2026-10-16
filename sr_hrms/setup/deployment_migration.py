@@ -59,9 +59,12 @@ def before_migrate():
                     errors.append(f"Employee {row.name}: duplicate legacy {field}")
                 identities[field].add(normalized)
                 if value and frappe.db.exists("Employee", {field: value}):
-                    errors.append(f"Employee {row.name}: native {field} already exists")
+                    candidate = frappe.db.get_value("Employee", {field:value}, "name")
+                    errors.append(f"Employee {row.name}: native {field} already exists on Employee {candidate}")
     if errors:
-        frappe.throw("Native HRMS migration preflight failed before schema changes:\n" + "\n".join(errors))
+        frappe.throw("Native HRMS migration preflight failed before schema changes:\n" + "\n".join(errors)
+            + "\nRun: bench --site SITE_NAME execute sr_hrms.setup.migration_conflicts.inspect"
+            + "\nReview the read-only report; do not delete records or skip migration checks.")
     # Only persist an unambiguous, validated mapping. Never choose the first Company.
     from frappe.installer import update_site_config
     for key, value in (("hro_company", source.name), ("sr_hrms_company", target)):

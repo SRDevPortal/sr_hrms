@@ -1,0 +1,46 @@
+Resolve native/legacy identity conflicts without deleting HRMS data
+=================================================================
+
+Current dev blocker:
+Legacy Employee HRO 81e2mtcval shares a User link with an existing native
+Employee. A shared login alone does not prove that the employee records are
+the same person. Do not wipe the 585 legacy employees or remove the guard.
+
+1. Keep deployment stopped; retain the pre-deployment database/files/site-config
+   backup and keep workers drained/stopped during the eventual cutover.
+
+2. After checking out this release, DevOps runs inside the backend container:
+
+   cd /home/frappe/frappe-bench
+   bench --site dev-sr.butest.tech execute sr_hrms.setup.migration_conflicts.inspect
+
+   This is read-only. It lists all overlapping native employee IDs, matched keys,
+   cross-company/multiple-candidate cases, other record-ID conflicts and duplicate
+   native salary-component/leave-type labels. It omits login addresses/passwords.
+   It is a server Administrator CLI tool, not a new HTTP endpoint.
+
+3. Review the native candidates for 81e2mtcval and every other reported conflict.
+   - Same employee: confirm employee code, company, login ownership and HR profile;
+     implement an explicit source-to-native mapping that preserves BOTH sets of
+     payroll, attendance, leave and attachment references. Keep an audit of the
+     chosen mapping; do not overwrite a populated native profile automatically.
+   - Different employees: correct the wrongly assigned User link after identifying
+     its actual owner. Do not unlink the native account just to pass migration.
+   - Multiple candidates, different companies or master labels: reconcile their
+     business meaning before selecting a target. A matching label alone is not
+     enough to merge salary/leave policy definitions.
+
+4. Restore the CURRENT dev backup into an isolated site and rehearse the reviewed
+   reconciliation plus full migration. Verify employee identity links, child rows,
+   balances, salary totals, historical native references and a second migrate.
+   Previous local rehearsals do not replace this current-dev-data check.
+
+5. Deploy the reviewed reconciliation and run scripts/deploy-migrate.sh through
+   the DevOps maintenance workflow. Resume traffic only on successful verification.
+
+Status of this release:
+Diagnostics and actionable errors are implemented and tested. No employee was
+deleted, merged, renamed or unlinked. The actual reconciliation is pending the
+native candidate report because the supplied API account receives 403 when
+reading native Employee records. Do not describe this release as resolving the
+existing duplicate until the mapping/User ownership has been verified.

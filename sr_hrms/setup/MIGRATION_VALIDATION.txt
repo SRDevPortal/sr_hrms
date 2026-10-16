@@ -76,3 +76,32 @@ Interrupted employee child migration recovery (2026-10-16):
   restored afterward. Remote dev data/configuration were not changed.
 - The actual hosted deployment still needs the updated release and a restart
   of backend/worker processes; a Redis-only restart leaves old Python loaded.
+
+Gender lock hardening and deployment safeguards (2026-10-16):
+- 69 focused regression/contract tests passed, including four real MariaDB tests.
+- Reproduced an uncommitted concurrent Gender insert: timeout followed by the
+  blocker committing or rolling back recovered without duplicate master rows.
+- A persistent blocker failed within the retry budget; unrelated outer writes
+  were neither committed nor rolled back by the seeding helper.
+- Only distinct nonblank Gender values used by legacy employees are seeded.
+- Unknown database errors propagate; persistent duplicate-key identity conflicts
+  are reported without overwriting the existing master.
+- Deployment wrapper enables maintenance and pauses scheduler before backup;
+  maintenance/scheduler/backup/migrate/verify failure propagation is covered.
+- Fresh isolated 585-employee legacy rehearsal completed the actual shipping
+  deployment wrapper: backup, full migration, production build, cache and verify.
+  A required missing Non-binary Gender master was created and employee mapping
+  retained it. Zero registered legacy HRO DocTypes remained.
+- Generated pre-migration backup restored into a separate database; 585 legacy
+  employees, existing native employee, interrupted child state and private-file
+  archive contents were verified.
+- Runtime tests used local Python 3.12/MariaDB; changed Python modules also parse
+  with Python 3.11 grammar. This is not an execution on the dev server runtime.
+- DevOps still must adopt the wrapper, drain in-flight application transactions,
+  roll out backend/workers and restore prior maintenance/scheduler state.
+  No current dev database snapshot or external deployment pipeline was available.
+- Post-deployment and second-migration checks passed with unchanged counts in
+  eight business/history tables: 585 Employees, three salary slips, two attendance
+  rows, one leave allocation, two education rows, one work-history row, three
+  Files and two recovered emergency contacts. Salary amounts/status and native
+  employee identity/profile were preserved; Admin HRO permission queries passed.

@@ -38,6 +38,8 @@ class DeployScriptTests(unittest.TestCase):
         result = self.run_deploy()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls(), [
+            ["--site", "example.test", "set-maintenance-mode", "on"],
+            ["--site", "example.test", "set-config", "pause_scheduler", "1", "--parse"],
             ["--site", "example.test", "backup", "--with-files"],
             ["--site", "example.test", "migrate"],
             ["build", "--app", "sr_hrms"],
@@ -45,16 +47,23 @@ class DeployScriptTests(unittest.TestCase):
             ["--site", "example.test", "execute", "sr_hrms.setup.deployment_migration.verify"],
         ])
 
+    def test_maintenance_or_scheduler_failure_prevents_backup(self):
+        for step in ("set-maintenance-mode", "set-config"):
+            self.log.unlink(missing_ok=True)
+            self.env["FAIL_STEP"] = step
+            self.assertEqual(self.run_deploy().returncode, 7)
+            self.assertFalse(any("backup" in call for call in self.calls()))
+
     def test_backup_failure_prevents_migration(self):
         self.env["FAIL_STEP"] = "backup"
         self.assertEqual(self.run_deploy().returncode, 7)
-        self.assertEqual(len(self.calls()), 1)
+        self.assertEqual(len(self.calls()), 3)
 
     def test_migration_failure_prevents_build_and_success(self):
         self.env["FAIL_STEP"] = "migrate"
         result = self.run_deploy()
         self.assertEqual(result.returncode, 7)
-        self.assertEqual(len(self.calls()), 2)
+        self.assertEqual(len(self.calls()), 4)
         self.assertNotIn("succeeded", result.stdout)
 
     def test_rejects_wildcards_traversal_and_missing_sites(self):

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run from the deployment's maintenance window, after stopping workers.
+# Run as bench owner; the deployment orchestrator must drain existing workers.
 set -Eeuo pipefail
 
 if [[ $# -ne 2 ]]; then
@@ -34,6 +34,11 @@ fi
 
 trap 'echo "HRMS deployment failed. Do not resume traffic/workers; inspect the failed step and retain the backup." >&2' ERR
 
+echo "Enabling maintenance mode and pausing scheduler for $site..."
+"$bench_executable" --site "$site" set-maintenance-mode on
+"$bench_executable" --site "$site" set-config pause_scheduler 1 --parse
+# Existing jobs/requests are not terminated by maintenance mode. The external
+# deployment must drain them; never kill arbitrary database sessions here.
 echo "Backing up $site before native HRMS migration..."
 "$bench_executable" --site "$site" backup --with-files
 echo "Migrating $site..."
@@ -42,4 +47,5 @@ echo "Migrating $site..."
 "$bench_executable" --site "$site" clear-cache
 "$bench_executable" --site "$site" execute sr_hrms.setup.deployment_migration.verify
 echo "HRMS migration and verification succeeded for $site."
+echo "Maintenance remains ON and scheduler paused until the deployment orchestrator completes service rollout."
 echo "Restart/recreate backend and worker processes from this release before resuming traffic; restarting Redis alone does not load Python changes."

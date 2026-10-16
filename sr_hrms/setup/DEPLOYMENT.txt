@@ -8,21 +8,16 @@ For automatic deployments, DevOps should add scripts/deploy-migrate.sh to the
 existing deployment job once. See scripts/DEVOPS-INTEGRATION.txt at the repository
 root for the exact command and its position in the maintenance/restart sequence.
 
-From the server's bench directory, with workers stopped by your process manager:
+From the server/container, as the bench owner, integrate this entry point:
 
-    bench --site YOUR_SITE backup --with-files
-    bench --site YOUR_SITE set-maintenance-mode on
-    bench --site YOUR_SITE disable-scheduler
-    # Update/install the complete sr_hrms release here.
-    bench --site YOUR_SITE migrate
-    bench build --app sr_hrms
-    bench --site YOUR_SITE clear-cache
-    bench --site YOUR_SITE execute sr_hrms.setup.deployment_migration.verify
-    # Restart the web and worker processes using your deployment's process manager.
-    bench --site YOUR_SITE set-maintenance-mode off
+    bash "$BENCH_DIR/apps/sr_hrms/scripts/deploy-migrate.sh" "$BENCH_DIR" "$FRAPPE_SITE"
 
-Restore the scheduler to its previous state; run enable-scheduler only if it was
-enabled before deployment. Do not resume workers/traffic after a failed migrate.
+The wrapper enables maintenance and pauses the scheduler, backs up database/files,
+migrates, builds assets, clears cache and verifies the native schemas. DevOps must
+first record prior maintenance/scheduler state and drain existing requests/jobs.
+After success, restart web/workers on this release and restore the prior state.
+On failure, keep maintenance enabled and inspect the failed step. The wrapper
+cannot infer the external deployment's container/service names.
 
 Company mapping
 ---------------

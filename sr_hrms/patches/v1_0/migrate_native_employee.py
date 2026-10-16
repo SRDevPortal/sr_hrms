@@ -37,13 +37,10 @@ def execute():
                 frappe.throw('Orphan employee child requires reconciliation: ' + old + ' ' + child.name)
             if frappe.db.exists('DocType',new) and frappe.db.exists(new,child.name):
                 frappe.throw('Native employee child identity collision: ' + child.name)
+    from sr_hrms.setup.migration_masters import ensure_employee_genders
+    ensure_employee_genders()
     install_rehearsal_fields()
-    sources,contract=get_contract()
-    for field in sources['Employee HRO']['fields']:
-        if field['fieldname']=='gender':
-            for label in filter(None,field['options'].splitlines()):
-                if not frappe.db.exists('Gender',label):
-                    frappe.get_doc(dict(doctype='Gender',gender=label)).insert(ignore_permissions=True)
+    _,contract=get_contract()
     if not frappe.db.exists('Custom DocPerm',{'parent':'Employee'}):
         for row in frappe.get_all('DocPerm',filters={'parent':'Employee'},fields=['*']):_permission('Employee',row)
     for table in ('DocPerm','Custom DocPerm'):

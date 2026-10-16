@@ -15,13 +15,14 @@ Run as the bench owner, with bench on PATH; HRMS_BENCH_BIN can specify its
 absolute executable path if needed. Do not put API tokens in this command.
 
 Run this inside the existing deployment's maintenance window:
-1. Put the site in maintenance mode, pause the scheduler, and stop/drain workers.
+1. Record the previous maintenance/scheduler state; stop/drain workers and in-flight requests.
 2. Check out/install the complete release, then call deploy-migrate.sh.
 3. Only if the script exits 0, restart/roll out the web and worker processes,
    restore the scheduler's prior state, and remove maintenance mode.
 4. If it exits nonzero, fail the deployment job and retain maintenance mode.
 
-The script runs backup --with-files, migrate, the frontend build, clear-cache,
+The script enables maintenance mode and sets pause_scheduler=1 before running
+backup --with-files, migrate, the frontend build, clear-cache,
 and the application's post-migration verification. Any failed command stops
 later commands and returns a failed job status. It does not guess whether the
 hosting platform uses Docker, Supervisor, systemd, Kubernetes or Frappe Cloud,
@@ -42,3 +43,14 @@ After success, restart/recreate the BACKEND and WORKER processes with the same
 release used for migration. Restarting only redis-cache leaves old Python
 permission code loaded and can produce references to retired HRO tables.
 Do not serve requests using the old release while the schema is being migrated.
+
+Gender master contention (1205/1213)
+Only Gender values actually referenced by legacy employees are seeded. Seeding
+uses a separate short transaction so retries cannot roll back employee mappings.
+Each label gets at most three attempts, with five-second database lock waits.
+Concurrent inserts are rechecked after rollback; unused dropdown options are
+not inserted. A permanent blocker still fails deployment, with an instruction
+to drain existing application transactions. Do not kill unknown sessions or
+remove employee data. Maintenance mode does not terminate already-running jobs.
+The script intentionally leaves maintenance ON and scheduler paused even after
+success; the orchestrator resumes them after backend/worker rollout succeeds.

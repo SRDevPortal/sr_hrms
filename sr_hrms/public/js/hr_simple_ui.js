@@ -75,7 +75,7 @@
       ["Company HRO rules & setup", "Departments, schedules, leave and salary rules", "hr-setup-hro"],
     ]],
   };
-  const workspaceKeys = {"hr-home-hro": "home", "people-operations-hro": "people", "attendance-operations-hro": "attendance", "leave-operations-hro": "leave", "payroll-operations-hro": "payroll", "hr-setup-hro": "setup", "hr-reports-hro": "reports"};
+  const workspaceKeys = {"hrms": "home", "people-operations-hro": "people", "attendance-operations-hro": "attendance", "leave-operations-hro": "leave", "payroll-operations-hro": "payroll", "hr-setup-hro": "setup", "hr-reports-hro": "reports"};
   // Each workspace keeps its original destinations, grouped around everyday tasks.
   const workspaceSections = {
     attendance: [
@@ -233,7 +233,7 @@
     if (!manager()) return;
     document.body.classList.add('hr-simple-manager');
     const sidebarLabels = {
-      'HR Home HRO': 'HR Home HRO', 'People Operations HRO': 'Employees',
+      'HRMS': 'HRMS', 'People Operations HRO': 'Employees',
       'Attendance Operations HRO': 'Attendance HRO', 'Leave Operations HRO': 'Leave & Holidays',
       'Payroll Operations HRO': 'Salary & Payroll', 'HR Reports HRO': 'Reports', 'HR Setup HRO': 'Company HRO Setup',
     };
@@ -261,14 +261,14 @@
     }
     if (route[0] !== 'Workspaces') return;
     const key = String(route[1] || '').toLowerCase().replace(/ /g, '-');
-    document.body.classList.toggle('hr-simple-home', key === 'hr-home-hro');
+    document.body.classList.toggle('hr-simple-home', key === 'hrms');
     const group = tasks[workspaceKeys[key]];
     if (!group) return;
     const main = $('.page-container:visible .layout-main-section').first();
     if (!main.length || main.children('.hr-simple-tasks').length) return;
     const [title, subtitle, links] = group;
     const panel = $(`<section class="hr-simple-tasks" aria-label="HR HRO task shortcuts"><h2>${escape(__(title))}</h2><p>${escape(__(subtitle))}</p><div class="hr-simple-task-grid"></div></section>`);
-    if (key === 'hr-home-hro') {
+    if (key === 'hrms') {
       panel.empty().addClass('hr-home-dashboard');
       panel.append(`<header class="hr-dashboard-header"><div><div class="hr-eyebrow">${frappe.utils.escape_html(frappe.boot.hro_company || "SR HRMS")} / HUMAN RESOURCES</div><h2>Your HR HRO workspace</h2><p>Everything you need to take care of your team.</p></div><a class="hr-primary-action" href="/app/employee-hro">${icon('people')}<span>Manage employees</span></a></header>`);
       const daily = $('<section class="hr-dashboard-section"><div class="hr-section-heading"><h3>Daily work</h3><span>Attendance HRO and requests</span></div><div class="hr-simple-task-grid hr-daily-grid"></div></section>');
@@ -305,7 +305,7 @@
       panel.append(header);
       renderTaskSections(panel, workspaceSections[workspaceKeys[key]], links);
     }
-    if (key === 'hr-home-hro') {
+    if (key === 'hrms') {
       const more = $('<details class="hr-home-more"><summary>More tools</summary><nav aria-label="More HR HRO tools"></nav></details>');
       const extraLinks = [
         ['Punch records', 'employee-checkin-hro'], ['Daily attendance records', 'attendance'],
@@ -331,11 +331,11 @@
   }
   function renderEmployeeHome() {
     const route = frappe.get_route() || [];
-    const home = route[0] === 'Workspaces' && String(route[1]).toLowerCase().replace(/ /g,'-') === 'hr-home-hro';
+    const home = route[0] === 'Workspaces' && String(route[1]).toLowerCase().replace(/ /g,'-') === 'hrms';
     document.body.classList.toggle('hr-simple-home', home);
     document.body.classList.add('hr-simple-employee');
-    $('.page-container:visible .title-text').filter((_,el)=>['HR Home HRO','My HR HRO'].includes($(el).text().trim())).text('My Dashboard');
-    $('#navbar-breadcrumbs a').filter((_,el)=>['HR Home HRO','My HR HRO'].includes($(el).text().trim())).text('My Dashboard');
+    $('.page-container:visible .title-text').filter((_,el)=>['HRMS','My HR HRO'].includes($(el).text().trim())).text('My Dashboard');
+    $('#navbar-breadcrumbs a').filter((_,el)=>['HRMS','My HR HRO'].includes($(el).text().trim())).text('My Dashboard');
     const main = $('.page-container:visible .layout-main-section').first();
     if (!home || !main.length || main.children('.hr-employee-dashboard').length) return;
     const panel = $(`<section class="hr-simple-tasks hr-home-dashboard hr-employee-dashboard" aria-label="Employee HRO self service"><header class="hr-dashboard-header"><div><div class="hr-eyebrow">${frappe.utils.escape_html(frappe.boot.hro_company || "SR HRMS")} / EMPLOYEE SELF SERVICE</div><h2>My Dashboard</h2><p>Your attendance, leave and salary records in one place.</p></div><a class="hr-primary-action" href="/app/absence-hro">Request Absence</a></header></section>`);
@@ -414,9 +414,9 @@
         return original.call(this, crumb);
       }
       const group = manager() && guide ? guide[2] : 'home';
-      const destination = Object.keys(workspaceKeys).find(key => workspaceKeys[key] === group) || 'hr-home-hro';
-      const labels = {home:frappe.boot?.hro_user_type==='Employee HRO'?'My Dashboard':'HR Home HRO',people:'Employees',attendance:'Attendance HRO',leave:'Leave & Holidays',payroll:'Salary & Payroll',setup:'Company HRO Setup',reports:'Reports'};
-      this.append_breadcrumb_element('/app/' + sr_hrms.hro_route(destination), __(labels[group] || 'HR Home HRO'));
+      const destination = Object.keys(workspaceKeys).find(key => workspaceKeys[key] === group) || 'hrms';
+      const labels = {home:frappe.boot?.hro_user_type==='Employee HRO'?'My Dashboard':'HRMS',people:'Employees',attendance:'Attendance HRO',leave:'Leave & Holidays',payroll:'Salary & Payroll',setup:'Company HRO Setup',reports:'Reports'};
+      this.append_breadcrumb_element('/app/' + sr_hrms.hro_route(destination), __(labels[group] || 'HRMS'));
     };
     frappe.breadcrumbs.__buopso_navigation = true;
     if (frappe.get_route()?.length) frappe.breadcrumbs.update();

@@ -21,8 +21,8 @@ app_include_js = ["sr_hrms.bundle.js", "/assets/sr_hrms/js/single_company.js"]
 doctype_list_js = {"User": "public/js/user_list.js", "Employee HRO": "public/js/employee_hro_list.js"}
 
 before_install = "sr_hrms.install.before_install"
-after_install = "sr_hrms.install.after_install"
-after_migrate = "sr_hrms.install.after_migrate"
+after_install = ["sr_hrms.install.after_install", "sr_hrms.setup.hrms_navigation.install"]
+after_migrate = ["sr_hrms.install.after_migrate", "sr_hrms.setup.hrms_navigation.install"]
 before_tests = "sr_hrms.single_company.prepare_legacy_regression_tests"
 boot_session = "sr_hrms.single_company.boot_session"
 
@@ -192,3 +192,7 @@ add_to_apps_screen = [{
     "route": "/hro",
     "has_permission": "sr_hrms.app_launcher.has_app_permission",
 }]
+
+# Keep the single HRMS launcher fresh without rebuilding unrelated assets.
+_hrms_entry_version = sha256((Path(__file__).parent / "public/js/hrms_entry.js").read_bytes()).hexdigest()[:12]
+app_include_js.append(f"/assets/sr_hrms/js/hrms_entry.js?v={_hrms_entry_version}")

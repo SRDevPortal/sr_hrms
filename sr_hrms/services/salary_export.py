@@ -6,6 +6,7 @@ This is a read-only export of saved slips, never a second payroll calculator.
 import re
 
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe import _
 from frappe.utils import flt, getdate
 
@@ -14,7 +15,7 @@ from sr_hrms.single_company import effective_roles
 
 
 HEADERS = (
-    "SR", "Emp ID", "Employee HRO Name", "Designation HRO", "Date of Joining",
+    "SR", "Emp ID", "Employee HRO Name", "Designation", "Date of Joining",
     "Bank Account No.", "IFSC Code", "Bank Name", "UAN",
     "Month Days", "Paid Leave Days", "Unpaid Days", "Payable Days",
     "Comp-off Earned (Days)", "Comp-off Used (Days)", "Comp-off Balance (Days)",
@@ -23,9 +24,9 @@ HEADERS = (
     "Holiday HRO / Weekly-off Extra Pay", "Leave Encashment", "Arrears", "Other Earnings",
     "Gross Earnings", "Reimbursements / Other Net Additions",
     "Employee HRO PF", "TDS", "Other Deductions", "Total Deductions",
-    "Employer PF (Informational)", "Net Payable", "Salary Slip HRO", "Bonus", "Loan Recovery",
+    "Employer PF (Informational)", "Net Payable", "Salary Slip", "Bonus", "Loan Recovery",
 )
-DETAIL_HEADERS = ("Emp ID", "Employee HRO Name", "Salary Slip HRO", "Section", "Component",
+DETAIL_HEADERS = ("Emp ID", "Employee HRO Name", "Salary Slip", "Section", "Component",
                   "Category", "Monthly Amount", "Amount", "Included in Gross",
                   "Affects Net Pay", "Source Record", "Calculation")
 EXPORT_STATUSES = {"Generated", "Reviewed", "Approved", "Submitted", "Paid/Locked"}
@@ -33,14 +34,14 @@ EXPORT_STATUSES = {"Generated", "Reviewed", "Approved", "Submitted", "Paid/Locke
 
 @frappe.whitelist(methods=["GET"])
 def download_salary_excel(payroll_entry):
-    entry = frappe.get_doc("Payroll Entry HRO", payroll_entry)
+    entry = employee_gateway.get_doc("Payroll Entry", payroll_entry)
     require_company_payroll_manager(entry.company)
     if frappe.session.user != "Administrator" and "HR Manager HRO" not in effective_roles():
         frappe.throw(_("Only HR HRO and Admin HRO can download the salary register."), frappe.PermissionError)
     entry.check_permission("read")
     if entry.status not in EXPORT_STATUSES or entry.payroll_type != "Regular":
         frappe.throw(_("Generate salary slips before downloading the salary Excel file."))
-    names = frappe.get_all("Salary Slip HRO", filters={
+    names = employee_gateway.get_all("Salary Slip", filters={
         "payroll_entry": entry.name, "company": entry.company,
         "status": ["in", ["Draft", "Submitted"]],
     }, pluck="name", order_by="employee asc")
@@ -48,20 +49,20 @@ def download_salary_excel(payroll_entry):
         frappe.throw(_("No generated salary slips are available for this payroll."))
     rows, details = [], []
     for index, name in enumerate(names, 1):
-        slip = frappe.get_doc("Salary Slip HRO", name)
+        slip = employee_gateway.get_doc("Salary Slip", name)
         slip.check_permission("read")
-        employee = frappe.db.get_value("Employee HRO", {"name": slip.employee, "company": entry.company},
+        employee = employee_gateway.get_value("Employee HRO", {"name": slip.employee, "company": entry.company},
             ["employee_code", "full_name", "designation", "current_company_joining_date",
              "original_joining_date", "bank_account_number", "ifsc", "bank_name", "uan"], as_dict=True)
         if not employee:
             frappe.throw(_("Employee HRO is not available in this payroll company."), frappe.PermissionError)
         # Password fields contain masks in SQL; only the authorized HR HRO endpoint decrypts them.
-        employee_doc = frappe.get_doc("Employee HRO", slip.employee)
+        employee_doc = employee_gateway.get_doc("Employee HRO", slip.employee)
         for field in ("bank_account_number", "uan"):
             employee[field] = employee_doc.get_password(field, raise_exception=False) or ""
         if employee.designation:
             employee.designation = frappe.get_cached_value(
-                "Designation HRO", employee.designation, "designation_name") or employee.designation
+                "Designation", employee.designation, "designation_name") or employee.designation
         rows.append(salary_row(index, slip, employee))
         for section in ("earnings", "deductions"):
             for line in slip.get(section):
@@ -86,7 +87,7 @@ def component_kind(row):
         return "holiday_extra"
     if row.get("leave_settlement"):
         return "leave_encashment"
-    component = frappe.get_cached_doc("Salary Component HRO", row.salary_component)
+    component = frappe.get_cached_doc("Salary Component", row.salary_component)
     code = (component.get("abbr") or "").upper()
     label = (row.component_name or component.component_name or "").lower()
     if component.get("is_basic") or code == "BASIC":
@@ -156,7 +157,7 @@ def component_explanation(slip, line):
     """Explain saved results, never recalculate historical slips from current profiles."""
     if line.calculation_explanation:
         return line.calculation_explanation
-    component = frappe.get_cached_doc("Salary Component HRO", line.salary_component)
+    component = frappe.get_cached_doc("Salary Component", line.salary_component)
     amount = flt(line.amount)
     if component.get("is_pf"):
         if not amount:

@@ -1,8 +1,8 @@
 frappe.pages['attendance-correction-hro'].on_page_load=function(wrapper){
- const page=frappe.ui.make_app_page({parent:wrapper,title:'Attendance HRO correction',single_column:true});
+ const page=frappe.ui.make_app_page({parent:wrapper,title:'Attendance correction',single_column:true});
  const body=$('<div class="absence-hro-workspace"><header class="absence-hro-heading"><h2>Correct my attendance</h2><p>Missed a punch or recorded the wrong time? Enter the correct times below. HR HRO will review your request.</p></header><section class="absence-hro-card"><div class="correction-fields"></div><button class="btn btn-primary">Send to HR HRO</button></section><section class="absence-hro-card"><h3>My requests</h3><div class="correction-history"></div></section></div>').appendTo(page.main);
  const fields=new frappe.ui.FieldGroup({body:body.find('.correction-fields'),fields:[
- {fieldname:'attendance_date',label:'Attendance HRO date',fieldtype:'Date',default:frappe.datetime.get_today(),reqd:1},
+ {fieldname:'attendance_date',label:'Attendance date',fieldtype:'Date',default:frappe.datetime.get_today(),reqd:1},
  {fieldname:'in_time',label:'Correct punch-in time',fieldtype:'Time',reqd:1},
  {fieldname:'out_time',label:'Correct punch-out time',fieldtype:'Time',reqd:1},
  {fieldname:'next_day',label:'Punch-out is the next day (night shift)',fieldtype:'Check'},

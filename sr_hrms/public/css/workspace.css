@@ -254,3 +254,21 @@
 .hr-dashboard-polished .hr-home-more{margin:0!important;padding:18px 24px!important;background:#fff!important;order:10}.hr-dashboard-polished .bp-people-events{margin:0!important;padding:24px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:32px;align-items:start}.hr-dashboard-polished .bp-people-events>h3:first-child{grid-column:1;grid-row:1}.hr-dashboard-polished .bp-people-events>p{grid-column:1;grid-row:2;margin:0 0 14px}.hr-dashboard-polished .bp-events-list{grid-column:1;grid-row:3;margin:0;max-height:320px;overflow:auto}.hr-dashboard-polished .bp-people-events>h3:not(:first-child){grid-column:2;grid-row:1}.hr-dashboard-polished .bp-messages-list{grid-column:2;grid-row:2 / span 2;max-height:360px;overflow:auto}.hr-dashboard-polished .bp-people-events h3{font-size:17px}.hr-dashboard-polished .bp-holiday-row{padding:16px 20px}.hr-dashboard-polished .bp-date-chip{font-size:11px;flex-shrink:0}
 @media(max-width:1200px){.hr-dashboard-polished .bp-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}.buopso-app .hr-dashboard-polished .hr-simple-task-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @media(max-width:700px){.buopso-app .hr-dashboard-polished{gap:18px}.buopso-app .hr-dashboard-polished .hr-dashboard-header{padding:20px!important}.hr-dashboard-polished .hr-dashboard-header h2{font-size:24px!important}.hr-dashboard-polished .hr-people-metrics.bp-panel,.hr-dashboard-polished .bp-pending-work,.buopso-app .hr-dashboard-polished>.hr-dashboard-section{padding:18px!important}.hr-dashboard-polished .hr-people-details{grid-template-columns:1fr}.hr-dashboard-polished .bp-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.buopso-app .hr-dashboard-polished .hr-simple-task-grid{grid-template-columns:1fr!important}.hr-dashboard-polished .bp-people-events{display:block;padding:18px}.hr-dashboard-polished .bp-events-list{margin-bottom:24px}.hr-dashboard-polished .bp-pending-work>header{align-items:stretch}.hr-dashboard-polished .hr-people-heading a{line-height:1.5}}
+
+/* Keep individual time entry visible and give native time controls room. */
+.ma-page .ma-table input[type="time"] {
+  width: 150px; min-width: 150px; height: 42px; padding: 9px 12px;
+  background: var(--control-bg, #fff); color: var(--text-color, #243750);
+  border: 1px solid var(--border-color, #cbd5e1); border-radius: 8px;
+  font-size: 14px; font-variant-numeric: tabular-nums;
+}
+.ma-page input[type="time"]:focus {
+  outline: 2px solid #3978cf; outline-offset: 2px;
+}
+.ma-page .ma-bulk-panel input[type="time"] {
+  min-width: 150px; height: 42px; font-size: 14px; border-radius: 8px;
+}
+.ma-time-help { padding: 12px 16px; border-left: 3px solid #3978cf;
+  background: var(--subtle-fg, #f2f6fc); color: var(--text-color, #334155);
+  line-height: 1.6; margin: 12px 0; }
+.ma-page .ma-table td:nth-child(6), .ma-page .ma-table td:nth-child(7) { min-width: 174px; }

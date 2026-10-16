@@ -1,7 +1,7 @@
 {
  "app": "sr_hrms",
  "charts": [],
- "content": "[{\"id\": \"leave-header\", \"type\": \"header\", \"data\": {\"text\": \"<b>Leave Operations HRO</b>\", \"col\": 12}}, {\"id\": \"leave-accrual-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Monthly Leave Credits\", \"col\": 3}}, {\"id\": \"leave-help\", \"type\": \"paragraph\", \"data\": {\"text\": \"Approve employee requests, monitor balances, and manage comp-off credits without opening accounting ledgers during daily work.\", \"col\": 12}}, {\"id\": \"leave-spacer\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"pending-leave-card\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Pending Leave Applications HRO\", \"col\": 4}}, {\"id\": \"leave-app-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Applications\", \"col\": 4}}, {\"id\": \"allocation-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Allocations\", \"col\": 4}}, {\"id\": \"leave-spacer-2\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"requests-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Requests and balances\", \"col\": 6}}, {\"id\": \"comp-off-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Comp off\", \"col\": 6}}]",
+ "content": "[{\"id\": \"leave-header\", \"type\": \"header\", \"data\": {\"text\": \"<b>Leave Operations </b>\", \"col\": 12}}, {\"id\": \"leave-accrual-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Monthly Leave Credits\", \"col\": 3}}, {\"id\": \"leave-help\", \"type\": \"paragraph\", \"data\": {\"text\": \"Approve employee requests, monitor balances, and manage comp-off credits without opening accounting ledgers during daily work.\", \"col\": 12}}, {\"id\": \"leave-spacer\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"pending-leave-card\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Pending Leave Applications HRO\", \"col\": 4}}, {\"id\": \"leave-app-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Applications\", \"col\": 4}}, {\"id\": \"allocation-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Allocations\", \"col\": 4}}, {\"id\": \"leave-spacer-2\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"requests-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Requests and balances\", \"col\": 6}}, {\"id\": \"comp-off-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Comp off\", \"col\": 6}}]",
  "custom_blocks": [],
  "docstatus": 0,
  "doctype": "Workspace",
@@ -25,7 +25,7 @@
    "is_query_report": 0,
    "label": "Leave Applications",
    "link_count": 0,
-   "link_to": "Leave Application HRO",
+   "link_to": "Leave Application",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -35,7 +35,7 @@
    "is_query_report": 0,
    "label": "Leave Allocations",
    "link_count": 0,
-   "link_to": "Leave Allocation HRO",
+   "link_to": "Leave Allocation",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -45,7 +45,7 @@
    "is_query_report": 0,
    "label": "Balance Adjustments",
    "link_count": 0,
-   "link_to": "Leave Balance Adjustment HRO",
+   "link_to": "Leave Balance Adjustment",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -53,7 +53,7 @@
   {
    "hidden": 0,
    "is_query_report": 1,
-   "label": "Employee Leave Balance HRO",
+   "label": "Employee Leave Balance",
    "link_count": 0,
    "link_to": "Employee Leave Balance HRO",
    "link_type": "Report",
@@ -74,7 +74,7 @@
    "is_query_report": 0,
    "label": "Comp Off Requests",
    "link_count": 0,
-   "link_to": "Comp Off Request HRO",
+   "link_to": "Holiday Work Request",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -84,7 +84,7 @@
    "is_query_report": 0,
    "label": "Comp Off Ledger",
    "link_count": 0,
-   "link_to": "Comp Off Ledger Entry HRO",
+   "link_to": "Comp Off Ledger Entry",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -94,7 +94,7 @@
  "name": "Leave Operations HRO",
  "number_cards": [
   {
-   "label": "Pending Leave Applications HRO",
+   "label": "Pending Leave Applications",
    "number_card_name": "Pending Leave Applications HRO"
   }
  ],
@@ -116,19 +116,19 @@
    "color": "Orange",
    "doc_view": "List",
    "label": "Leave Applications",
-   "link_to": "Leave Application HRO",
+   "link_to": "Leave Application",
    "type": "DocType"
   },
   {
    "color": "Blue",
    "doc_view": "List",
    "label": "Leave Allocations",
-   "link_to": "Leave Allocation HRO",
+   "link_to": "Leave Allocation",
    "type": "DocType"
   },
   {
    "label": "Monthly Leave Credits",
-   "link_to": "Leave Accrual HRO",
+   "link_to": "Leave Accrual",
    "type": "DocType",
    "doc_view": "List",
    "color": "Blue"

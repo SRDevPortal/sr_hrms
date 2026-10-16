@@ -15,11 +15,11 @@ class TestAttendanceSimulation(FrappeTestCase):
         frappe.set_user(self.original_user)
 
     def test_disabled_simulation_creates_no_company(self):
-        before = frappe.db.count("Company HRO")
+        before = frappe.db.count("Company")
         with patch.dict(frappe.conf, {"hrms_allow_simulation": 0}):
             with self.assertRaises(frappe.ValidationError):
                 run_simulation()
-        self.assertEqual(frappe.db.count("Company HRO"), before)
+        self.assertEqual(frappe.db.count("Company"), before)
 
     def test_guest_cannot_enable_simulation(self):
         frappe.set_user("Guest")
@@ -52,7 +52,7 @@ class TestAttendanceSimulation(FrappeTestCase):
     def test_http_fixtures_do_not_preimport_or_process_punches(self):
         with patch.dict(frappe.conf, {"hrms_allow_simulation": 1}):
             result = run_simulation(prepare_only=True)
-        for doctype in ("Employee Checkin HRO", "Attendance HRO", "Device Sync Log HRO"):
+        for doctype in ("Employee Checkin", "Attendance", "Device Sync Log"):
             self.assertEqual(frappe.db.count(doctype, {"company": result["company"]}), 0)
         self.assertEqual(len(result["scenarios"]), 4)
         self.assertIn("unmapped_batch", result)

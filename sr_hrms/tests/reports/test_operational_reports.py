@@ -43,7 +43,7 @@ class TestOperationalReports(FrappeTestCase):
         self.assertNotIn(self.employee_b.name, employees)
         employee_row = next(row for row in data if row.employee == self.employee_a.name)
         self.assertEqual(employee_row.status, "Not Ready")
-        self.assertIn("Salary Structure Assignment HRO", employee_row.missing_setup)
+        self.assertIn("Salary Structure Assignment", employee_row.missing_setup)
         self.assertIn("Payroll Profile", employee_row.missing_setup)
 
     def test_leave_balance_is_company_scoped(self):
@@ -59,14 +59,14 @@ class TestOperationalReports(FrappeTestCase):
     def _create_leave_allocation(self, company, employee, label):
         leave_type = frappe.get_doc(
             {
-                "doctype": "Leave Type HRO",
+                "doctype": "Leave Type",
                 "leave_type_name": f"Report Leave {label} {frappe.generate_hash(length=5)}",
                 "company": company.name,
             }
         ).insert(ignore_permissions=True)
         leave_period = frappe.get_doc(
             {
-                "doctype": "Leave Period HRO",
+                "doctype": "Leave Period",
                 "period_name": f"Report Period {label} {frappe.generate_hash(length=5)}",
                 "company": company.name,
                 "from_date": add_years(today(), -1),
@@ -75,7 +75,7 @@ class TestOperationalReports(FrappeTestCase):
         ).insert(ignore_permissions=True)
         return frappe.get_doc(
             {
-                "doctype": "Leave Allocation HRO",
+                "doctype": "Leave Allocation",
                 "employee": employee.name,
                 "leave_type": leave_type.name,
                 "leave_period": leave_period.name,

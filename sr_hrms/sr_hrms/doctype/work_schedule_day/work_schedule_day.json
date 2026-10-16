@@ -1,0 +1,57 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "cycle_week_number",
+  "day_of_week",
+  "is_working_day",
+  "shift_type",
+  "expected_working_hours"
+ ],
+ "fields": [
+  {
+   "default": "1",
+   "fieldname": "cycle_week_number",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Cycle Week",
+   "reqd": 1
+  },
+  {
+   "fieldname": "day_of_week",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Day",
+   "options": "Monday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\nSunday",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "is_working_day",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Working Day"
+  },
+  {
+   "fieldname": "shift_type",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Shift Type",
+   "options": "Shift Type"
+  },
+  {
+   "default": "8",
+   "depends_on": "eval:doc.is_working_day",
+   "fieldname": "expected_working_hours",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Expected Hours",
+   "precision": "2"
+  }
+ ],
+ "istable": 1,
+ "module": "SR HRMS",
+ "name": "Work Schedule Day"
+}

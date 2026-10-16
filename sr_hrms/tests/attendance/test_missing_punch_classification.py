@@ -8,7 +8,7 @@ from sr_hrms.services.attendance.processor import _calculate_from_punches
 class TestMissingPunchClassification(TestCase):
     def calculate(self, punches=(), clock='2026-09-02 12:00:00', overnight=False, method='First IN and Last OUT', regularization=None, percentage=0, expected_hours=None):
         shift=frappe._dict(start_time='22:00:00' if overnight else '09:00:00',end_time='06:00:00' if overnight else '18:00:00',
-            is_overnight_shift=overnight,begin_checkin_before_shift_minutes=0,allow_checkin_after_shift_minutes=60)
+            is_overnight_shift=overnight,begin_check_in_before_shift_start_time=0,allow_check_out_after_shift_end_time=60)
         policy=frappe._dict(checkin_pairing_method=method,missing_punch_action='Half Day',minimum_hours_present=8,minimum_hours_half_day=4)
         policy.full_day_work_percentage = percentage
         with patch('sr_hrms.services.attendance.processor.frappe.get_all',return_value=list(punches)), patch(

@@ -9,6 +9,14 @@ def before_install():
 
 def after_install():
     create_roles()
+    from sr_hrms.setup.native_company_schema import install as install_company_profile
+    install_company_profile()
+    from sr_hrms.setup.native_master_schema import install as install_employment_masters
+    install_employment_masters()
+    from sr_hrms.setup.native_transaction_schema import install as install_transactions
+    install_transactions()
+    from sr_hrms.setup.install_native_employee_form import execute as install_employee_form
+    install_employee_form()
     ensure_database_constraints()
     backfill_checkin_titles()
     repair_completed_setup_home()
@@ -16,10 +24,20 @@ def after_install():
     from sr_hrms.setup.single_company import initialize_single_company
     initialize_single_company()
     ensure_app_branding()
+    from sr_hrms.services.native_leave_scheduler import configure
+    configure()
 
 
 def after_migrate():
     create_roles()
+    from sr_hrms.setup.native_company_schema import install as install_company_profile
+    install_company_profile()
+    from sr_hrms.setup.native_master_schema import install as install_employment_masters
+    install_employment_masters()
+    from sr_hrms.setup.native_transaction_schema import install as install_transactions
+    install_transactions()
+    from sr_hrms.setup.install_native_employee_form import execute as install_employee_form
+    install_employee_form()
     ensure_database_constraints()
     backfill_checkin_titles()
     repair_completed_setup_home()
@@ -30,43 +48,45 @@ def after_migrate():
     from sr_hrms.setup.single_company import configure_single_company
     configure_single_company()
     ensure_app_branding()
+    from sr_hrms.services.native_leave_scheduler import configure
+    configure()
 
 
 def ensure_app_branding():
-    # Branding is scoped to HRO workspaces, never global Website Settings.
-    return
+    from sr_hrms.setup.navigation_display_labels import install
+    install()
 
 
 def ensure_payslip_print_format():
     name = "HRMS Payslip HRO"
     html = '{% include "sr_hrms/templates/print_formats/hrms_payslip.html" %}'
     if not frappe.db.exists("Print Format", name):
-        frappe.get_doc(dict(doctype="Print Format", name=name, doc_type="Salary Slip HRO",
+        frappe.get_doc(dict(doctype="Print Format", name=name, doc_type="Salary Slip",
                            module="SR HRMS", standard="No", custom_format=1,
                            print_format_type="Jinja", html=html)).insert(ignore_permissions=True)
     # Preserve a site's explicitly chosen custom format.
-    current = frappe.get_meta("Salary Slip HRO").default_print_format
+    current = frappe.get_meta("Salary Slip").default_print_format
     if not current or current == "Standard":
         from frappe.custom.doctype.property_setter.property_setter import make_property_setter
-        make_property_setter("Salary Slip HRO", None, "default_print_format", name, "Data", for_doctype=True)
+        make_property_setter("Salary Slip", None, "default_print_format", name, "Data", for_doctype=True)
 
 
 def backfill_payroll_entry_currency():
-    if frappe.db.has_column("Payroll Entry HRO", "currency"):
+    if frappe.db.has_column("Payroll Entry", "currency"):
         frappe.db.sql("""
-            UPDATE `tabPayroll Entry HRO` entry
-            INNER JOIN `tabCompany HRO` company ON company.name = entry.company
+            UPDATE `tabPayroll Entry` entry
+            INNER JOIN `tabCompany` company ON company.name = entry.company
             SET entry.currency = company.default_currency
             WHERE IFNULL(entry.currency, '') = ''
         """)
 
 
 def backfill_payroll_form_currency():
-    for doctype in ("Payroll Variable Input HRO", "Employee Payroll Profile HRO"):
+    for doctype in ("Additional Salary", "Employee Payroll Profile"):
         if frappe.db.has_column(doctype, "currency"):
             frappe.db.sql(f"""
                 UPDATE `tab{doctype}` record
-                INNER JOIN `tabCompany HRO` company ON company.name = record.company
+                INNER JOIN `tabCompany` company ON company.name = record.company
                 SET record.currency = company.default_currency
                 WHERE IFNULL(record.currency, '') = ''
             """)
@@ -74,11 +94,11 @@ def backfill_payroll_form_currency():
 
 def backfill_salary_slip_currency():
     """Fill only missing display currency; preserve amounts/status/timestamps."""
-    if not frappe.db.has_column("Salary Slip HRO", "currency"):
+    if not frappe.db.has_column("Salary Slip", "currency"):
         return
     frappe.db.sql("""
-        UPDATE `tabSalary Slip HRO` slip
-        INNER JOIN `tabCompany HRO` company ON company.name = slip.company
+        UPDATE `tabSalary Slip` slip
+        INNER JOIN `tabCompany` company ON company.name = slip.company
         SET slip.currency = company.default_currency
         WHERE IFNULL(slip.currency, '') = ''
     """)
@@ -98,13 +118,13 @@ def create_roles():
 
 
 def ensure_database_constraints():
-    if frappe.db.table_exists("Employee Checkin HRO"):
-        frappe.db.sql("UPDATE `tabEmployee Checkin HRO` SET imported_record_id=NULL WHERE imported_record_id=''")
+    if frappe.db.table_exists("Employee Checkin"):
+        frappe.db.sql("UPDATE `tabEmployee Checkin` SET imported_record_id=NULL WHERE imported_record_id=''")
     # These former unconditional keys prevented reversals and off-cycle batches.
-    # Application validation serializes active regular payroll creation on Company HRO/Employee HRO.
+    # Application validation serializes active regular payroll creation on Company/Employee.
     for doctype, index in (
-        ("Payroll Entry HRO", "uniq_payroll_entry_company_period"),
-        ("Salary Slip HRO", "uniq_salary_slip_employee_period"),
+        ("Payroll Entry", "uniq_payroll_entry_company_period"),
+        ("Salary Slip", "uniq_salary_slip_employee_period"),
     ):
         if frappe.db.table_exists(doctype):
             if frappe.db.db_type == "mariadb":
@@ -113,27 +133,27 @@ def ensure_database_constraints():
             else:
                 frappe.db.sql_ddl(f'DROP INDEX IF EXISTS "{index}"')
     constraints = (
-        ("Employee HRO", ["company", "employee_code"], "uniq_employee_company_code"),
-        ("Attendance HRO", ["employee", "attendance_date"], "uniq_attendance_employee_date"),
-        ("Employee Checkin HRO", ["company", "source", "imported_record_id"], "uniq_checkin_import"),
+        ("Employee", ["company", "employee_number"], "uniq_employee_company_code"),
+        ("Attendance", ["employee", "attendance_date"], "uniq_attendance_employee_date"),
+        ("Employee Checkin", ["company", "source", "imported_record_id"], "uniq_checkin_import"),
         (
-            "Attendance Device HRO",
+            "Attendance Device",
             ["company", "device_identifier"],
             "uniq_attendance_device_company_identifier",
         ),
         (
-            "Device Sync Log HRO",
+            "Device Sync Log",
             ["attendance_device", "sync_reference"],
             "uniq_device_sync_reference",
         ),
         (
-            "Leave Allocation HRO",
+            "Leave Allocation",
             ["employee", "leave_type", "leave_period"],
             "uniq_leave_allocation_employee_type_period",
         ),
-        ("Salary Component HRO", ["company", "component_name"], "uniq_salary_component_company_name"),
-        ("Salary Structure HRO", ["company", "structure_name"], "uniq_salary_structure_company_name"),
-        ("Payroll Period HRO", ["company", "period_name"], "uniq_payroll_period_company_name"),
+        ("Salary Component", ["company", "component_name"], "uniq_salary_component_company_name"),
+        ("Salary Structure", ["company", "structure_name"], "uniq_salary_structure_company_name"),
+        ("Payroll Cycle", ["company", "period_name"], "uniq_payroll_period_company_name"),
     )
     for doctype, fields, constraint_name in constraints:
         if not frappe.db.table_exists(doctype):
@@ -150,14 +170,14 @@ def ensure_database_constraints():
 
 
 def backfill_checkin_titles():
-    if not frappe.db.table_exists("Employee Checkin HRO"):
+    if not frappe.db.table_exists("Employee Checkin"):
         return
-    from sr_hrms.sr_hrms.doctype.employee_checkin_hro.employee_checkin_hro import (
+    from sr_hrms.services.checkin_rules import (
         make_checkin_title,
     )
 
     rows = frappe.get_all(
-        "Employee Checkin HRO",
+        "Employee Checkin",
         fields=["name", "time", "log_type", "checkin_title"],
         limit_page_length=0,
     )
@@ -165,7 +185,7 @@ def backfill_checkin_titles():
         title = make_checkin_title(row.time, row.log_type)
         if row.checkin_title != title:
             frappe.db.set_value(
-                "Employee Checkin HRO",
+                "Employee Checkin",
                 row.name,
                 "checkin_title",
                 title,

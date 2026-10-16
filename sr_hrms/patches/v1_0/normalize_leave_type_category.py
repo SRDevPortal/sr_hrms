@@ -2,9 +2,10 @@ import frappe
 
 
 def execute():
-    if not frappe.db.table_exists("Leave Type HRO"):
+    if not frappe.db.exists("DocType", "Leave Type HRO"):
         return
-    frappe.reload_doc("hrms", "doctype", "leave_type")
+    if not frappe.db.has_column("Leave Type HRO", "leave_category"):
+        frappe.db.add_column("Leave Type HRO", "leave_category", "Data")
     frappe.db.sql(
         """
         update `tabLeave Type HRO`

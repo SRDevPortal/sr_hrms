@@ -1,0 +1,47 @@
+{
+ "doctype": "DocType",
+ "name": "HR Employment Benefit",
+ "module": "SR HRMS",
+ "istable": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "employment_type",
+  "weekly_off_benefit",
+  "holiday_benefit",
+  "total_pay_multiplier"
+ ],
+ "fields": [
+  {
+   "fieldname": "employment_type",
+   "fieldtype": "Link",
+   "label": "Employment Type",
+   "options": "Employment Type",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "weekly_off_benefit",
+   "fieldtype": "Select",
+   "label": "Weekly-off Benefit",
+   "options": "\nComp-off leave\nDouble pay\nNo benefit",
+   "description": "Blank inherits the default benefit.",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "holiday_benefit",
+   "fieldtype": "Select",
+   "label": "Public / Company Holiday Benefit",
+   "options": "\nComp-off leave\nDouble pay\nNo benefit",
+   "description": "Holidays take precedence when a date is also a weekly off. Blank inherits the default benefit.",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "total_pay_multiplier",
+   "fieldtype": "Float",
+   "label": "Total-pay Multiplier Override",
+   "description": "Zero or blank inherits the policy multiplier.",
+   "in_list_view": 1
+  }
+ ],
+ "permissions": []
+}

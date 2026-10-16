@@ -1,4 +1,5 @@
 import frappe
+from sr_hrms.services import employee_gateway
 from unittest.mock import patch
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import today
@@ -39,8 +40,8 @@ class TestSingleCompany(FrappeTestCase):
 
     def test_only_three_user_types_and_exact_roles(self):
         for role, user in self.users.items():
-            self.assertEqual(frappe.get_doc('User',user).hro_role, role)
-            self.assertEqual({row.role for row in frappe.get_doc('User',user).roles}, {role})
+            self.assertEqual(employee_gateway.get_doc('User',user).hro_role, role)
+            self.assertEqual({row.role for row in employee_gateway.get_doc('User',user).roles}, {role})
         with self.assertRaises(frappe.ValidationError):
             save_user('bad@example.com', 'Bad role', 'Accounts Manager HRO', password='TestOnly@2026Strong')
 
@@ -49,15 +50,15 @@ class TestSingleCompany(FrappeTestCase):
             frappe.set_user(self.users[role])
             require_company_hr_manager(self.fixture.company.name)
             require_company_payroll_manager(self.fixture.company.name)
-            self.assertTrue(frappe.has_permission('Employee HRO','write',doc=self.employee))
+            self.assertTrue(employee_gateway.has_permission('Employee HRO','write',doc=self.employee))
             self.assertEqual(get_attendance()['company'],self.fixture.company.name)
 
     def test_employee_sees_only_own_records(self):
         frappe.set_user(self.users['Employee HRO'])
-        names = frappe.get_list('Employee HRO', pluck='name')
+        names = employee_gateway.get_list('Employee HRO', pluck='name')
         self.assertEqual(names, [self.employee.name])
-        self.assertFalse(frappe.has_permission('Employee HRO','read',doc=self.other_employee))
-        self.assertFalse(frappe.has_permission('Employee HRO','write',doc=self.employee))
+        self.assertFalse(employee_gateway.has_permission('Employee HRO','read',doc=self.other_employee))
+        self.assertFalse(employee_gateway.has_permission('Employee HRO','write',doc=self.employee))
         self.assertEqual(get_holidays()['company'], self.fixture.company.name)
         for action in (get_attendance, get_users):
             with self.assertRaises(frappe.PermissionError): action()
@@ -67,24 +68,24 @@ class TestSingleCompany(FrappeTestCase):
     def test_hr_navigation_keeps_operational_and_setup_features(self):
         from frappe.desk.desktop import get_workspace_sidebar_items
         required = {
-            'Attendance Operations HRO': {'Attendance Regularization HRO', 'Attendance Request HRO',
-                'Attendance Processing Log HRO', 'Device Sync Log HRO', 'Attendance Period HRO'},
-            'HR Setup HRO': {'Holiday List HRO', 'Leave Policy HRO', 'Leave Period HRO', 'Leave Type HRO',
-                'Attendance Policy HRO', 'Salary Component HRO', 'Salary Structure HRO', 'Payroll Period HRO'},
+            'Attendance Operations HRO': {'Attendance Regularization', 'Attendance Request',
+                'Attendance Processing Log', 'Device Sync Log', 'Attendance Period'},
+            'HR Setup HRO': {'Holiday List', 'Leave Policy', 'Leave Period', 'Leave Type',
+                'Attendance Policy', 'Salary Component', 'Salary Structure', 'Payroll Cycle'},
         }
         for role in ('HR HRO', 'Admin HRO'):
             frappe.set_user(self.users[role])
             visible = {row.name for row in get_workspace_sidebar_items()['pages'] if not row.is_hidden}
             for name, expected in required.items():
                 self.assertIn(name, visible)
-                workspace = frappe.get_doc('Workspace', name)
+                workspace = employee_gateway.get_doc('Workspace', name)
                 targets = {row.link_to for row in workspace.links if row.type == 'Link'}
                 self.assertTrue(expected.issubset(targets), (name, expected - targets))
-                self.assertNotIn('Company HRO', targets)
-                self.assertNotIn('Employee Company Transfer HRO', targets)
+                self.assertNotIn('Company', targets)
+                self.assertNotIn('Employee Transfer', targets)
                 for row in workspace.links:
                     if row.type == 'Link' and row.link_type == 'DocType':
-                        self.assertTrue(frappe.has_permission(row.link_to, 'read'), (role, row.link_to))
+                        self.assertTrue(employee_gateway.has_permission(row.link_to, 'read'), (role, row.link_to))
         frappe.set_user(self.users['Employee HRO'])
         visible = {row.name for row in get_workspace_sidebar_items()['pages'] if not row.is_hidden}
         self.assertTrue(set(required).isdisjoint(visible))
@@ -92,39 +93,45 @@ class TestSingleCompany(FrappeTestCase):
     def test_wrong_company_rejected_for_administrator_hr_and_admin(self):
         for user in ('Administrator', self.users['HR HRO'], self.users['Admin HRO']):
             frappe.set_user(user)
-            with self.assertRaises(frappe.PermissionError): get_holidays(company='Another Company HRO')
-            with self.assertRaises(frappe.PermissionError): resolve_company('Another Company HRO')
+            with self.assertRaises(frappe.PermissionError): get_holidays(company='Another Company')
+            with self.assertRaises(frappe.PermissionError): resolve_company('Another Company')
 
     def test_cannot_create_second_company_even_as_administrator(self):
         with self.assertRaises(frappe.ValidationError):
-            frappe.get_doc({'doctype':'Company HRO','company_name':'Another Company HRO','abbreviation':'ANOTHER',
+            employee_gateway.get_doc({'doctype':'Company','company_name':'Another Company','abbr':'ANOTHER',
                 'country':'India','default_currency':'INR'}).insert(ignore_permissions=True)
         with self.assertRaises(frappe.ValidationError):
-            frappe.delete_doc('Company HRO',self.fixture.company.name,ignore_permissions=True,force=True)
+            frappe.delete_doc('Company',self.fixture.company.name,ignore_permissions=True,force=True)
 
     def test_admin_can_change_company_display_name_without_changing_scope(self):
         from sr_hrms.single_company import boot_session
+        # This test exercises editing a fully initialized ERPNext company.
+        # Ordinary attendance fixtures intentionally omit chart creation.
+        frappe.set_user('Administrator')
+        employee_gateway.get_doc('Company', self.fixture.company.name).save()
+        frappe.flags.country_change = False  # Next request starts with clean flags.
         frappe.set_user(self.users['Admin HRO'])
-        doc = frappe.get_doc('Company HRO', self.fixture.company.name)
-        doc.company_name = 'Sriaas'
+        doc = employee_gateway.get_doc('Company', self.fixture.company.name)
+        display_name = 'Sriaas ' + frappe.generate_hash(length=8)
+        doc.company_name = display_name
         doc.save()
         self.assertEqual(doc.name, self.fixture.company.name)
-        self.assertEqual(frappe.db.get_value('Employee HRO', self.employee.name, 'company'), doc.name)
+        self.assertEqual(employee_gateway.get_value('Employee HRO', self.employee.name, 'company'), doc.name)
         for role in ('Admin HRO', 'HR HRO', 'Employee HRO'):
             frappe.set_user(self.users[role])
             boot = frappe._dict()
             boot_session(boot)
             self.assertEqual(boot.hro_company, doc.name)
-            self.assertEqual(boot.hro_company_name, 'Sriaas')
+            self.assertEqual(boot.hro_company_name, display_name)
         for role in ('HR HRO', 'Employee HRO'):
             frappe.set_user(self.users[role])
-            doc = frappe.get_doc('Company HRO', self.fixture.company.name)
+            doc = employee_gateway.get_doc('Company', self.fixture.company.name)
             doc.company_name = 'Unauthorized rename'
             with self.assertRaises(frappe.PermissionError):
                 doc.save(ignore_permissions=True)
 
     def test_company_is_automatically_set_and_forged_value_denied(self):
-        doc = frappe.get_doc({'doctype':'Department HRO','department_name':frappe.generate_hash()})
+        doc = employee_gateway.get_doc({'doctype':'Department','department_name':frappe.generate_hash()})
         # Do not depend on the deployment's default value when testing a fixture company.
         doc.company = None
         doc.insert(ignore_permissions=True)
@@ -134,7 +141,7 @@ class TestSingleCompany(FrappeTestCase):
 
     def test_transfers_blocked_in_form_and_scheduler_execution(self):
         with self.assertRaises(frappe.PermissionError):
-            frappe.get_doc({'doctype':'Employee Company Transfer HRO','employee':self.employee.name}).insert(ignore_permissions=True)
+            employee_gateway.get_doc({'doctype':'Employee Transfer','employee':self.employee.name}).insert(ignore_permissions=True)
         with self.assertRaises(frappe.PermissionError): execute_transfer('any-transfer')
         self.assertIsNone(process_scheduled_transfers())
 
@@ -143,15 +150,15 @@ class TestSingleCompany(FrappeTestCase):
             frappe.set_user(self.users[role])
             with self.assertRaises(frappe.PermissionError):
                 save_user('escalate@example.com','Bad','Admin HRO',password='TestOnly@2026Strong')
-            user = frappe.get_doc('User',self.users[role])
+            user = employee_gateway.get_doc('User',self.users[role])
             user.hro_role = 'Admin HRO'
             with self.assertRaises(frappe.PermissionError): user.save(ignore_permissions=True)
 
     def test_admin_can_manage_users_but_not_grant_framework_superuser_roles(self):
         frappe.set_user(self.users['Admin HRO'])
         save_user(self.users['Employee HRO'],'Updated Employee HRO','Employee HRO',enabled=0)
-        self.assertEqual(frappe.db.get_value('User',self.users['Employee HRO'],'enabled'),0)
-        user = frappe.get_doc('User',self.users['HR HRO'])
+        self.assertEqual(employee_gateway.get_value('User',self.users['Employee HRO'],'enabled'),0)
+        user = employee_gateway.get_doc('User',self.users['HR HRO'])
         user.append('roles', {'role':'System Manager'})
         with self.assertRaises(frappe.PermissionError): user.save(ignore_permissions=True)
         with self.assertRaises(frappe.ValidationError):
@@ -159,21 +166,21 @@ class TestSingleCompany(FrappeTestCase):
 
     def test_hr_cannot_edit_company_profile_but_admin_can(self):
         frappe.set_user(self.users['HR HRO'])
-        self.assertFalse(frappe.has_permission('Company HRO','write',doc=self.fixture.company))
+        self.assertFalse(employee_gateway.has_permission('Company','write',doc=self.fixture.company))
         frappe.set_user(self.users['Admin HRO'])
-        self.assertTrue(frappe.has_permission('Company HRO','write',doc=self.fixture.company))
+        self.assertTrue(employee_gateway.has_permission('Company','write',doc=self.fixture.company))
 
     def test_hr_can_process_payroll_and_employee_cannot_see_draft_slip(self):
         frappe.set_user(self.users['HR HRO'])
         entry = self.fixture._payroll_entry()
         entry.calculate_salary_days()
         names = entry.generate_salary_slips()
-        slip = next(frappe.get_doc('Salary Slip HRO',n) for n in names if frappe.db.get_value('Salary Slip HRO',n,'employee') == self.employee.name)
+        slip = next(employee_gateway.get_doc('Salary Slip',n) for n in names if employee_gateway.get_value('Salary Slip',n,'employee') == self.employee.name)
         frappe.set_user(self.users['Employee HRO'])
-        self.assertFalse(frappe.has_permission('Salary Slip HRO','read',doc=slip))
+        self.assertFalse(employee_gateway.has_permission('Salary Slip','read',doc=slip))
         frappe.set_user(self.users['Admin HRO'])
         entry.submit_payroll()
         slip.reload()
         frappe.set_user(self.users['Employee HRO'])
-        self.assertTrue(frappe.has_permission('Salary Slip HRO','read',doc=slip))
-        self.assertEqual(frappe.get_list('Salary Slip HRO',pluck='name'),[slip.name])
+        self.assertTrue(employee_gateway.has_permission('Salary Slip','read',doc=slip))
+        self.assertEqual(employee_gateway.get_list('Salary Slip',pluck='name'),[slip.name])

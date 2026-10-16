@@ -1,0 +1,241 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "format:LALLOC-{YYYY}-{#####}",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "allocation_section",
+  "employee",
+  "employee_name",
+  "company",
+  "leave_type",
+  "leave_period",
+  "status",
+  "dates_section",
+  "from_date",
+  "to_date",
+  "balance_section",
+  "allocated_leaves",
+  "carried_forward_leaves",
+  "earned_leaves",
+  "used_leaves",
+  "expired_leaves",
+  "total_allocated_leaves",
+  "balance_leaves",
+  "allocation_notes",
+  "encashed_leaves",
+  "transferred_leaves"
+ ],
+ "fields": [
+  {
+   "fieldname": "allocation_section",
+   "fieldtype": "Section Break",
+   "label": "Leave Allocation HRO"
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Employee HRO",
+   "options": "Employee",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "employee.employee_name",
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Employee HRO Name",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "employee.company",
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "leave_type",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Leave Type",
+   "options": "Leave Type",
+   "reqd": 1
+  },
+  {
+   "fieldname": "leave_period",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Leave Period",
+   "options": "Leave Period",
+   "reqd": 1
+  },
+  {
+   "default": "Active",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Active\nClosed",
+   "reqd": 1
+  },
+  {
+   "fieldname": "dates_section",
+   "fieldtype": "Section Break",
+   "label": "Allocation Period"
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "From Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "To Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "balance_section",
+   "fieldtype": "Section Break",
+   "label": "Balance"
+  },
+  {
+   "default": "0",
+   "fieldname": "allocated_leaves",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Allocated Leaves",
+   "precision": "2"
+  },
+  {
+   "default": "0",
+   "fieldname": "carried_forward_leaves",
+   "fieldtype": "Float",
+   "label": "Carried Forward Leaves",
+   "precision": "2"
+  },
+  {
+   "default": "0",
+   "fieldname": "earned_leaves",
+   "fieldtype": "Float",
+   "label": "Earned Leaves",
+   "precision": "2"
+  },
+  {
+   "default": "0",
+   "fieldname": "used_leaves",
+   "fieldtype": "Float",
+   "label": "Used Leaves",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "expired_leaves",
+   "fieldtype": "Float",
+   "label": "Expired Leaves",
+   "precision": "2"
+  },
+  {
+   "default": "0",
+   "fieldname": "total_allocated_leaves",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Total Allocated Leaves",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "balance_leaves",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Balance Leaves",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "allocation_notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "encashed_leaves",
+   "fieldtype": "Float",
+   "label": "Encashed Leaves",
+   "default": "0",
+   "read_only": 1
+  },
+  {
+   "fieldname": "transferred_leaves",
+   "fieldtype": "Float",
+   "label": "Transferred to Next Period",
+   "default": "0",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Leave Allocation",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR Manager HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "HR User HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "role": "Employee HRO"
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Admin HRO",
+   "select": 1,
+   "write": 1,
+   "delete": 1,
+   "export": 1,
+   "import": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  }
+ ],
+ "search_fields": "employee_name,employee,leave_type,company",
+ "sort_field": "from_date",
+ "sort_order": "DESC",
+ "title_field": "employee_name",
+ "track_changes": 1
+}

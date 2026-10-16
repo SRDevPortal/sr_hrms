@@ -1,3 +1,4 @@
+from sr_hrms.single_company import is_admin
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -24,11 +25,11 @@ class CompanyMaster(Document):
 
         old_doc = self.get_doc_before_save()
         if old_doc and old_doc.company != self.company:
-            frappe.throw(_("Company HRO cannot be changed after this record is created."))
+            frappe.throw(_("Company cannot be changed after this record is created."))
 
     def on_trash(self):
-        if frappe.session.user != "Administrator":
+        if not is_admin():
             frappe.throw(
-                _("Company HRO masters cannot be deleted; disable them instead."),
+                _("Company masters cannot be deleted; disable them instead."),
                 frappe.PermissionError,
             )

@@ -1,4 +1,5 @@
 import frappe
+from sr_hrms.services import employee_gateway
 from sr_hrms.tests.shared.base import FrappeTestCase
 
 from sr_hrms.tests.shared.factories import (
@@ -29,9 +30,9 @@ class TestEmployeeProfileChangeRequest(FrappeTestCase):
 
     def test_employee_request_approval_and_application_audit(self):
         frappe.set_user(self.employee_user.name)
-        request = frappe.get_doc(
+        request = employee_gateway.get_doc(
             {
-                "doctype": "Employee Profile Change Request HRO",
+                "doctype": "Employee Profile Change Request",
                 "employee": self.employee.name,
                 "change_category": "Contact",
                 "requested_change": "Change personal email to updated@example.com",
@@ -47,7 +48,7 @@ class TestEmployeeProfileChangeRequest(FrappeTestCase):
         self.employee.personal_email = "updated@example.com"
         self.employee.save()
         # Frappe suppresses automatic Version creation while running tests.
-        frappe.get_doc(
+        employee_gateway.get_doc(
             {
                 "doctype": "Version",
                 "ref_doctype": "Employee HRO",
@@ -56,7 +57,7 @@ class TestEmployeeProfileChangeRequest(FrappeTestCase):
             }
         ).insert(ignore_permissions=True)
 
-        version = frappe.get_all(
+        version = employee_gateway.get_all(
             "Version",
             filters={"ref_doctype": "Employee HRO", "docname": self.employee.name},
             order_by="creation desc",
@@ -66,7 +67,7 @@ class TestEmployeeProfileChangeRequest(FrappeTestCase):
         request.reload()
         self.assertIn(version, request.get_application_versions())
         # Desk sends Date/Datetime fields as JSON strings, unlike a DB-loaded doc.
-        request = frappe.get_doc(frappe.parse_json(frappe.as_json(request)))
+        request = employee_gateway.get_doc(frappe.parse_json(frappe.as_json(request)))
         request.mark_applied(version)
         self.assertEqual(request.status, "Applied")
         self.assertEqual(request.applied_version, version)
@@ -74,9 +75,9 @@ class TestEmployeeProfileChangeRequest(FrappeTestCase):
     def test_legal_identity_request_requires_proof(self):
         frappe.set_user(self.employee_user.name)
         with self.assertRaises(frappe.ValidationError):
-            frappe.get_doc(
+            employee_gateway.get_doc(
                 {
-                    "doctype": "Employee Profile Change Request HRO",
+                    "doctype": "Employee Profile Change Request",
                     "employee": self.employee.name,
                     "change_category": "Legal Identity",
                     "requested_change": "Correct legal surname",
@@ -85,32 +86,32 @@ class TestEmployeeProfileChangeRequest(FrappeTestCase):
             ).insert()
 
     def test_direct_application_rejects_old_wrong_employee_and_requester(self):
-        old_version = frappe.get_doc(dict(doctype="Version", ref_doctype="Employee HRO",
+        old_version = employee_gateway.get_doc(dict(doctype="Version", ref_doctype="Employee HRO",
             docname=self.employee.name, data="{}")).insert(ignore_permissions=True)
         other = create_employee(self.company, self.masters)
-        wrong_version = frappe.get_doc(dict(doctype="Version", ref_doctype="Employee HRO",
+        wrong_version = employee_gateway.get_doc(dict(doctype="Version", ref_doctype="Employee HRO",
             docname=other.name, data="{}")).insert(ignore_permissions=True)
         frappe.set_user(self.employee_user.name)
-        request = frappe.get_doc(dict(doctype="Employee Profile Change Request HRO",
+        request = employee_gateway.get_doc(dict(doctype="Employee Profile Change Request",
             employee=self.employee.name, change_category="Contact",
             requested_change="Update contact", reason="R4 negative regression")).insert()
         request.submit_for_review()
         frappe.set_user(self.manager.name)
         request.approve()
         for version in (old_version.name, wrong_version.name, "missing-r4-version"):
-            payload = frappe.get_doc(frappe.parse_json(frappe.as_json(request)))
+            payload = employee_gateway.get_doc(frappe.parse_json(frappe.as_json(request)))
             with self.assertRaises(frappe.ValidationError):
                 payload.mark_applied(version)
         frappe.set_user(self.employee_user.name)
         with self.assertRaises(frappe.PermissionError):
             request.mark_applied(old_version.name)
-        self.assertEqual(frappe.db.get_value(request.doctype, request.name, "status"), "Approved")
+        self.assertEqual(employee_gateway.get_value(request.doctype, request.name, "status"), "Approved")
 
     def test_rejection_requires_notes_and_is_final(self):
         frappe.set_user(self.employee_user.name)
-        request = frappe.get_doc(
+        request = employee_gateway.get_doc(
             {
-                "doctype": "Employee Profile Change Request HRO",
+                "doctype": "Employee Profile Change Request",
                 "employee": self.employee.name,
                 "change_category": "Contact",
                 "requested_change": "Change alternate phone number",

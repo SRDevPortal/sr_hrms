@@ -16,60 +16,60 @@
    "role": "Admin HRO"
   }
  ],
- "content": "[{\"id\": \"shortcut-0\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Salary Structure Assignment HRO\", \"col\": 4}}, {\"id\": \"shortcut-1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payroll Variable Input HRO\", \"col\": 4}}, {\"id\": \"shortcut-2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payroll Entry HRO\", \"col\": 4}}, {\"id\": \"shortcut-3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Salary Slip HRO\", \"col\": 4}}]",
+ "content": "[{\"id\": \"shortcut-0\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Salary Structure Assignment\", \"col\": 4}}, {\"id\": \"shortcut-1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Additional Salary\", \"col\": 4}}, {\"id\": \"shortcut-2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payroll Entry\", \"col\": 4}}, {\"id\": \"shortcut-3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Salary Slip\", \"col\": 4}}]",
  "links": [
   {
    "type": "Card Break",
-   "label": "Payroll Operations HRO",
+   "label": "Payroll Operations",
    "link_count": 4
   },
   {
    "type": "Link",
-   "label": "Salary Structure Assignment HRO",
+   "label": "Salary Structure Assignment",
    "link_type": "DocType",
-   "link_to": "Salary Structure Assignment HRO"
+   "link_to": "Salary Structure Assignment"
   },
   {
    "type": "Link",
-   "label": "Payroll Variable Input HRO",
+   "label": "Additional Salary",
    "link_type": "DocType",
-   "link_to": "Payroll Variable Input HRO"
+   "link_to": "Additional Salary"
   },
   {
    "type": "Link",
-   "label": "Payroll Entry HRO",
+   "label": "Payroll Entry",
    "link_type": "DocType",
-   "link_to": "Payroll Entry HRO"
+   "link_to": "Payroll Entry"
   },
   {
    "type": "Link",
-   "label": "Salary Slip HRO",
+   "label": "Salary Slip",
    "link_type": "DocType",
-   "link_to": "Salary Slip HRO"
+   "link_to": "Salary Slip"
   }
  ],
  "shortcuts": [
   {
-   "label": "Salary Structure Assignment HRO",
-   "link_to": "Salary Structure Assignment HRO",
+   "label": "Salary Structure Assignment",
+   "link_to": "Salary Structure Assignment",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Payroll Variable Input HRO",
-   "link_to": "Payroll Variable Input HRO",
+   "label": "Additional Salary",
+   "link_to": "Additional Salary",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Payroll Entry HRO",
-   "link_to": "Payroll Entry HRO",
+   "label": "Payroll Entry",
+   "link_to": "Payroll Entry",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Salary Slip HRO",
-   "link_to": "Salary Slip HRO",
+   "label": "Salary Slip",
+   "link_to": "Salary Slip",
    "type": "DocType",
    "color": "Blue"
   }

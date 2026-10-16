@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 
 def isolate_legacy_defaults():
-    # The old fixtures intentionally omit a derived Company HRO field. Buopso's
+    # The old fixtures intentionally omit a derived Company field. Buopso's
     # deployment defaults must not leak into those historical fixture companies.
     # These patches live only in the CLI test process and leave single-company
     # tests on the real default/validation path whenever hro_company is set.
@@ -18,8 +18,10 @@ def isolate_legacy_defaults():
         original = getattr(factory, name)
         def scoped_default(df, *args, _original=original, **kwargs):
             value = _original(df, *args, **kwargs)
-            if not frappe.conf.get('hro_company') and df.fieldtype == 'Link' and df.options == 'Company HRO':
-                return None
+            if df.fieldtype == 'Link' and df.options == 'Company':
+                # A fixture deployment's metadata defaults must follow its
+                # process-local company, not the real site's BUOPSO default.
+                return frappe.conf.get('hro_company')
             return value
         patch.object(factory, name, scoped_default).start()
     frappe.local.new_doc_templates = {}

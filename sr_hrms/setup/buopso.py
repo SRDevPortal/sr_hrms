@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe.utils import (
     add_days,
     add_months,
@@ -53,8 +54,8 @@ def reset_and_create_buopso():
         "total_gross_pay": payroll.total_gross_pay,
         "total_deductions": payroll.total_deductions,
         "total_net_pay": payroll.total_net_pay,
-        "salary_slips": frappe.get_all(
-            "Salary Slip HRO",
+        "salary_slips": employee_gateway.get_all(
+            "Salary Slip",
             filters={"payroll_entry": payroll.name},
             fields=[
                 "name",
@@ -74,20 +75,20 @@ def reset_and_create_buopso():
 def _remove_known_dummy_data():
     companies = set(OLD_DEMO_COMPANIES)
     companies.update(
-        frappe.get_all(
-            "Company HRO",
+        employee_gateway.get_all(
+            "Company",
             filters={"name": ["like", "Test %"]},
             pluck="name",
             limit_page_length=0,
         )
     )
-    if frappe.db.exists("Company HRO", COMPANY):
+    if employee_gateway.exists("Company", COMPANY):
         companies.add(COMPANY)
-    existing_companies = {name for name in companies if frappe.db.exists("Company HRO", name)}
+    existing_companies = {name for name in companies if employee_gateway.exists("Company", name)}
     removed = {"companies": sorted(existing_companies), "documents": 0, "users": []}
 
     employee_names = (
-        frappe.get_all(
+        employee_gateway.get_all(
             "Employee HRO",
             filters={"company": ["in", list(existing_companies)]},
             pluck="name",
@@ -97,7 +98,7 @@ def _remove_known_dummy_data():
         else []
     )
     for employee in employee_names:
-        for file_name in frappe.get_all(
+        for file_name in employee_gateway.get_all(
             "File",
             filters={"attached_to_doctype": "Employee HRO", "attached_to_name": employee},
             pluck="name",
@@ -106,44 +107,44 @@ def _remove_known_dummy_data():
             frappe.delete_doc("File", file_name, ignore_permissions=True, force=True)
 
     priority = [
-        "Salary Slip HRO",
-        "Payroll Entry HRO",
-        "Payroll Variable Input HRO",
-        "Payroll Tax Declaration HRO",
-        "Payroll Rule HRO",
-        "Salary Structure Assignment HRO",
-        "Employee Payroll Profile HRO",
-        "Salary Structure HRO",
-        "Salary Component HRO",
-        "Comp Off Request HRO",
-        "Comp Off Ledger Entry HRO",
-        "Leave Application HRO",
-        "Leave Allocation HRO",
-        "Leave Ledger Entry HRO",
-        "Leave Policy Assignment HRO",
-        "Attendance Regularization HRO",
-        "Attendance Request HRO",
-        "Attendance HRO",
-        "Employee Checkin HRO",
-        "Attendance Period HRO",
-        "Attendance Processing Log HRO",
-        "Work Schedule Assignment HRO",
-        "Shift Assignment HRO",
-        "Employee Profile Change Request HRO",
+        "Salary Slip",
+        "Payroll Entry",
+        "Additional Salary",
+        "Payroll Tax Declaration",
+        "Payroll Rule",
+        "Salary Structure Assignment",
+        "Employee Payroll Profile",
+        "Salary Structure",
+        "Salary Component",
+        "Holiday Work Request",
+        "Comp Off Ledger Entry",
+        "Leave Application",
+        "Leave Allocation",
+        "Leave Ledger Entry",
+        "Leave Policy Assignment",
+        "Attendance Regularization",
+        "Attendance Request",
+        "Attendance",
+        "Employee Checkin",
+        "Attendance Period",
+        "Attendance Processing Log",
+        "Work Schedule Assignment",
+        "Shift Assignment",
+        "Employee Profile Change Request",
         "Employee HRO",
     ]
     parent_doctypes = _company_parent_doctypes()
     for doctype in priority + sorted(parent_doctypes - set(priority)):
         if doctype not in parent_doctypes or not existing_companies:
             continue
-        meta = frappe.get_meta(doctype)
+        meta = employee_gateway.get_meta(doctype)
         if not meta.has_field("company"):
             continue
-        names = frappe.get_all(
+        names = employee_gateway.get_all(
             doctype,
             filters={"company": ["in", list(existing_companies)]},
             pluck="name",
-            order_by="lft desc" if doctype == "Department HRO" else "creation desc",
+            order_by="lft desc" if doctype == "Department" else "creation desc",
             limit_page_length=0,
         )
         for name in names:
@@ -158,16 +159,16 @@ def _remove_known_dummy_data():
 
     if existing_companies:
         for fieldname in ("source_company", "destination_company"):
-            names = frappe.get_all(
-                "Employee Company Transfer HRO",
+            names = employee_gateway.get_all(
+                "Employee Transfer",
                 filters={fieldname: ["in", list(existing_companies)]},
                 pluck="name",
                 limit_page_length=0,
             )
             for name in names:
-                if frappe.db.exists("Employee Company Transfer HRO", name):
+                if employee_gateway.exists("Employee Transfer", name):
                     frappe.delete_doc(
-                        "Employee Company Transfer HRO",
+                        "Employee Transfer",
                         name,
                         ignore_permissions=True,
                         force=True,
@@ -176,11 +177,11 @@ def _remove_known_dummy_data():
                     removed["documents"] += 1
         frappe.db.delete(
             "User Permission",
-            {"allow": "Company HRO", "for_value": ["in", list(existing_companies)]},
+            {"allow": "Company", "for_value": ["in", list(existing_companies)]},
         )
         for company in existing_companies:
             frappe.delete_doc(
-                "Company HRO",
+                "Company",
                 company,
                 ignore_permissions=True,
                 force=True,
@@ -189,7 +190,7 @@ def _remove_known_dummy_data():
 
     users = set(OLD_DEMO_USERS)
     users.update(
-        frappe.get_all(
+        employee_gateway.get_all(
             "User",
             filters={"name": ["like", "hrms-%@example.com"]},
             pluck="name",
@@ -202,28 +203,28 @@ def _remove_known_dummy_data():
     # Log the demo users out before deleting their records.
     frappe.db.delete("Sessions", {"user": ["in", list(users)]})
     for user in sorted(users):
-        if frappe.db.exists("User", user):
+        if employee_gateway.exists("User", user):
             frappe.delete_doc("User", user, ignore_permissions=True, force=True, delete_permanently=True)
             removed["users"].append(user)
     return removed
 
 
 def _company_parent_doctypes():
-    names = frappe.get_all(
+    names = employee_gateway.get_all(
         "DocType",
         filters={"module": "SR HRMS", "istable": 0, "issingle": 0},
         pluck="name",
         limit_page_length=0,
     )
-    return set(names) - {"Company HRO", "User"}
+    return set(names) - {"Company", "User"}
 
 
 def _create_company():
     return _insert(
-        "Company HRO",
+        "Company",
         company_name=COMPANY,
         legal_name=COMPANY,
-        abbreviation="BUOPSO",
+        abbr="BUOPSO",
         country="India",
         default_currency="INR",
         email="hr@buopso.com",
@@ -232,32 +233,32 @@ def _create_company():
 
 def _create_masters(company):
     return frappe._dict(
-        operations=_insert("Department HRO", department_name="Operations", company=company).name,
-        designation=_insert("Designation HRO", designation_name="Team Member", company=company).name,
-        employment_type=_insert("Employment Type HRO", employment_type_name="Full Time", company=company).name,
+        operations=_insert("Department", department_name="Operations", company=company).name,
+        designation=_insert("Designation", designation_name="Team Member", company=company).name,
+        employment_type=_insert("Employment Type", employee_type_name="Full Time", company=company).name,
         location=_insert(
-            "Work Location HRO",
-            location_name="Buopso Office",
+            "Branch",
+            branch="Buopso Office",
             location_type="Office",
             company=company,
         ).name,
-        grade=_insert("Employee Grade HRO", grade_name="Staff", rank=1, company=company).name,
+        grade=_insert("Employee Grade", grade_name="Staff", rank=1, company=company).name,
     )
 
 
 def _create_users(company):
-    harsh = frappe.get_doc("User", "harsh.agnihotri@buopso.com")
+    harsh = employee_gateway.get_doc("User", "harsh.agnihotri@buopso.com")
     harsh.add_roles("Employee HRO")
     amandeep = _new_user("amandeep@buopso.com", "Amandeep", "Employee HRO")
     vishal = _new_user("vishal@buopso.com", "Vishal", "HR Manager HRO")
     _insert(
         "User Permission",
         user=vishal.name,
-        allow="Company HRO",
+        allow="Company",
         for_value=company,
         apply_to_all_doctypes=1,
     )
-    frappe.defaults.set_user_default("Company HRO", company, vishal.name)
+    frappe.defaults.set_user_default("Company", company, vishal.name)
     return {
         "amandeep": amandeep.name,
         "harsh": harsh.name,
@@ -299,27 +300,27 @@ def _create_leave_types(company):
     )
     leave_types = []
     for definition in definitions:
-        existing = frappe.db.get_value(
-            "Leave Type HRO",
+        existing = employee_gateway.get_value(
+            "Leave Type",
             {"company": company, "leave_type_name": definition["leave_type_name"]},
             "name",
         )
-        leave_types.append(existing or _insert("Leave Type HRO", company=company, **definition).name)
+        leave_types.append(existing or _insert("Leave Type", company=company, **definition).name)
     return leave_types
 
 
 def ensure_buopso_leave_setup():
     """Create the Buopso leave masters and company default without resetting other data."""
     frappe.set_user("Administrator")
-    if not frappe.db.exists("Company HRO", COMPANY):
-        frappe.throw(f"Company HRO {COMPANY} does not exist.")
+    if not employee_gateway.exists("Company", COMPANY):
+        frappe.throw(f"Company {COMPANY} does not exist.")
     for user in ("vishal@buopso.com",):
-        if frappe.db.exists("User", user):
-            frappe.defaults.set_user_default("Company HRO", COMPANY, user)
+        if employee_gateway.exists("User", user):
+            frappe.defaults.set_user_default("Company", COMPANY, user)
     _create_leave_types(COMPANY)
     frappe.db.commit()
-    return frappe.get_all(
-        "Leave Type HRO",
+    return employee_gateway.get_all(
+        "Leave Type",
         filters={"company": COMPANY, "disabled": 0},
         fields=["name", "leave_type_name", "paid_leave", "is_leave_without_pay"],
         order_by="leave_type_name asc",
@@ -371,14 +372,14 @@ def _create_employees(company, masters, users):
 
 def _create_attendance_setup(company, employees):
     policy = _insert(
-        "Attendance Policy HRO",
-        policy_name="Buopso Attendance Policy HRO",
+        "Attendance Policy",
+        policy_name="Buopso Attendance Policy",
         company=company,
         minimum_hours_present=8,
         minimum_hours_half_day=4,
     )
     shift = _insert(
-        "Shift Type HRO",
+        "Shift Type",
         shift_name="Buopso General Shift",
         company=company,
         attendance_policy=policy.name,
@@ -387,7 +388,7 @@ def _create_attendance_setup(company, employees):
     )
     working_days = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday"}
     schedule = _insert(
-        "Work Schedule HRO",
+        "Work Schedule",
         schedule_name="Buopso Monday to Friday",
         company=company,
         schedule_type="Weekly",
@@ -415,7 +416,7 @@ def _create_attendance_setup(company, employees):
     joining_date = get_first_day(add_months(today(), -5))
     for employee in employees.values():
         _insert(
-            "Work Schedule Assignment HRO",
+            "Work Schedule Assignment",
             employee=employee.name,
             work_schedule=schedule.name,
             from_date=joining_date,
@@ -431,7 +432,7 @@ def _create_payroll_setup(company, employees):
     )
     financial_year_end = getdate(f"{financial_year_start.year + 1}-03-31")
     _insert(
-        "Company Payroll Settings HRO",
+        "Company Payroll Settings",
         company=company,
         company_state="India",
         salary_basis="Monthly Gross",
@@ -444,7 +445,7 @@ def _create_payroll_setup(company, employees):
     )
     template = create_india_payroll_template(company, financial_year_start)
     for rule_name in template["rules"]:
-        rule = frappe.get_doc("Payroll Rule HRO", rule_name)
+        rule = employee_gateway.get_doc("Payroll Rule", rule_name)
         rule.submit_for_approval()
         rule.approve()
 
@@ -452,7 +453,7 @@ def _create_payroll_setup(company, employees):
     for key, employee in employees.items():
         salary = 40000 if key == "amandeep" else 30000
         assignment = _insert(
-            "Salary Structure Assignment HRO",
+            "Salary Structure Assignment",
             employee=employee.name,
             salary_structure=template["salary_structure"],
             salary_basis="Monthly Gross",
@@ -467,7 +468,7 @@ def _create_payroll_setup(company, employees):
         assignment.submit_for_approval()
         assignment.approve()
         declaration = _insert(
-            "Payroll Tax Declaration HRO",
+            "Payroll Tax Declaration",
             employee=employee.name,
             financial_year_start=financial_year_start,
             financial_year_end=financial_year_end,
@@ -482,7 +483,7 @@ def _create_payroll_setup(company, employees):
         if current.strftime("%A") in {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday"}:
             for employee in employees.values():
                 _insert(
-                    "Attendance HRO",
+                    "Attendance",
                     employee=employee.name,
                     attendance_date=current,
                     attendance_status="Present",
@@ -492,14 +493,14 @@ def _create_payroll_setup(company, employees):
         current = add_days(current, 1)
 
     attendance_period = _insert(
-        "Attendance Period HRO",
+        "Attendance Period",
         company=company,
-        period_name=f"Buopso Attendance HRO {payroll_start.strftime('%B %Y')}",
+        period_name=f"Buopso Attendance {payroll_start.strftime('%B %Y')}",
         from_date=payroll_start,
         to_date=payroll_end,
     )
     _insert(
-        "Attendance Processing Log HRO",
+        "Attendance Processing Log",
         company=company,
         from_date=payroll_start,
         to_date=payroll_end,
@@ -510,14 +511,14 @@ def _create_payroll_setup(company, employees):
     )
     attendance_period.close_period()
     payroll_period = _insert(
-        "Payroll Period HRO",
+        "Payroll Cycle",
         company=company,
         period_name=f"Buopso FY {financial_year_start.year}-{financial_year_end.year}",
         from_date=financial_year_start,
         to_date=financial_year_end,
     )
     payroll = _insert(
-        "Payroll Entry HRO",
+        "Payroll Entry",
         company=company,
         payroll_period=payroll_period.name,
         payroll_type="Regular",
@@ -535,7 +536,7 @@ def _create_payroll_setup(company, employees):
 def configure_harsh_pf_from_current_month():
     """Create an approved revision: Harsh PF is 12% of gross (INR 3,600 on INR 30,000)."""
     frappe.set_user("Administrator")
-    employee = frappe.db.get_value(
+    employee = employee_gateway.get_value(
         "Employee HRO",
         {"company": COMPANY, "user_id": "harsh.agnihotri@buopso.com"},
         "name",
@@ -543,15 +544,15 @@ def configure_harsh_pf_from_current_month():
     if not employee:
         frappe.throw("Harsh employee record was not found.")
     effective_from = get_first_day(today())
-    existing = frappe.db.get_value(
-        "Salary Structure Assignment HRO",
+    existing = employee_gateway.get_value(
+        "Salary Structure Assignment",
         {"employee": employee, "from_date": effective_from},
         "name",
     )
     if existing:
-        return frappe.get_doc("Salary Structure Assignment HRO", existing).as_dict()
-    previous_name = frappe.db.get_value(
-        "Salary Structure Assignment HRO",
+        return employee_gateway.get_doc("Salary Structure Assignment", existing).as_dict()
+    previous_name = employee_gateway.get_value(
+        "Salary Structure Assignment",
         {
             "employee": employee,
             "status": ["in", ["Active", "Approved"]],
@@ -562,9 +563,9 @@ def configure_harsh_pf_from_current_month():
     )
     if not previous_name:
         frappe.throw("No approved salary assignment was found for Harsh.")
-    previous = frappe.get_doc("Salary Structure Assignment HRO", previous_name)
+    previous = employee_gateway.get_doc("Salary Structure Assignment", previous_name)
     revision = _insert(
-        "Salary Structure Assignment HRO",
+        "Salary Structure Assignment",
         employee=employee,
         salary_structure=previous.salary_structure,
         salary_basis=previous.salary_basis,
@@ -585,4 +586,4 @@ def configure_harsh_pf_from_current_month():
 
 
 def _insert(doctype, **values):
-    return frappe.get_doc({"doctype": doctype, **values}).insert(ignore_permissions=True)
+    return employee_gateway.get_doc({"doctype": doctype, **values}).insert(ignore_permissions=True)

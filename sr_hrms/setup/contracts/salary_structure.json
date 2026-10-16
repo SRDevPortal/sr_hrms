@@ -1,0 +1,146 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "identity_section",
+  "structure_name",
+  "company",
+  "payroll_frequency",
+  "currency",
+  "custom_sr_is_active",
+  "earnings_section",
+  "earnings",
+  "deductions_section",
+  "deductions"
+ ],
+ "fields": [
+  {
+   "fieldname": "identity_section",
+   "fieldtype": "Section Break",
+   "label": "Salary Structure HRO"
+  },
+  {
+   "fieldname": "structure_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Structure Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "default": "Monthly",
+   "fieldname": "payroll_frequency",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Payroll Frequency",
+   "read_only": 1
+  },
+  {
+   "default": "INR",
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency"
+  },
+  {
+   "default": "1",
+   "fieldname": "custom_sr_is_active",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Is Active"
+  },
+  {
+   "fieldname": "earnings_section",
+   "fieldtype": "Section Break",
+   "label": "Earnings"
+  },
+  {
+   "fieldname": "earnings",
+   "fieldtype": "Table",
+   "label": "Earnings",
+   "options": "Salary Detail"
+  },
+  {
+   "fieldname": "deductions_section",
+   "fieldtype": "Section Break",
+   "label": "Deductions"
+  },
+  {
+   "fieldname": "deductions",
+   "fieldtype": "Table",
+   "label": "Deductions",
+   "options": "Salary Detail"
+  }
+ ],
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Salary Structure",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR Manager HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Accounts Manager HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "HR User HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "role": "Accounts User HRO",
+   "select": 1
+  },
+  {
+   "role": "Employee HRO",
+   "select": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Admin HRO",
+   "select": 1,
+   "write": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "import": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  }
+ ],
+ "search_fields": "structure_name,company",
+ "show_title_field_in_link": 1,
+ "sort_field": "structure_name",
+ "sort_order": "ASC",
+ "title_field": "structure_name",
+ "track_changes": 1
+}

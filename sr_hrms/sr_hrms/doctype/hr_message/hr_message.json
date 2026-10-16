@@ -1,0 +1,87 @@
+{
+ "doctype": "DocType",
+ "name": "HR Message",
+ "module": "SR HRMS",
+ "autoname": "hash",
+ "engine": "InnoDB",
+ "field_order": [
+  "subject",
+  "recipient",
+  "message",
+  "reference_doctype",
+  "reference_name",
+  "email_status",
+  "email_error"
+ ],
+ "fields": [
+  {
+   "fieldname": "subject",
+   "fieldtype": "Data",
+   "label": "Subject",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "recipient",
+   "fieldtype": "Link",
+   "label": "Recipient",
+   "options": "User",
+   "reqd": 1
+  },
+  {
+   "fieldname": "message",
+   "fieldtype": "Small Text",
+   "label": "Message"
+  },
+  {
+   "fieldname": "reference_doctype",
+   "fieldtype": "Link",
+   "label": "Document type",
+   "options": "DocType"
+  },
+  {
+   "fieldname": "reference_name",
+   "fieldtype": "Data",
+   "label": "Document"
+  },
+  {
+   "fieldname": "email_status",
+   "fieldtype": "Select",
+   "label": "Email delivery",
+   "options": "Awaiting email setup\nQueued\nSent\nFailed\nSkipped",
+   "default": "Awaiting email setup",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "email_error",
+   "fieldtype": "Small Text",
+   "label": "Email issue"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "HR HRO",
+   "read": 1
+  },
+  {
+   "role": "Admin HRO",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "import": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "select": 1
+  },
+  {
+   "role": "Employee HRO",
+   "read": 1
+  }
+ ],
+ "track_changes": 1,
+ "title_field": "subject"
+}

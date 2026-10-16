@@ -1,1 +1,19 @@
-{"doctype":"Page","name":"comp-off-manager-hro","page_name":"comp-off-manager-hro","title":"Comp-off & Holiday HRO Work","module":"SR HRMS","standard":"Yes","roles":[{"role":"HR HRO"},{"role":"Admin HRO"},{"role":"HR Manager HRO"}]}
+{
+ "doctype": "Page",
+ "name": "comp-off-manager-hro",
+ "page_name": "comp-off-manager-hro",
+ "title": "Comp-off & Holiday Work",
+ "module": "SR HRMS",
+ "standard": "Yes",
+ "roles": [
+  {
+   "role": "HR HRO"
+  },
+  {
+   "role": "Admin HRO"
+  },
+  {
+   "role": "HR Manager HRO"
+  }
+ ]
+}

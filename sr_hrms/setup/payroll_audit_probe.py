@@ -32,17 +32,17 @@ def run():
         except frappe.ValidationError as exc:
             missing_assignment_detail = str(exc)
         component = frappe.get_doc({
-            "doctype": "Salary Component HRO", "company": company.name,
+            "doctype": "Salary Component", "company": company.name,
             "component_name": "Audit Basic " + frappe.generate_hash(length=8),
             "component_type": "Earning", "abbr": "AUDITB",
         }).insert(ignore_permissions=True)
         structure = frappe.get_doc({
-            "doctype": "Salary Structure HRO", "company": company.name,
+            "doctype": "Salary Structure", "company": company.name,
             "structure_name": "Audit " + frappe.generate_hash(length=8),
             "earnings": [{"salary_component": component.name, "component_type": "Earning", "amount": 10000}],
         }).insert(ignore_permissions=True)
         assignment = frappe.get_doc({
-            "doctype": "Salary Structure Assignment HRO", "employee": employee.name,
+            "doctype": "Salary Structure Assignment", "employee": employee.name,
             "salary_structure": structure.name, "base_salary": 10000,
             "from_date": start,
         }).insert(ignore_permissions=True)
@@ -62,12 +62,12 @@ def run():
         except frappe.ValidationError as exc:
             partial_period = str(exc)
         frappe.get_doc({
-            "doctype": "Payroll Entry HRO", "company": company.name,
+            "doctype": "Payroll Entry", "company": company.name,
             "payroll_type": "Regular", "start_date": start, "end_date": end,
         }).insert(ignore_permissions=True)
         try:
             frappe.get_doc({
-                "doctype": "Payroll Entry HRO", "company": company.name,
+                "doctype": "Payroll Entry", "company": company.name,
                 "payroll_type": "Regular", "start_date": dates.start_date,
                 "end_date": dates.end_date,
             }).insert(ignore_permissions=True)

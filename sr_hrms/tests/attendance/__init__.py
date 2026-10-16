@@ -1,1 +1,1 @@
-"""Attendance HRO and device-integration tests."""
+"""Attendance and device-integration tests."""

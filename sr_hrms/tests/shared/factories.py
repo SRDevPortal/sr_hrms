@@ -1,17 +1,36 @@
 from __future__ import annotations
 
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe.utils import add_years, today
+from unittest.mock import patch
 
 
-def create_company(label="Company HRO"):
+def create_company(label="Company"):
+    # Attendance/permission fixtures do not exercise accounting. Use ERPNext's
+    # supported flag to avoid generating a full chart for every isolated test.
+    # Native payroll integration tests retain the real accounting company.
+    previous = frappe.flags.ignore_chart_of_accounts
+    previous_country_change = frappe.flags.country_change
+    frappe.flags.ignore_chart_of_accounts = True
+    frappe.flags.country_change = False
+    try:
+        # Each test creates its own explicit department hierarchy below.
+        with patch("erpnext.setup.doctype.company.company.Company.create_default_departments"):
+            return _create_company(label)
+    finally:
+        frappe.flags.ignore_chart_of_accounts = previous
+        frappe.flags.country_change = previous_country_change
+
+
+def _create_company(label):
     token = frappe.generate_hash(length=6).upper()
-    return frappe.get_doc(
+    return employee_gateway.get_doc(
         {
-            "doctype": "Company HRO",
+            "doctype": "Company",
             "company_name": f"Test {label} {token}",
             "legal_name": f"Test {label} {token} Private Limited",
-            "abbreviation": f"T{token}"[:10],
+            "abbr": f"T{token}"[:10],
             "country": "India",
             "default_currency": "INR",
             # Historical fixtures explicitly exercise calendar-day policy.
@@ -23,39 +42,39 @@ def create_company(label="Company HRO"):
 
 def create_company_masters(company):
     token = frappe.generate_hash(length=5)
-    department = frappe.get_doc(
+    department = employee_gateway.get_doc(
         {
-            "doctype": "Department HRO",
+            "doctype": "Department",
             "department_name": f"Engineering {token}",
             "company": company.name,
             "is_group": 0,
         }
     ).insert(ignore_permissions=True)
-    designation = frappe.get_doc(
+    designation = employee_gateway.get_doc(
         {
-            "doctype": "Designation HRO",
+            "doctype": "Designation",
             "designation_name": f"Engineer {token}",
             "company": company.name,
         }
     ).insert(ignore_permissions=True)
-    employment_type = frappe.get_doc(
+    employment_type = employee_gateway.get_doc(
         {
-            "doctype": "Employment Type HRO",
-            "employment_type_name": f"Full Time {token}",
+            "doctype": "Employment Type",
+            "employee_type_name": f"Full Time {token}",
             "company": company.name,
         }
     ).insert(ignore_permissions=True)
-    location = frappe.get_doc(
+    location = employee_gateway.get_doc(
         {
-            "doctype": "Work Location HRO",
-            "location_name": f"Office {token}",
+            "doctype": "Branch",
+            "branch": f"Office {token}",
             "location_type": "Office",
             "company": company.name,
         }
     ).insert(ignore_permissions=True)
-    grade = frappe.get_doc(
+    grade = employee_gateway.get_doc(
         {
-            "doctype": "Employee Grade HRO",
+            "doctype": "Employee Grade",
             "grade_name": f"G-{token}",
             "company": company.name,
             "rank": 1,
@@ -91,13 +110,13 @@ def create_employee(company, masters, employee_code=None, user_id=None, **values
         "current_company_joining_date": add_years(today(), -2),
     }
     data.update(values)
-    return frappe.get_doc(data).insert(ignore_permissions=True)
+    return employee_gateway.get_doc(data).insert(ignore_permissions=True)
 
 
 def create_user(role):
     token = frappe.generate_hash(length=8).lower()
     email = f"hrms-{token}@example.com"
-    user = frappe.get_doc(
+    user = employee_gateway.get_doc(
         {
             "doctype": "User",
             "email": email,
@@ -112,11 +131,11 @@ def create_user(role):
 
 
 def assign_company(user, company):
-    return frappe.get_doc(
+    return employee_gateway.get_doc(
         {
             "doctype": "User Permission",
             "user": user.name,
-            "allow": "Company HRO",
+            "allow": "Company",
             "for_value": company.name,
             "apply_to_all_doctypes": 1,
         }
@@ -127,26 +146,26 @@ def create_comp_off_schedule(employee, work_date=None):
     day = work_date or today()
     from frappe.utils import getdate
     working_day = 'Tuesday' if getdate(day).strftime('%A') == 'Monday' else 'Monday'
-    if frappe.db.exists('Work Schedule Assignment HRO', {'employee': employee.name, 'status': 'Active'}):
+    if employee_gateway.exists('Work Schedule Assignment', {'employee': employee.name, 'status': 'Active'}):
         return
-    schedule = frappe.get_doc(dict(doctype='Work Schedule HRO', company=employee.company,
+    schedule = employee_gateway.get_doc(dict(doctype='Work Schedule', company=employee.company,
         schedule_name=frappe.generate_hash(length=10), schedule_type='Weekly', cycle_length_weeks=1,
         schedule_days=[dict(cycle_week_number=1, day_of_week=name, is_working_day=int(name == working_day),
                             expected_working_hours=8 if name == working_day else 0)
                        for name in ('Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday')])).insert(ignore_permissions=True)
-    frappe.get_doc(dict(doctype='Work Schedule Assignment HRO', company=employee.company,
+    employee_gateway.get_doc(dict(doctype='Work Schedule Assignment', company=employee.company,
         employee=employee.name, work_schedule=schedule.name, from_date=day, status='Active')).insert(ignore_permissions=True)
 
 
 def create_comp_off_attendance(employee, work_date=None, hours=8):
     create_comp_off_schedule(employee, work_date)
-    policy = frappe.get_doc(dict(doctype="Attendance Policy HRO", company=employee.company,
+    policy = employee_gateway.get_doc(dict(doctype="Attendance Policy", company=employee.company,
         policy_name=frappe.generate_hash(length=10), minimum_hours_present=8,
         minimum_hours_half_day=4)).insert(ignore_permissions=True)
-    shift = frappe.get_doc(dict(doctype="Shift Type HRO", company=employee.company,
+    shift = employee_gateway.get_doc(dict(doctype="Shift Type", company=employee.company,
         shift_name=frappe.generate_hash(length=10), attendance_policy=policy.name,
         start_time="09:00:00", end_time="18:00:00")).insert(ignore_permissions=True)
-    return frappe.get_doc(dict(doctype="Attendance HRO", employee=employee.name,
+    return employee_gateway.get_doc(dict(doctype="Attendance", employee=employee.name,
         attendance_date=work_date or today(), shift_type=shift.name,
         attendance_status="Weekly Off", working_hours=hours,
         source="Manual", processing_status="Manual Override")).insert(ignore_permissions=True)

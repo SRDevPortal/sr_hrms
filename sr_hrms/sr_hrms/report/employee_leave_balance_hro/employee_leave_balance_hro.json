@@ -7,7 +7,7 @@
  "is_standard": "Yes",
  "module": "SR HRMS",
  "name": "Employee Leave Balance HRO",
- "ref_doctype": "Leave Allocation HRO",
+ "ref_doctype": "Leave Allocation",
  "report_name": "Employee Leave Balance HRO",
  "report_type": "Script Report",
  "roles": [

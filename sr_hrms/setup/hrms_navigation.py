@@ -9,4 +9,8 @@ def install():
         frappe.db.set_value("Workspace", "HRMS", {
             "title": "HRMS", "label": "HRMS", "icon": "organization",
         })
+        # Older releases can recreate this from workspace JSON during sync.
+        # Retain customized content, but never expose two home entries.
+        if frappe.db.exists("Workspace", "HR Home HRO"):
+            frappe.db.set_value("Workspace", "HR Home HRO", "is_hidden", 1)
     frappe.clear_cache()

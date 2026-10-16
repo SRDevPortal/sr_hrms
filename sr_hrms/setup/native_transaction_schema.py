@@ -1,0 +1,55 @@
+"""Install the current forms on native schemas without overwriting core files."""
+import frappe
+from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from sr_hrms.setup.native_master_schema import make_property_setter
+
+
+def install():
+    from sr_hrms.services.native_transactions import CONFIG
+    from sr_hrms.setup.native_master_schema import install as install_layout, contract
+    had_active_checkbox = frappe.db.has_column('Salary Structure','custom_sr_is_active')
+    create_custom_fields({'Holiday List':[dict(fieldname='custom_sr_leave_application',
+        label='Leave Calculation Snapshot',fieldtype='Link',options='Leave Application',hidden=1,read_only=1)]},update=True)
+    for dt in CONFIG:
+        create_custom_fields({dt:[dict(fieldname='custom_sr_managed', label='Application Workflow',
+            fieldtype='Check', hidden=1, read_only=1, default='0')]}, update=True)
+    install_layout(doctypes=tuple(CONFIG))
+    if not had_active_checkbox:
+        frappe.db.sql("UPDATE `tabSalary Structure` SET custom_sr_is_active=IF(is_active='Yes',1,0)")
+    for dt in CONFIG:
+        spec = contract(dt)
+        meta = frappe.get_meta(dt)
+        for field in spec['fields']:
+            name = field['fieldname']
+            native = meta.get_field(name)
+            if native.fieldtype == 'Select' and field.get('options'):
+                options = list(dict.fromkeys((native.options or '').splitlines()+field['options'].splitlines()))
+                make_property_setter(dt,name,'options','\n'.join(options),'Text')
+            if native.fieldtype not in ('Section Break','Column Break','Tab Break'):
+                make_property_setter(dt,name,'allow_on_submit',1,'Check')
+            if field.get('reqd') and not native.reqd:
+                make_property_setter(dt,name,'mandatory_depends_on','eval:doc.custom_sr_managed','Data')
+        # These accounting inputs are mandatory for upstream journal creation.
+        # The existing app payroll records calculations/payment evidence only.
+        if dt == 'Payroll Entry':
+            for field in ('payroll_payable_account','cost_center'):
+                make_property_setter(dt,field,'reqd',0,'Check')
+                make_property_setter(dt,field,'mandatory_depends_on','eval:!doc.custom_sr_managed','Data')
+        for field in ('custom_sr_managed','status','docstatus'):
+            if meta.has_field(field):make_property_setter(dt,field,'allow_on_submit',1,'Check')
+        derived = {
+            'Attendance': ('shift','in_time','out_time','leave_type'),
+            'Leave Allocation': ('new_leaves_allocated','total_leaves_allocated'),
+            'Leave Policy Assignment': ('effective_from','effective_to'),
+            'Leave Application': ('description',),
+            'Salary Structure Assignment': ('base',),
+            'Salary Slip': ('rounded_total','base_gross_pay','base_net_pay','base_total_deduction','payment_days','total_working_days'),
+        }
+        for field in derived.get(dt, ()):
+            make_property_setter(dt,field,'allow_on_submit',1,'Check')
+        frappe.clear_cache(doctype=dt)
+    # Use the standard employees table, retaining its existing visual layout.
+    frappe.db.set_value('Payroll Employee Detail',{'parenttype':'Payroll Entry','parentfield':'employee_details'},
+                        'parentfield','employees',update_modified=False)
+    obsolete = frappe.db.get_value('Custom Field',{'dt':'Payroll Entry','fieldname':'employee_details'},'name')
+    if obsolete:frappe.delete_doc('Custom Field',obsolete,ignore_permissions=True)

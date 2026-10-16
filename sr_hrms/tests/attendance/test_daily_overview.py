@@ -1,4 +1,5 @@
 import frappe
+from sr_hrms.services import employee_gateway
 from sr_hrms.tests.shared.base import FrappeTestCase
 from frappe.utils import today
 
@@ -35,25 +36,25 @@ class TestDailyOverview(FrappeTestCase):
         from frappe.utils import add_days
         # Deliberately minimal database fixtures isolate inbox counting from approval workflows.
         def fixture(doctype, company, **values):
-            frappe.get_doc(dict(doctype=doctype, name=frappe.generate_hash(length=16),
+            employee_gateway.get_doc(dict(doctype=doctype, name=frappe.generate_hash(length=16),
                                company=company, **values)).db_insert()
 
         for status in ('Pending Approval', 'Approved', 'Rejected', 'Draft', 'Cancelled'):
-            fixture('Leave Application HRO', self.company.name, employee=self.employee.name, status=status)
-        fixture('Leave Application HRO', self.other.name, employee=self.employee.name, status='Pending Approval')
-        fixture('Leave Application HRO', self.company.name, employee=self.employee.name, status='Pending Approval', docstatus=2)
+            fixture('Leave Application', self.company.name, employee=self.employee.name, status=status)
+        fixture('Leave Application', self.other.name, employee=self.employee.name, status='Pending Approval')
+        fixture('Leave Application', self.company.name, employee=self.employee.name, status='Pending Approval', docstatus=2)
         for status in ('Pending Review', 'Approved', 'Applied'):
-            fixture('Employee Profile Change Request HRO', self.company.name, employee=self.employee.name, status=status)
-        fixture('Attendance Period HRO', self.company.name, status='Open', to_date=add_days(today(), -1))
-        fixture('Attendance Period HRO', self.company.name, status='Open', to_date=add_days(today(), 1))
-        fixture('Attendance Period HRO', self.company.name, status='Closed', to_date=add_days(today(), -1))
+            fixture('Employee Profile Change Request', self.company.name, employee=self.employee.name, status=status)
+        fixture('Attendance Period', self.company.name, status='Open', to_date=add_days(today(), -1))
+        fixture('Attendance Period', self.company.name, status='Open', to_date=add_days(today(), 1))
+        fixture('Attendance Period', self.company.name, status='Closed', to_date=add_days(today(), -1))
         reviewer = create_user('HR Manager HRO')
         assign_company(reviewer, self.company)
         frappe.set_user(reviewer.name)
         tasks = {row['label']: row for row in get_pending_tasks(self.company.name)}
-        for label in ('Leave requests', 'Profile changes', 'Apply approved profile changes', 'Attendance HRO periods to close'):
+        for label in ('Leave requests', 'Profile changes', 'Apply approved profile changes', 'Attendance periods to close'):
             self.assertEqual(tasks[label]['count'], 1, label)
-            records = frappe.get_list(tasks[label]['doctype'], filters=tasks[label]['filters'])
+            records = employee_gateway.get_list(tasks[label]['doctype'], filters=tasks[label]['filters'])
             self.assertEqual(len(records), tasks[label]['count'])
 
     def test_pending_categories_hide_inaccessible_doctypes(self):
@@ -69,14 +70,14 @@ class TestDailyOverview(FrappeTestCase):
         before = {row['label']: row for row in get_pending_tasks(self.company.name)}
         self.assertEqual(before['Missing shift timings']['count'], 1)
         frappe.set_user('Administrator')
-        assignment = frappe.get_doc(dict(doctype='Shift Assignment HRO', name=frappe.generate_hash(length=16),
+        assignment = employee_gateway.get_doc(dict(doctype='Shift Assignment', docstatus=1, name=frappe.generate_hash(length=16),
             company=self.company.name, employee=self.employee.name, status='Active', from_date=add_days(today(), -10), to_date=add_days(today(), -1)))
         assignment.db_insert()
         frappe.set_user(self.hr.name)
         expired = {row['label']: row for row in get_pending_tasks(self.company.name)}
         self.assertEqual(expired['Missing shift timings']['count'], 1)
         frappe.set_user('Administrator')
-        frappe.db.set_value('Shift Assignment HRO', assignment.name, 'to_date', None)
+        frappe.db.set_value('Shift Assignment', assignment.name, 'to_date', None)
         frappe.set_user(self.hr.name)
         after = {row['label']: row for row in get_pending_tasks(self.company.name)}
         self.assertEqual(after['Missing shift timings']['count'], 0)
@@ -90,9 +91,9 @@ class TestDailyOverview(FrappeTestCase):
         self.hr = create_user("HR User HRO")
         assign_company(self.hr, self.company)
         for company in (self.company, self.other):
-            frappe.get_doc({"doctype": "Holiday List HRO", "holiday_list_name": "Calendar " + company.name,
+            employee_gateway.get_doc({"doctype": "Holiday List", "holiday_list_name": "Calendar " + company.name,
                 "company": company.name, "from_date": today(), "to_date": today(),
-                "holidays": [{"holiday_date": today(), "description": "Company HRO day", "holiday_type": "Company HRO"}],
+                "holidays": [{"holiday_date": today(), "description": "Company day", "holiday_type": "Company"}],
             }).insert(ignore_permissions=True)
 
     def tearDown(self):
@@ -114,8 +115,8 @@ class TestDailyOverview(FrappeTestCase):
         rows = get_attendance()["employees"]
         self.assertEqual([row["employee"] for row in rows], [self.employee.name])
         self.assertEqual(rows[0]["status"], "Schedule Missing")
-        self.assertEqual(rows[0]["department"], frappe.db.get_value(
-            "Department HRO", self.employee.department, "department_name"))
+        self.assertEqual(rows[0]["department"], employee_gateway.get_value(
+            "Department", self.employee.department, "department_name"))
         with self.assertRaises(frappe.PermissionError):
             get_attendance(company=self.other.name)
 
@@ -147,7 +148,7 @@ class TestDailyOverview(FrappeTestCase):
         self.assertIn("get_holidays", get("holiday-calendar-hro").script)
 
     def test_checkin_is_visible_before_processing(self):
-        frappe.get_doc({"doctype": "Employee Checkin HRO", "employee": self.employee.name,
+        employee_gateway.get_doc({"doctype": "Employee Checkin", "employee": self.employee.name,
                        "time": today() + " 00:00:00", "log_type": "IN"}).insert(ignore_permissions=True)
         frappe.set_user(self.hr.name)
         row = get_attendance()["employees"][0]

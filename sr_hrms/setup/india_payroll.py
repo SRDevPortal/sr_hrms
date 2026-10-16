@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe import _
 from frappe.utils import get_first_day, getdate, today
 
@@ -16,8 +17,8 @@ BONUS_REFERENCE = "https://labour.gov.in/sites/default/files/the_payment_of_bonu
 def create_india_payroll_template(company, effective_from=None):
     """Create editable draft rules; no statutory rule is activated automatically."""
     require_company_payroll_manager(company)
-    if not frappe.db.exists("Company HRO", company):
-        frappe.throw(_("Company HRO {0} does not exist.").format(company))
+    if not employee_gateway.exists("Company", company):
+        frappe.throw(_("Company {0} does not exist.").format(company))
     effective_from = getdate(effective_from or get_first_day(today()))
     settings = _ensure_settings(company)
 
@@ -70,7 +71,7 @@ def create_india_payroll_template(company, effective_from=None):
                 "bonus_eligibility_limit": 21000,
                 "bonus_rate": 8.33,
             },
-            proration_method="Attendance HRO",
+            proration_method="Attendance",
             is_statutory=1,
             statutory_reference=BONUS_REFERENCE,
         ),
@@ -114,7 +115,7 @@ def create_india_payroll_template(company, effective_from=None):
             proration_method="None",
             is_statutory=1,
             statutory_reference=(
-                "State-specific law; configure and approve for the Company Payroll Settings HRO jurisdiction."
+                "State-specific law; configure and approve for the Company Payroll Settings jurisdiction."
             ),
         ),
         _rule(
@@ -125,7 +126,7 @@ def create_india_payroll_template(company, effective_from=None):
             proration_method="None",
             is_statutory=1,
             statutory_reference=(
-                "State-specific law; configure and approve for the Company Payroll Settings HRO jurisdiction."
+                "State-specific law; configure and approve for the Company Payroll Settings jurisdiction."
             ),
         ),
     ]
@@ -265,14 +266,14 @@ def create_india_payroll_template(company, effective_from=None):
 
 
 def _ensure_settings(company):
-    if frappe.db.exists("Company Payroll Settings HRO", company):
-        return frappe.get_doc("Company Payroll Settings HRO", company)
-    return frappe.get_doc(
+    if employee_gateway.exists("Company Payroll Settings", company):
+        return employee_gateway.get_doc("Company Payroll Settings", company)
+    return employee_gateway.get_doc(
         {
-            "doctype": "Company Payroll Settings HRO",
+            "doctype": "Company Payroll Settings",
             "company": company,
-            "currency": frappe.db.get_value("Company HRO", company, "default_currency") or "INR",
-            "company_state": frappe.db.get_value("Company HRO", company, "state"),
+            "currency": employee_gateway.get_value("Company", company, "default_currency") or "INR",
+            "company_state": employee_gateway.get_value("Company", company, "state"),
             "maker_checker_required": 1,
             "configurable_engine_enabled": 1,
         }
@@ -280,13 +281,13 @@ def _ensure_settings(company):
 
 
 def _ensure_component(company, code, label, component_type, category):
-    name = frappe.db.get_value("Salary Component HRO", {"company": company, "component_name": label}, "name")
+    name = employee_gateway.get_value("Salary Component", {"company": company, "component_name": label}, "name")
     if name:
         return name
     return (
-        frappe.get_doc(
+        employee_gateway.get_doc(
             {
-                "doctype": "Salary Component HRO",
+                "doctype": "Salary Component",
                 "company": company,
                 "component_name": label,
                 "component_type": component_type,
@@ -313,7 +314,7 @@ def _rule(code, label, components, method, **values):
         "salary_component": components[code],
         "category": _category_for_code(code),
         "calculation_method": method,
-        "proration_method": "Attendance HRO",
+        "proration_method": "Attendance",
         "affects_gross": 1,
         "affects_net_pay": int(_category_for_code(code) == "Employee Deduction"),
         "affects_ctc": int(_category_for_code(code) != "Employee Deduction"),
@@ -396,15 +397,15 @@ def _old_regime_slabs():
 
 
 def _ensure_rule(company, effective_from, spec):
-    existing = frappe.db.get_value(
-        "Payroll Rule HRO",
+    existing = employee_gateway.get_value(
+        "Payroll Rule",
         {"company": company, "template_code": spec["template_code"], "effective_from": effective_from},
         "name",
     )
     if existing:
-        return frappe.get_doc("Payroll Rule HRO", existing)
+        return employee_gateway.get_doc("Payroll Rule", existing)
     data = {
-        "doctype": "Payroll Rule HRO",
+        "doctype": "Payroll Rule",
         "company": company,
         "effective_from": spec.pop("effective_from", effective_from),
         **spec,
@@ -413,15 +414,15 @@ def _ensure_rule(company, effective_from, spec):
         {"parameter_name": key, "value": value} for key, value in data.pop("parameters", {}).items()
     ]
     data["slabs"] = data.pop("slabs", [])
-    return frappe.get_doc(data).insert(ignore_permissions=True)
+    return employee_gateway.get_doc(data).insert(ignore_permissions=True)
 
 
 def _ensure_structure(company, components):
-    name = frappe.db.get_value(
-        "Salary Structure HRO", {"company": company, "structure_name": "India Configurable Payroll"}, "name"
+    name = employee_gateway.get_value(
+        "Salary Structure", {"company": company, "structure_name": "India Configurable Payroll"}, "name"
     )
     if name:
-        return frappe.get_doc("Salary Structure HRO", name)
+        return employee_gateway.get_doc("Salary Structure", name)
     earning_codes = [
         "BASIC",
         "HRA",
@@ -447,12 +448,12 @@ def _ensure_structure(company, components):
         "TDS_NEW",
         "LOAN_RECOVERY",
     ]
-    return frappe.get_doc(
+    return employee_gateway.get_doc(
         {
-            "doctype": "Salary Structure HRO",
+            "doctype": "Salary Structure",
             "company": company,
             "structure_name": "India Configurable Payroll",
-            "currency": frappe.db.get_value("Company HRO", company, "default_currency") or "INR",
+            "currency": employee_gateway.get_value("Company", company, "default_currency") or "INR",
             "earnings": [
                 {
                     "salary_component": components[code],

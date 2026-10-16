@@ -95,20 +95,20 @@ def build_workbook(rows, details, entry, source_headers):
         'Comp-off Used (Days)', 'Comp-off Balance (Days)', 'Holiday HRO / Weekly-off Extra Pay',
         'Leave Encashment', 'Arrears', 'Employer PF (Informational)']
     money = attendance[2:6] + attendance[13:]
-    table('Salary & Attendance HRO', attendance, project(attendance), [19, 25] + [17] * 15,
+    table('Salary & Attendance', attendance, project(attendance), [19, 25] + [17] * 15,
           money=money, days=attendance[6:13], total=True)
-    bank = identity + ['Designation HRO', 'Date of Joining', 'Bank Name', 'Bank Account No.',
-                       'IFSC Code', 'UAN', 'Net Payable', 'Salary Slip HRO']
+    bank = identity + ['Designation', 'Date of Joining', 'Bank Name', 'Bank Account No.',
+                       'IFSC Code', 'UAN', 'Net Payable', 'Salary Slip']
     table('Bank Details', bank, project(bank), [19, 25, 24, 17, 24, 25, 18, 22, 18, 22],
           money=['Net Payable'], total=True)
     # Show the actual component amount and a human-readable explanation; omit misleading nominal PF/TDS.
-    detail_headers = identity + ['Section', 'Component', 'Amount', 'Calculation', 'Source Record', 'Salary Slip HRO']
+    detail_headers = identity + ['Section', 'Component', 'Amount', 'Calculation', 'Source Record', 'Salary Slip']
     detail_values = [[r[0], r[1], r[3], r[4], r[7], r[11], r[10], r[2]] for r in details or []]
     sheet = table('Component Details', detail_headers, detail_values,
                   [19, 25, 15, 30, 18, 78, 24, 22], money=['Amount'])
     notes = [
         'Net payable = gross earnings + net additions - total deductions. Employer PF is informational, not a second employee deduction.',
-        'Holiday HRO / Leave Pay includes approved weekly-off or holiday cash benefits and leave encashment. Salary & Attendance HRO separates these amounts.',
+        'Holiday HRO / Leave Pay includes approved weekly-off or holiday cash benefits and leave encashment. Salary & Attendance separates these amounts.',
         'Comp-off leave is shown in days and is not cash pay. Earned salary already includes attendance proration; do not deduct unpaid days twice.',
         'Figures are a saved payroll snapshot, not an editable payroll calculator. Mixed-structure monthly components are blank; the earned components remain listed.',
         'Bank information reflects the employee record at download time. Blank bank details must be completed before making payments.',

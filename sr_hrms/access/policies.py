@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import frappe
+from sr_hrms.services import employee_gateway
 from sr_hrms.single_company import company as single_company, effective_roles, is_admin
 
 HR_ROLES = {"HR Manager HRO", "HR User HRO"}
@@ -8,75 +9,75 @@ PAYROLL_MANAGER_ROLES = {"HR Manager HRO", "Accounts Manager HRO"}
 PAYROLL_ROLES = PAYROLL_MANAGER_ROLES | {"HR User HRO", "Accounts User HRO"}
 WRITE_PERMISSIONS = {"create", "write", "delete", "submit", "cancel", "amend"}
 PROTECTED_DOCTYPES = {
-    "HR Policy Settings HRO",
-    "Leave Monthly Settlement HRO",
-    "Company HRO",
-    "Department HRO",
-    "Designation HRO",
-    "Work Location HRO",
-    "Employment Type HRO",
-    "Employee Grade HRO",
-    "Employee HRO",
-    "Employee Address HRO",
-    "Employee Emergency Contact HRO",
-    "Employee Dependent HRO",
+    "HR Policy Settings",
+    "Leave Monthly Settlement",
+    "Company",
+    "Department",
+    "Designation",
+    "Branch",
+    "Employment Type",
+    "Employee Grade",
+    "Employee HRO", "Employee",
+    "SR Employee Address",
+    "SR Employee Emergency Contact",
+    "SR Employee Dependent",
     "Employee Education HRO",
     "Employee Previous Experience HRO",
-    "Employee Document HRO",
+    "SR Employee Document",
     "Employee Company History HRO",
-    "Employee Company Transfer HRO",
-    "Employee Profile Change Request HRO",
-    "Attendance Policy HRO",
-    "Work Schedule HRO",
-    "Work Schedule Day HRO",
-    "Work Schedule Assignment HRO",
-    "Shift Type HRO",
-    "Shift Assignment HRO",
-    "Holiday List HRO",
-    "Holiday HRO",
-    "Employee Checkin HRO",
-    "Attendance HRO",
-    "Attendance Regularization HRO",
-    "Attendance Request HRO",
-    "Attendance Period HRO",
-    "Attendance Processing Log HRO",
-    "Attendance Processing Error HRO",
-    "Attendance Device HRO",
-    "Employee Biometric Mapping HRO",
-    "Device Sync Log HRO",
-    "Device Sync Error HRO",
-    "Leave Type HRO",
-    "Leave Policy HRO",
-    "Leave Policy Detail HRO",
-    "Leave Period HRO",
-    "Leave Policy Assignment HRO",
-    "Leave Allocation HRO",
-    "Leave Accrual HRO",
-    "Employee Exit HRO",
-    "Exit Clearance Task HRO",
-    "Exit Settlement Item HRO",
-    "Leave Application HRO",
-    "Leave Ledger Entry HRO",
-    "Leave Balance Adjustment HRO",
-    "Salary Component HRO",
-    "Salary Structure HRO",
-    "Salary Structure Component HRO",
-    "Salary Structure Assignment HRO",
-    "Employee Payroll Profile HRO",
-    "Company Payroll Settings HRO",
-    "Payroll Rule HRO",
-    "Payroll Rule Parameter HRO",
-    "Payroll Rule Slab HRO",
-    "Payroll Variable Input HRO",
-    "Payroll Tax Declaration HRO",
-    "Salary Assignment Override HRO",
-    "Payroll Period HRO",
-    "Payroll Entry HRO",
-    "Payroll Employee Detail HRO",
-    "Salary Slip HRO",
-    "Salary Slip Component HRO",
-    "Comp Off Request HRO",
-    "Comp Off Ledger Entry HRO",
+    "Employee Transfer",
+    "Employee Profile Change Request",
+    "Attendance Policy",
+    "Work Schedule",
+    "Work Schedule Day",
+    "Work Schedule Assignment",
+    "Shift Type",
+    "Shift Assignment",
+    "Holiday List",
+    "Holiday",
+    "Employee Checkin",
+    "Attendance",
+    "Attendance Regularization",
+    "Attendance Request",
+    "Attendance Period",
+    "Attendance Processing Log",
+    "Attendance Processing Error",
+    "Attendance Device",
+    "Employee Biometric Mapping",
+    "Device Sync Log",
+    "Device Sync Error",
+    "Leave Type",
+    "Leave Policy",
+    "Leave Policy Detail",
+    "Leave Period",
+    "Leave Policy Assignment",
+    "Leave Allocation",
+    "Leave Accrual",
+    "Employee Separation",
+    "Exit Clearance Task",
+    "Exit Settlement Item",
+    "Leave Application",
+    "Leave Ledger Entry",
+    "Leave Balance Adjustment",
+    "Salary Component",
+    "Salary Structure",
+    "Salary Detail",
+    "Salary Structure Assignment",
+    "Employee Payroll Profile",
+    "Company Payroll Settings",
+    "Payroll Rule",
+    "Payroll Rule Parameter",
+    "Payroll Rule Slab",
+    "Additional Salary",
+    "Payroll Tax Declaration",
+    "Salary Assignment Override",
+    "Payroll Cycle",
+    "Payroll Entry",
+    "Payroll Employee Detail",
+    "Salary Slip",
+    "Salary Detail",
+    "Holiday Work Request",
+    "Comp Off Ledger Entry",
 }
 
 
@@ -118,9 +119,9 @@ def get_user_company(user=None):
     if not _is_hr(user):
         return None
 
-    companies = frappe.get_all(
+    companies = employee_gateway.get_all(
         "User Permission",
-        filters={"user": user, "allow": "Company HRO"},
+        filters={"user": user, "allow": "Company"},
         pluck="for_value",
         distinct=True,
         limit_page_length=2,
@@ -133,7 +134,7 @@ def get_employee_company(user=None):
     user = _user(user)
     if user in {"Administrator", "Guest"} or "Employee HRO" not in _roles(user):
         return None
-    return frappe.db.get_value("Employee HRO", {"user_id": user, "status": "Active"}, "company")
+    return employee_gateway.get_value("Employee HRO", {"user_id": user, "status": "Active"}, "company")
 
 
 def get_payroll_user_company(user=None):
@@ -146,9 +147,9 @@ def get_payroll_user_company(user=None):
     if not _is_payroll_user(user):
         return None
 
-    companies = frappe.get_all(
+    companies = employee_gateway.get_all(
         "User Permission",
-        filters={"user": user, "allow": "Company HRO"},
+        filters={"user": user, "allow": "Company"},
         pluck="for_value",
         distinct=True,
         limit_page_length=2,
@@ -157,7 +158,7 @@ def get_payroll_user_company(user=None):
 
 
 def get_accessible_company(user=None):
-    """Return the one Company HRO a user may reference in Link fields."""
+    """Return the one Company a user may reference in Link fields."""
     user = _user(user)
     if single_company() and _is_administrator(user):
         return single_company()
@@ -172,6 +173,8 @@ def get_accessible_company(user=None):
 
 def _company_condition(doctype, company_field, user=None):
     user = _user(user)
+    if single_company():
+        return f"`tab{doctype}`.`{company_field}` = {frappe.db.escape(single_company())}"
     if _is_administrator(user):
         return ""
     company = get_user_company(user)
@@ -182,12 +185,14 @@ def _company_condition(doctype, company_field, user=None):
 
 def company_query(user=None):
     user = _user(user)
+    if single_company():
+        return f"`tabCompany`.`name` = {frappe.db.escape(single_company())}"
     if _is_administrator(user):
         return ""
     company = get_accessible_company(user)
     if not company:
         return "1=0"
-    return f"`tabCompany HRO`.`name` = {frappe.db.escape(company)}"
+    return f"`tabCompany`.`name` = {frappe.db.escape(company)}"
 
 
 def company_scoped_query(user=None, doctype=None):
@@ -203,26 +208,26 @@ def company_scoped_query(user=None, doctype=None):
 def shift_type_query(user=None, doctype=None):
     user = _user(user)
     if _is_administrator(user) or _is_hr(user):
-        return _company_condition('Shift Type HRO', 'company', user)
+        return _company_condition('Shift Type', 'company', user)
     employee = _employee_for_user(user)
     company = get_employee_company(user)
     if not employee or not company:
         return '1=0'
-    return (f"`tabShift Type HRO`.`company` = {frappe.db.escape(company)} AND "
-            f"`tabShift Type HRO`.`name` IN (SELECT shift_type FROM `tabShift Assignment HRO` "
+    return (f"`tabShift Type`.`company` = {frappe.db.escape(company)} AND "
+            f"`tabShift Type`.`name` IN (SELECT shift_type FROM `tabShift Assignment` "
             f"WHERE employee = {frappe.db.escape(employee)} AND company = {frappe.db.escape(company)})")
 
 
 def work_schedule_query(user=None, doctype=None):
     user = _user(user)
     if _is_administrator(user) or _is_hr(user):
-        return _company_condition('Work Schedule HRO', 'company', user)
+        return _company_condition('Work Schedule', 'company', user)
     employee = _employee_for_user(user)
     company = get_employee_company(user)
     if not employee or not company:
         return '1=0'
-    return (f"`tabWork Schedule HRO`.`company` = {frappe.db.escape(company)} AND "
-            f"`tabWork Schedule HRO`.`name` IN (SELECT work_schedule FROM `tabWork Schedule Assignment HRO` "
+    return (f"`tabWork Schedule`.`company` = {frappe.db.escape(company)} AND "
+            f"`tabWork Schedule`.`name` IN (SELECT work_schedule FROM `tabWork Schedule Assignment` "
             f"WHERE employee = {frappe.db.escape(employee)} AND company = {frappe.db.escape(company)})")
 
 
@@ -232,7 +237,7 @@ def work_schedule_has_permission(doc, user=None, ptype=None, debug=False):
         return company_scoped_has_permission(doc, user, ptype, debug)
     employee = _employee_for_user(user)
     return bool(ptype in {'read', 'select'} and employee and doc.company == get_employee_company(user)
-                and frappe.db.exists('Work Schedule Assignment HRO', {'employee':employee, 'company':doc.company, 'work_schedule':doc.name}))
+                and employee_gateway.exists('Work Schedule Assignment', {'employee':employee, 'company':doc.company, 'work_schedule':doc.name}))
 
 
 def shift_type_has_permission(doc, user=None, ptype=None, debug=False):
@@ -241,17 +246,17 @@ def shift_type_has_permission(doc, user=None, ptype=None, debug=False):
         return company_scoped_has_permission(doc, user, ptype, debug)
     employee = _employee_for_user(user)
     return bool(ptype in {'read', 'select'} and employee and doc.company == get_employee_company(user)
-                and frappe.db.exists('Shift Assignment HRO', {'employee':employee, 'company':doc.company, 'shift_type':doc.name}))
+                and employee_gateway.exists('Shift Assignment', {'employee':employee, 'company':doc.company, 'shift_type':doc.name}))
 
 
 def device_sync_log_query(user=None):
-    """Qualify Company HRO because list views join Attendance Device HRO, which also has Company HRO."""
-    return _company_condition("Device Sync Log HRO", "company", user)
+    """Qualify Company because list views join Attendance Device, which also has Company."""
+    return _company_condition("Device Sync Log", "company", user)
 
 
 def attendance_device_query(user=None):
-    """Use a qualified condition when Attendance Device HRO is joined into another list."""
-    return _company_condition("Attendance Device HRO", "company", user)
+    """Use a qualified condition when Attendance Device is joined into another list."""
+    return _company_condition("Attendance Device", "company", user)
 
 
 def department_query(user=None):
@@ -260,16 +265,16 @@ def department_query(user=None):
         return ""
     company = get_payroll_user_company(user)
     if company and _is_payroll_user(user):
-        return f"`tabDepartment HRO`.`company` = {frappe.db.escape(company)}"
+        return f"`tabDepartment`.`company` = {frappe.db.escape(company)}"
     employee = _employee_for_user(user)
-    department = frappe.db.get_value("Employee HRO", employee, "department") if employee else None
+    department = employee_gateway.get_value("Employee HRO", employee, "department") if employee else None
     if not department:
         return "1=0"
-    return f"`tabDepartment HRO`.`name` = {frappe.db.escape(department)}"
+    return f"`tabDepartment`.`name` = {frappe.db.escape(department)}"
 
 
 def designation_query(user=None):
-    return _qualified_payroll_company_query("Designation HRO", user)
+    return _qualified_payroll_company_query("Designation", user)
 
 
 def designation_has_permission(doc, user=None, ptype=None, debug=False):
@@ -286,7 +291,7 @@ def leave_type_query(user=None):
     company = get_user_company(user) if _is_hr(user) else get_employee_company(user)
     if not company:
         return "1=0"
-    return f"`tabLeave Type HRO`.`company` = {frappe.db.escape(company)}"
+    return f"`tabLeave Type`.`company` = {frappe.db.escape(company)}"
 
 
 def payroll_company_scoped_query(user=None):
@@ -311,31 +316,31 @@ def _qualified_payroll_company_query(doctype, user=None):
 
 
 def company_payroll_settings_query(user=None):
-    return _qualified_payroll_company_query("Company Payroll Settings HRO", user)
+    return _qualified_payroll_company_query("Company Payroll Settings", user)
 
 
 def payroll_rule_query(user=None):
-    return _qualified_payroll_company_query("Payroll Rule HRO", user)
+    return _qualified_payroll_company_query("Payroll Rule", user)
 
 
 def payroll_variable_input_query(user=None):
-    return _qualified_payroll_company_query("Payroll Variable Input HRO", user)
+    return _qualified_payroll_company_query("Additional Salary", user)
 
 
 def payroll_tax_declaration_query(user=None):
-    return _qualified_payroll_company_query("Payroll Tax Declaration HRO", user)
+    return _qualified_payroll_company_query("Payroll Tax Declaration", user)
 
 
 def payroll_period_query(user=None):
-    return _qualified_payroll_company_query("Payroll Period HRO", user)
+    return _qualified_payroll_company_query("Payroll Cycle", user)
 
 
 def payroll_entry_query(user=None):
-    return _qualified_payroll_company_query("Payroll Entry HRO", user)
+    return _qualified_payroll_company_query("Payroll Entry", user)
 
 
 def employee_exit_query(user=None):
-    return _qualified_payroll_company_query("Employee Exit HRO", user)
+    return _qualified_payroll_company_query("Employee Separation", user)
 
 
 def salary_structure_query(user=None):
@@ -344,15 +349,15 @@ def salary_structure_query(user=None):
         return ""
     company = get_payroll_user_company(user)
     if company and _is_payroll_user(user):
-        return f"`tabSalary Structure HRO`.`company` = {frappe.db.escape(company)}"
+        return f"`tabSalary Structure`.`company` = {frappe.db.escape(company)}"
     employee = _employee_for_user(user)
     if not employee:
         return "1=0"
     return (
-        "`tabSalary Structure HRO`.`name` in ("
-        "select distinct `tabSalary Slip HRO`.`salary_structure` from `tabSalary Slip HRO` "
-        f"where `tabSalary Slip HRO`.`employee` = {frappe.db.escape(employee)} "
-        "and `tabSalary Slip HRO`.`status` = 'Submitted')"
+        "`tabSalary Structure`.`name` in ("
+        "select distinct `tabSalary Slip`.`salary_structure` from `tabSalary Slip` "
+        f"where `tabSalary Slip`.`employee` = {frappe.db.escape(employee)} "
+        "and `tabSalary Slip`.`status` = 'Submitted')"
     )
 
 
@@ -362,47 +367,42 @@ def salary_component_query(user=None):
         return ""
     company = get_payroll_user_company(user)
     if company and _is_payroll_user(user):
-        return f"`tabSalary Component HRO`.`company` = {frappe.db.escape(company)}"
+        return f"`tabSalary Component`.`company` = {frappe.db.escape(company)}"
     employee = _employee_for_user(user)
     if not employee:
         return "1=0"
     return (
-        "`tabSalary Component HRO`.`name` in ("
-        "select distinct `tabSalary Slip Component HRO`.`salary_component` "
-        "from `tabSalary Slip Component HRO` inner join `tabSalary Slip HRO` "
-        "on `tabSalary Slip HRO`.`name` = `tabSalary Slip Component HRO`.`parent` "
-        "and `tabSalary Slip Component HRO`.`parenttype` = 'Salary Slip HRO' "
-        f"where `tabSalary Slip HRO`.`employee` = {frappe.db.escape(employee)} "
-        "and `tabSalary Slip HRO`.`status` = 'Submitted')"
+        "`tabSalary Component`.`name` in ("
+        "select distinct `tabSalary Detail`.`salary_component` "
+        "from `tabSalary Detail` inner join `tabSalary Slip` "
+        "on `tabSalary Slip`.`name` = `tabSalary Detail`.`parent` "
+        "and `tabSalary Detail`.`parenttype` = 'Salary Slip' "
+        f"where `tabSalary Slip`.`employee` = {frappe.db.escape(employee)} "
+        "and `tabSalary Slip`.`status` = 'Submitted')"
     )
 
 
 def employee_query(user=None):
     user = _user(user)
+    table = "Employee" if employee_gateway.enabled() else "Employee HRO"
+    if single_company():
+        scope = f"`tab{table}`.`company` = {frappe.db.escape(single_company())}"
+        if _is_administrator(user) or get_payroll_user_company(user):
+            return scope
+        return scope + f" AND `tab{table}`.`user_id` = {frappe.db.escape(user)}"
     if _is_administrator(user):
         return ""
 
-    conditions = [f"`tabEmployee HRO`.`user_id` = {frappe.db.escape(user)}"]
+    table = "Employee" if employee_gateway.enabled() else "Employee HRO"
+    conditions = [f"`tab{table}`.`user_id` = {frappe.db.escape(user)}"]
     company = get_payroll_user_company(user)
     if company:
-        conditions.append(f"`tabEmployee HRO`.`company` = {frappe.db.escape(company)}")
+        conditions.append(f"`tab{table}`.`company` = {frappe.db.escape(company)}")
     return "(" + " OR ".join(conditions) + ")"
 
 
 def transfer_query(user=None):
-    if single_company():
-        return "1=0"
-    user = _user(user)
-    if _is_administrator(user):
-        return ""
-    company = get_user_company(user)
-    if not company or not _is_hr_manager(user):
-        return "1=0"
-    escaped = frappe.db.escape(company)
-    return (
-        f"(`tabEmployee Company HRO Transfer`.`source_company` = {escaped} "
-        f"OR `tabEmployee Company HRO Transfer`.`destination_company` = {escaped})"
-    )
+    return "1=0"
 
 
 def profile_request_query(user=None):
@@ -410,15 +410,15 @@ def profile_request_query(user=None):
     if _is_administrator(user):
         return ""
 
-    conditions = [f"`tabEmployee Profile Change Request HRO`.`requested_by` = {frappe.db.escape(user)}"]
+    conditions = [f"`tabEmployee Profile Change Request`.`requested_by` = {frappe.db.escape(user)}"]
     company = get_user_company(user)
     if company and _is_hr_manager(user):
-        conditions.append(f"`tabEmployee Profile Change Request HRO`.`company` = {frappe.db.escape(company)}")
+        conditions.append(f"`tabEmployee Profile Change Request`.`company` = {frappe.db.escape(company)}")
     return "(" + " OR ".join(conditions) + ")"
 
 
 def _employee_for_user(user):
-    return frappe.db.get_value("Employee HRO", {"user_id": user}, "name")
+    return employee_gateway.get_value("Employee HRO", {"user_id": user}, "name")
 
 
 def _attendance_employee_query(doctype, user=None):
@@ -437,67 +437,67 @@ def _attendance_employee_query(doctype, user=None):
 
 
 def work_schedule_assignment_query(user=None):
-    return _attendance_employee_query("Work Schedule Assignment HRO", user)
+    return _attendance_employee_query("Work Schedule Assignment", user)
 
 
 def shift_assignment_query(user=None):
-    return _attendance_employee_query("Shift Assignment HRO", user)
+    return _attendance_employee_query("Shift Assignment", user)
 
 
 def employee_checkin_query(user=None):
-    return _attendance_employee_query("Employee Checkin HRO", user)
+    return _attendance_employee_query("Employee Checkin", user)
 
 
 def attendance_query(user=None):
-    return _attendance_employee_query("Attendance HRO", user)
+    return _attendance_employee_query("Attendance", user)
 
 
 def attendance_regularization_query(user=None):
-    return _attendance_employee_query("Attendance Regularization HRO", user)
+    return _attendance_employee_query("Attendance Regularization", user)
 
 
 def attendance_request_query(user=None):
-    return _attendance_employee_query("Attendance Request HRO", user)
+    return _attendance_employee_query("Attendance Request", user)
 
 
 def leave_policy_assignment_query(user=None):
-    return _attendance_employee_query("Leave Policy Assignment HRO", user)
+    return _attendance_employee_query("Leave Policy Assignment", user)
 
 
 def leave_allocation_query(user=None):
-    return _attendance_employee_query("Leave Allocation HRO", user)
+    return _attendance_employee_query("Leave Allocation", user)
 
 
 def leave_application_query(user=None):
-    return _attendance_employee_query("Leave Application HRO", user)
+    return _attendance_employee_query("Leave Application", user)
 
 
 def leave_ledger_entry_query(user=None):
-    return _attendance_employee_query("Leave Ledger Entry HRO", user)
+    return _attendance_employee_query("Leave Ledger Entry", user)
 
 
 def leave_balance_adjustment_query(user=None):
-    return _attendance_employee_query("Leave Balance Adjustment HRO", user)
+    return _attendance_employee_query("Leave Balance Adjustment", user)
 
 
 def salary_structure_assignment_query(user=None):
-    return _payroll_employee_query("Salary Structure Assignment HRO", user)
+    return _payroll_employee_query("Salary Structure Assignment", user)
 
 
 def employee_payroll_profile_query(user=None):
-    return _payroll_employee_query("Employee Payroll Profile HRO", user)
+    return _payroll_employee_query("Employee Payroll Profile", user)
 
 
 def salary_slip_query(user=None):
-    return _payroll_employee_query("Salary Slip HRO", user)
+    return _payroll_employee_query("Salary Slip", user)
 
 
 def comp_off_request_query(user=None):
-    return _attendance_employee_query("Comp Off Request HRO", user)
+    return _attendance_employee_query("Holiday Work Request", user)
 
 
 def comp_off_ledger_entry_query(user=None):
-    return _attendance_employee_query("Comp Off Ledger Entry HRO", user)
+    return _attendance_employee_query("Comp Off Ledger Entry", user)
 
 
 def _payroll_employee_query(doctype, user=None):
@@ -510,7 +510,7 @@ def _payroll_employee_query(doctype, user=None):
     if company and _is_payroll_user(user):
         conditions.append(f"`tab{doctype}`.`company` = {frappe.db.escape(company)}")
     employee = _employee_for_user(user)
-    if employee and doctype == "Salary Slip HRO":
+    if employee and doctype == "Salary Slip":
         # Match self-service document/print permissions. Payroll staff retain
         # their company-wide branch, including drafts and reversed slips.
         conditions.append(
@@ -538,13 +538,15 @@ def company_has_permission(doc, user=None, ptype=None, debug=False):
 
 def company_scoped_has_permission(doc, user=None, ptype=None, debug=False):
     user = _user(user)
+    if single_company() and doc.get("company") != single_company():
+        return False
     if _is_administrator(user):
         return True
     company = get_user_company(user)
     if not company or doc.company != company or not _is_hr(user):
         return False
     if ptype in WRITE_PERMISSIONS:
-        return _is_hr_manager(user) and ptype != "delete"
+        return _is_hr_manager(user) and (ptype != "delete" or is_admin(user))
     return True
 
 
@@ -558,7 +560,7 @@ def department_has_permission(doc, user=None, ptype=None, debug=False):
     if company and _is_payroll_user(user):
         return ptype == "select" and doc.company == company
     employee = _employee_for_user(user)
-    department = frappe.db.get_value("Employee HRO", employee, "department") if employee else None
+    department = employee_gateway.get_value("Employee HRO", employee, "department") if employee else None
     return ptype == "select" and doc.name == department
 
 
@@ -580,7 +582,7 @@ def payroll_company_scoped_has_permission(doc, user=None, ptype=None, debug=Fals
     if not company or doc.company != company or not _is_payroll_user(user):
         return False
     if ptype in WRITE_PERMISSIONS:
-        return _is_payroll_manager(user) and ptype != "delete"
+        return _is_payroll_manager(user) and (ptype != "delete" or is_admin(user))
     return True
 
 
@@ -594,8 +596,8 @@ def salary_structure_has_permission(doc, user=None, ptype=None, debug=False):
     return bool(
         ptype == "select"
         and employee
-        and frappe.db.exists(
-            "Salary Slip HRO",
+        and employee_gateway.exists(
+            "Salary Slip",
             {
                 "employee": employee,
                 "salary_structure": doc.name,
@@ -618,9 +620,9 @@ def salary_component_has_permission(doc, user=None, ptype=None, debug=False):
         frappe.db.sql(
             """
             select 1
-            from `tabSalary Slip Component HRO` component
-            inner join `tabSalary Slip HRO` slip on slip.name = component.parent
-            where component.parenttype = 'Salary Slip HRO'
+            from `tabSalary Detail` component
+            inner join `tabSalary Slip` slip on slip.name = component.parent
+            where component.parenttype = 'Salary Slip'
               and component.salary_component = %s
               and slip.employee = %s
               and slip.status = 'Submitted'
@@ -633,6 +635,8 @@ def salary_component_has_permission(doc, user=None, ptype=None, debug=False):
 
 def employee_has_permission(doc, user=None, ptype=None, debug=False):
     user = _user(user)
+    if single_company() and doc.company and doc.company != single_company():
+        return False
     if _is_administrator(user):
         return True
 
@@ -641,7 +645,7 @@ def employee_has_permission(doc, user=None, ptype=None, debug=False):
 
     company = get_user_company(user)
     if company and _is_hr(user) and doc.company == company:
-        return ptype != "delete"
+        return ptype != "delete" or is_admin(user)
 
     if doc.user_id == user:
         return ptype not in WRITE_PERMISSIONS
@@ -649,20 +653,7 @@ def employee_has_permission(doc, user=None, ptype=None, debug=False):
 
 
 def transfer_has_permission(doc, user=None, ptype=None, debug=False):
-    if single_company():
-        return False
-    user = _user(user)
-    if _is_administrator(user):
-        return True
-    company = get_user_company(user)
-    if not company or not _is_hr_manager(user):
-        return False
-    if ptype == "delete":
-        return False
-    if ptype == "create" and not doc.source_company and doc.employee:
-        source_company = frappe.db.get_value("Employee HRO", doc.employee, "company")
-        return company == source_company
-    return company in (doc.source_company, doc.destination_company)
+    return False
 
 
 def profile_request_has_permission(doc, user=None, ptype=None, debug=False):
@@ -672,10 +663,10 @@ def profile_request_has_permission(doc, user=None, ptype=None, debug=False):
 
     company = get_user_company(user)
     if company and _is_hr_manager(user) and doc.company == company:
-        return ptype != "delete"
+        return ptype != "delete" or is_admin(user)
 
     if ptype == "create" and doc.employee:
-        employee_user = frappe.db.get_value("Employee HRO", doc.employee, "user_id")
+        employee_user = employee_gateway.get_value("Employee HRO", doc.employee, "user_id")
         return employee_user == user
 
     if doc.requested_by != user:
@@ -694,28 +685,28 @@ def _attendance_employee_has_permission(doc, user=None, ptype=None):
 
     company = get_user_company(user)
     if company and _is_hr(user) and doc.company == company:
-        return ptype != "delete"
+        return ptype != "delete" or is_admin(user)
 
     employee = _employee_for_user(user)
     if not employee or doc.employee != employee:
         return False
     if doc.doctype in {
-        "Work Schedule Assignment HRO",
-        "Shift Assignment HRO",
-        "Attendance HRO",
-        "Leave Policy Assignment HRO",
-        "Leave Allocation HRO",
-        "Leave Ledger Entry HRO",
-        "Comp Off Ledger Entry HRO",
+        "Work Schedule Assignment",
+        "Shift Assignment",
+        "Attendance",
+        "Leave Policy Assignment",
+        "Leave Allocation",
+        "Leave Ledger Entry",
+        "Comp Off Ledger Entry",
     }:
         return ptype == "read"
-    if doc.doctype == "Employee Checkin HRO":
+    if doc.doctype == "Employee Checkin":
         return ptype in {"read", "create"}
     if doc.doctype in {
-        "Attendance Regularization HRO",
-        "Attendance Request HRO",
-        "Leave Application HRO",
-        "Comp Off Request HRO",
+        "Attendance Regularization",
+        "Attendance Request",
+        "Leave Application",
+        "Holiday Work Request",
     }:
         if ptype == "read":
             return True
@@ -802,23 +793,23 @@ def comp_off_ledger_entry_has_permission(doc, user=None, ptype=None, debug=False
 
 
 def validate_company_user_permission(doc, method=None):
-    if doc.allow != "Company HRO" or not doc.user or doc.user == "Administrator":
+    if doc.allow != "Company" or not doc.user or doc.user == "Administrator":
         return
     if not (_is_hr(doc.user) or _is_payroll_user(doc.user)):
         return
 
-    filters = {"user": doc.user, "allow": "Company HRO", "name": ["!=", doc.name or ""]}
-    if frappe.db.exists("User Permission", filters):
+    filters = {"user": doc.user, "allow": "Company", "name": ["!=", doc.name or ""]}
+    if employee_gateway.exists("User Permission", filters):
         frappe.throw(
-            "HR HRO and payroll users can be assigned to exactly one Company HRO. Remove the existing "
-            "Company HRO User Permission first."
+            "HR HRO and payroll users can be assigned to exactly one Company. Remove the existing "
+            "Company User Permission first."
         )
 
 
 def validate_hrms_share(doc, method=None):
     protected = doc.share_doctype in PROTECTED_DOCTYPES
     if doc.share_doctype == "File" and doc.share_name:
-        attached_to_doctype = frappe.db.get_value("File", doc.share_name, "attached_to_doctype")
+        attached_to_doctype = employee_gateway.get_value("File", doc.share_name, "attached_to_doctype")
         protected = attached_to_doctype in PROTECTED_DOCTYPES
     if protected:
         frappe.throw("SR HRMS records cannot be shared. Access is controlled by user type and employee ownership.")

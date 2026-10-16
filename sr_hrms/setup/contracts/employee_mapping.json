@@ -1,0 +1,1361 @@
+{
+  "source": "Employee HRO",
+  "target": "Employee",
+  "mapping": {
+    "employee_code": {
+      "target": "employee_number",
+      "storage": "standard"
+    },
+    "company": {
+      "target": "company",
+      "storage": "standard"
+    },
+    "status": {
+      "target": "custom_sr_status",
+      "storage": "custom"
+    },
+    "image": {
+      "target": "image",
+      "storage": "standard"
+    },
+    "login_email": {
+      "target": "custom_sr_login_email",
+      "storage": "custom"
+    },
+    "user_id": {
+      "target": "user_id",
+      "storage": "standard"
+    },
+    "first_name": {
+      "target": "first_name",
+      "storage": "standard"
+    },
+    "middle_name": {
+      "target": "middle_name",
+      "storage": "standard"
+    },
+    "last_name": {
+      "target": "last_name",
+      "storage": "standard"
+    },
+    "preferred_name": {
+      "target": "custom_sr_preferred_name",
+      "storage": "custom"
+    },
+    "full_name": {
+      "target": "employee_name",
+      "storage": "standard"
+    },
+    "date_of_birth": {
+      "target": "date_of_birth",
+      "storage": "standard"
+    },
+    "gender": {
+      "target": "custom_sr_gender",
+      "storage": "custom"
+    },
+    "marital_status": {
+      "target": "custom_sr_marital_status",
+      "storage": "custom"
+    },
+    "blood_group": {
+      "target": "custom_sr_blood_group",
+      "storage": "custom"
+    },
+    "nationality": {
+      "target": "custom_sr_nationality",
+      "storage": "custom"
+    },
+    "company_email": {
+      "target": "company_email",
+      "storage": "standard"
+    },
+    "personal_email": {
+      "target": "personal_email",
+      "storage": "standard"
+    },
+    "mobile_no": {
+      "target": "cell_number",
+      "storage": "standard"
+    },
+    "alternate_mobile_no": {
+      "target": "custom_sr_alternate_mobile_no",
+      "storage": "custom"
+    },
+    "addresses": {
+      "target": "custom_sr_addresses",
+      "storage": "custom"
+    },
+    "department": {
+      "target": "department",
+      "storage": "standard"
+    },
+    "designation": {
+      "target": "designation",
+      "storage": "standard"
+    },
+    "work_location": {
+      "target": "branch",
+      "storage": "standard"
+    },
+    "employee_grade": {
+      "target": "custom_sr_employee_grade",
+      "storage": "custom"
+    },
+    "employment_type": {
+      "target": "employment_type",
+      "storage": "standard"
+    },
+    "reports_to": {
+      "target": "reports_to",
+      "storage": "standard"
+    },
+    "original_joining_date": {
+      "target": "custom_sr_original_joining_date",
+      "storage": "custom"
+    },
+    "current_company_joining_date": {
+      "target": "date_of_joining",
+      "storage": "standard"
+    },
+    "confirmation_date": {
+      "target": "custom_sr_confirmation_date",
+      "storage": "custom"
+    },
+    "probation_end_date": {
+      "target": "custom_sr_probation_end_date",
+      "storage": "custom"
+    },
+    "contract_end_date": {
+      "target": "contract_end_date",
+      "storage": "standard"
+    },
+    "notice_period_days": {
+      "target": "custom_sr_notice_period_days",
+      "storage": "custom"
+    },
+    "resignation_date": {
+      "target": "custom_sr_resignation_date",
+      "storage": "custom"
+    },
+    "last_working_date": {
+      "target": "custom_sr_last_working_date",
+      "storage": "custom"
+    },
+    "relieving_date": {
+      "target": "relieving_date",
+      "storage": "standard"
+    },
+    "retirement_date": {
+      "target": "custom_sr_retirement_date",
+      "storage": "custom"
+    },
+    "exit_reason": {
+      "target": "custom_sr_exit_reason",
+      "storage": "custom"
+    },
+    "payment_mode": {
+      "target": "custom_sr_payment_mode",
+      "storage": "custom"
+    },
+    "bank_account_masked": {
+      "target": "custom_sr_bank_account_masked",
+      "storage": "custom"
+    },
+    "account_holder_name": {
+      "target": "custom_sr_account_holder_name",
+      "storage": "custom"
+    },
+    "bank_name": {
+      "target": "bank_name",
+      "storage": "standard"
+    },
+    "bank_branch": {
+      "target": "custom_sr_bank_branch",
+      "storage": "custom"
+    },
+    "bank_account_type": {
+      "target": "custom_sr_bank_account_type",
+      "storage": "custom"
+    },
+    "bank_account_number": {
+      "target": "custom_sr_bank_account_number",
+      "storage": "custom",
+      "sensitive": true
+    },
+    "ifsc": {
+      "target": "custom_sr_ifsc",
+      "storage": "custom"
+    },
+    "cancelled_cheque": {
+      "target": "custom_sr_cancelled_cheque",
+      "storage": "custom"
+    },
+    "pan_masked": {
+      "target": "custom_sr_pan_masked",
+      "storage": "custom"
+    },
+    "aadhaar_masked": {
+      "target": "custom_sr_aadhaar_masked",
+      "storage": "custom"
+    },
+    "uan_masked": {
+      "target": "custom_sr_uan_masked",
+      "storage": "custom"
+    },
+    "pf_member_id_masked": {
+      "target": "custom_sr_pf_member_id_masked",
+      "storage": "custom"
+    },
+    "esic_ip_number_masked": {
+      "target": "custom_sr_esic_ip_number_masked",
+      "storage": "custom"
+    },
+    "pan_number": {
+      "target": "custom_sr_pan_number",
+      "storage": "custom",
+      "sensitive": true
+    },
+    "aadhaar_number": {
+      "target": "custom_sr_aadhaar_number",
+      "storage": "custom",
+      "sensitive": true
+    },
+    "uan": {
+      "target": "custom_sr_uan",
+      "storage": "custom",
+      "sensitive": true
+    },
+    "pf_member_id": {
+      "target": "custom_sr_pf_member_id",
+      "storage": "custom",
+      "sensitive": true
+    },
+    "esic_ip_number": {
+      "target": "custom_sr_esic_ip_number",
+      "storage": "custom",
+      "sensitive": true
+    },
+    "emergency_contacts": {
+      "target": "custom_sr_emergency_contacts",
+      "storage": "custom"
+    },
+    "dependants": {
+      "target": "custom_sr_dependants",
+      "storage": "custom"
+    },
+    "education": {
+      "target": "education",
+      "storage": "standard"
+    },
+    "previous_experience": {
+      "target": "external_work_history",
+      "storage": "standard"
+    },
+    "employee_documents": {
+      "target": "custom_sr_employee_documents",
+      "storage": "custom"
+    },
+    "company_history": {
+      "target": "custom_sr_company_history",
+      "storage": "custom"
+    },
+    "father_name": {
+      "target": "custom_sr_father_name",
+      "storage": "custom"
+    },
+    "manager": {
+      "target": "custom_sr_manager",
+      "storage": "custom"
+    }
+  },
+  "custom_fields": [
+    {
+      "fieldtype": "Select",
+      "label": "Status",
+      "options": "Pending Onboarding\nActive\nOn Leave\nSuspended\nExited",
+      "reqd": 1,
+      "fieldname": "custom_sr_status"
+    },
+    {
+      "fieldtype": "Data",
+      "label": "Login Email",
+      "options": "Email",
+      "description": "Saving creates and links an Employee HRO login automatically. New login details are shown once after saving.",
+      "fieldname": "custom_sr_login_email"
+    },
+    {
+      "fieldtype": "Data",
+      "label": "Preferred Name",
+      "fieldname": "custom_sr_preferred_name"
+    },
+    {
+      "fieldtype": "Select",
+      "label": "Gender",
+      "options": "Female\nMale\nNon-binary\nPrefer not to say",
+      "reqd": 0,
+      "fieldname": "custom_sr_gender"
+    },
+    {
+      "fieldtype": "Select",
+      "label": "Marital Status",
+      "options": "\nSingle\nMarried\nDivorced\nWidowed\nPrefer not to say",
+      "fieldname": "custom_sr_marital_status"
+    },
+    {
+      "fieldtype": "Select",
+      "label": "Blood Group",
+      "options": "\nA+\nA-\nB+\nB-\nAB+\nAB-\nO+\nO-\nUnknown",
+      "fieldname": "custom_sr_blood_group"
+    },
+    {
+      "fieldtype": "Data",
+      "label": "Nationality",
+      "fieldname": "custom_sr_nationality"
+    },
+    {
+      "fieldtype": "Data",
+      "label": "Alternate Mobile Number",
+      "options": "Phone",
+      "fieldname": "custom_sr_alternate_mobile_no"
+    },
+    {
+      "fieldtype": "Table",
+      "label": "Addresses",
+      "options": "SR Employee Address",
+      "fieldname": "custom_sr_addresses"
+    },
+    {
+      "fieldtype": "Link",
+      "label": "Employee Grade",
+      "options": "Employee Grade",
+      "fieldname": "custom_sr_employee_grade"
+    },
+    {
+      "fieldtype": "Date",
+      "label": "Original Joining Date",
+      "reqd": 0,
+      "fieldname": "custom_sr_original_joining_date"
+    },
+    {
+      "fieldtype": "Date",
+      "label": "Confirmation Date",
+      "fieldname": "custom_sr_confirmation_date"
+    },
+    {
+      "fieldtype": "Date",
+      "label": "Probation End Date",
+      "fieldname": "custom_sr_probation_end_date"
+    },
+    {
+      "fieldtype": "Int",
+      "label": "Notice Period (Days)",
+      "fieldname": "custom_sr_notice_period_days"
+    },
+    {
+      "fieldtype": "Date",
+      "label": "Resignation Date",
+      "fieldname": "custom_sr_resignation_date"
+    },
+    {
+      "fieldtype": "Date",
+      "label": "Last Working Date",
+      "fieldname": "custom_sr_last_working_date"
+    },
+    {
+      "fieldtype": "Date",
+      "label": "Retirement Date",
+      "fieldname": "custom_sr_retirement_date"
+    },
+    {
+      "fieldtype": "Small Text",
+      "label": "Exit Reason",
+      "fieldname": "custom_sr_exit_reason"
+    },
+    {
+      "fieldtype": "Select",
+      "label": "Payment Mode",
+      "options": "\nBank Transfer\nCheque\nCash",
+      "fieldname": "custom_sr_payment_mode"
+    },
+    {
+      "fieldtype": "Data",
+      "label": "Bank Account (Masked)",
+      "read_only": 1,
+      "fieldname": "custom_sr_bank_account_masked"
+    },
+    {
+      "fieldtype": "Data",
+      "label": "Account Holder Name",
+      "permlevel": 1,
+      "fieldname": "custom_sr_account_holder_name"
+    },
+    {
+      "fieldtype": "Data",
+      "label": "Bank Branch",
+      "permlevel": 1,
+      "fieldname": "custom_sr_bank_branch"
+    },
+    {
+      "fieldtype": "Select",
+      "label": "Account Type",
+      "options": "\nSavings\nCurrent\nSalary",
+      "permlevel": 1,
+      "fieldname": "custom_sr_bank_account_type"
+    },
+    {
+      "fieldtype": "Password",
+      "label": "Bank Account Number",
+      "permlevel": 1,
+      "fieldname": "custom_sr_bank_account_number"
+    },
+    {
+      "fieldtype": "Data",
+      "label": "IFSC",
+      "permlevel": 1,
+      "fieldname": "custom_sr_ifsc"
+    },
+    {
+      "fieldtype": "Attach",
+      "label": "Private Cancelled Cheque",
+      "permlevel": 1,
+      "fieldname": "custom_sr_cancelled_cheque"
+    },
+    {
+      "fieldtype": "Data",
+      "label": "PAN (Masked)",
+      "read_only": 1,
+      "fieldname": "custom_sr_pan_masked"
+    },
+    {
+      "fieldtype": "Data",
+      "label": "Aadhaar (Masked)",
+      "read_only": 1,
+      "fieldname": "custom_sr_aadhaar_masked"
+    },
+    {
+      "fieldtype": "Data",
+      "label": "UAN (Masked)",
+      "read_only": 1,
+      "fieldname": "custom_sr_uan_masked"
+    },
+    {
+      "fieldtype": "Data",
+      "label": "PF Member ID (Masked)",
+      "read_only": 1,
+      "fieldname": "custom_sr_pf_member_id_masked"
+    },
+    {
+      "fieldtype": "Data",
+      "label": "ESIC IP Number (Masked)",
+      "read_only": 1,
+      "fieldname": "custom_sr_esic_ip_number_masked"
+    },
+    {
+      "fieldtype": "Password",
+      "label": "PAN",
+      "permlevel": 1,
+      "fieldname": "custom_sr_pan_number"
+    },
+    {
+      "fieldtype": "Password",
+      "label": "Aadhaar",
+      "permlevel": 1,
+      "fieldname": "custom_sr_aadhaar_number"
+    },
+    {
+      "fieldtype": "Password",
+      "label": "UAN",
+      "permlevel": 1,
+      "fieldname": "custom_sr_uan"
+    },
+    {
+      "fieldtype": "Password",
+      "label": "PF Member ID",
+      "permlevel": 1,
+      "fieldname": "custom_sr_pf_member_id"
+    },
+    {
+      "fieldtype": "Password",
+      "label": "ESIC IP Number",
+      "permlevel": 1,
+      "fieldname": "custom_sr_esic_ip_number"
+    },
+    {
+      "fieldtype": "Table",
+      "label": "Emergency Contacts",
+      "options": "SR Employee Emergency Contact",
+      "fieldname": "custom_sr_emergency_contacts"
+    },
+    {
+      "fieldtype": "Table",
+      "label": "Dependants",
+      "options": "SR Employee Dependent",
+      "fieldname": "custom_sr_dependants"
+    },
+    {
+      "fieldtype": "Table",
+      "label": "Private Employee HRO Documents",
+      "options": "SR Employee Document",
+      "permlevel": 1,
+      "fieldname": "custom_sr_employee_documents"
+    },
+    {
+      "fieldtype": "Table",
+      "label": "Company Employment History",
+      "options": "SR Employee Company History",
+      "read_only": 1,
+      "fieldname": "custom_sr_company_history"
+    },
+    {
+      "fieldtype": "Data",
+      "label": "Father's Name",
+      "fieldname": "custom_sr_father_name"
+    },
+    {
+      "fieldtype": "Link",
+      "options": "Employee",
+      "label": "Manager",
+      "description": "Employee HRO who manages this person. Separate from Reports To; does not grant approval access.",
+      "fieldname": "custom_sr_manager"
+    }
+  ],
+  "supporting_children": {
+    "SR Employee Address": {
+      "actions": [],
+      "doctype": "DocType",
+      "editable_grid": 1,
+      "engine": "InnoDB",
+      "field_order": [
+        "address_type",
+        "is_primary",
+        "address_line_1",
+        "address_line_2",
+        "city",
+        "district",
+        "state",
+        "pin_code",
+        "country",
+        "valid_from",
+        "valid_to"
+      ],
+      "fields": [
+        {
+          "fieldname": "address_type",
+          "fieldtype": "Select",
+          "in_list_view": 1,
+          "label": "Address Type",
+          "options": "Current\nPermanent\nOther",
+          "reqd": 1
+        },
+        {
+          "default": "0",
+          "fieldname": "is_primary",
+          "fieldtype": "Check",
+          "in_list_view": 1,
+          "label": "Primary"
+        },
+        {
+          "fieldname": "address_line_1",
+          "fieldtype": "Data",
+          "in_list_view": 1,
+          "label": "Address Line 1",
+          "reqd": 1
+        },
+        {
+          "fieldname": "address_line_2",
+          "fieldtype": "Data",
+          "label": "Address Line 2"
+        },
+        {
+          "fieldname": "city",
+          "fieldtype": "Data",
+          "in_list_view": 1,
+          "label": "City",
+          "reqd": 1
+        },
+        {
+          "fieldname": "district",
+          "fieldtype": "Data",
+          "label": "District"
+        },
+        {
+          "fieldname": "state",
+          "fieldtype": "Data",
+          "label": "State",
+          "reqd": 1
+        },
+        {
+          "fieldname": "pin_code",
+          "fieldtype": "Data",
+          "label": "PIN Code"
+        },
+        {
+          "default": "India",
+          "fieldname": "country",
+          "fieldtype": "Link",
+          "label": "Country",
+          "options": "Country",
+          "reqd": 1
+        },
+        {
+          "fieldname": "valid_from",
+          "fieldtype": "Date",
+          "label": "Valid From"
+        },
+        {
+          "fieldname": "valid_to",
+          "fieldtype": "Date",
+          "label": "Valid To"
+        }
+      ],
+      "istable": 1,
+      "links": [],
+      "module": "SR HRMS",
+      "name": "SR Employee Address",
+      "permissions": []
+    },
+    "SR Employee Emergency Contact": {
+      "actions": [],
+      "doctype": "DocType",
+      "editable_grid": 1,
+      "engine": "InnoDB",
+      "field_order": [
+        "contact_name",
+        "relationship",
+        "mobile_number",
+        "alternate_number",
+        "email",
+        "is_primary"
+      ],
+      "fields": [
+        {
+          "fieldname": "contact_name",
+          "fieldtype": "Data",
+          "in_list_view": 1,
+          "label": "Contact Name",
+          "reqd": 1
+        },
+        {
+          "fieldname": "relationship",
+          "fieldtype": "Data",
+          "in_list_view": 1,
+          "label": "Relationship",
+          "reqd": 1
+        },
+        {
+          "fieldname": "mobile_number",
+          "fieldtype": "Data",
+          "in_list_view": 1,
+          "label": "Mobile Number",
+          "options": "Phone",
+          "reqd": 1
+        },
+        {
+          "fieldname": "alternate_number",
+          "fieldtype": "Data",
+          "label": "Alternate Number",
+          "options": "Phone"
+        },
+        {
+          "fieldname": "email",
+          "fieldtype": "Data",
+          "label": "Email",
+          "options": "Email"
+        },
+        {
+          "default": "0",
+          "fieldname": "is_primary",
+          "fieldtype": "Check",
+          "label": "Primary"
+        }
+      ],
+      "istable": 1,
+      "links": [],
+      "module": "SR HRMS",
+      "name": "SR Employee Emergency Contact",
+      "permissions": []
+    },
+    "SR Employee Dependent": {
+      "actions": [],
+      "doctype": "DocType",
+      "editable_grid": 1,
+      "engine": "InnoDB",
+      "field_order": [
+        "dependent_name",
+        "relationship",
+        "date_of_birth",
+        "gender",
+        "is_nominee",
+        "nomination_percentage"
+      ],
+      "fields": [
+        {
+          "fieldname": "dependent_name",
+          "fieldtype": "Data",
+          "in_list_view": 1,
+          "label": "Dependent Name",
+          "reqd": 1
+        },
+        {
+          "fieldname": "relationship",
+          "fieldtype": "Data",
+          "in_list_view": 1,
+          "label": "Relationship",
+          "reqd": 1
+        },
+        {
+          "fieldname": "date_of_birth",
+          "fieldtype": "Date",
+          "in_list_view": 1,
+          "label": "Date of Birth"
+        },
+        {
+          "fieldname": "gender",
+          "fieldtype": "Select",
+          "label": "Gender",
+          "options": "\nFemale\nMale\nNon-binary\nPrefer not to say"
+        },
+        {
+          "default": "0",
+          "fieldname": "is_nominee",
+          "fieldtype": "Check",
+          "label": "Nominee"
+        },
+        {
+          "fieldname": "nomination_percentage",
+          "fieldtype": "Percent",
+          "label": "Nomination Percentage"
+        }
+      ],
+      "istable": 1,
+      "links": [],
+      "module": "SR HRMS",
+      "name": "SR Employee Dependent",
+      "permissions": []
+    },
+    "SR Employee Document": {
+      "actions": [],
+      "doctype": "DocType",
+      "editable_grid": 1,
+      "engine": "InnoDB",
+      "field_order": [
+        "document_type",
+        "document_number",
+        "document_file",
+        "issue_date",
+        "expiry_date",
+        "verification_status",
+        "verified_by",
+        "verified_on"
+      ],
+      "fields": [
+        {
+          "fieldname": "document_type",
+          "fieldtype": "Select",
+          "in_list_view": 1,
+          "label": "Document Type",
+          "options": "Resume\nIdentity Proof\nAddress Proof\nEducation\nExperience\nEmployment Contract\nOther",
+          "reqd": 1
+        },
+        {
+          "fieldname": "document_number",
+          "fieldtype": "Data",
+          "label": "Document Number"
+        },
+        {
+          "fieldname": "document_file",
+          "fieldtype": "Attach",
+          "in_list_view": 1,
+          "label": "Private File",
+          "reqd": 1
+        },
+        {
+          "fieldname": "issue_date",
+          "fieldtype": "Date",
+          "label": "Issue Date"
+        },
+        {
+          "fieldname": "expiry_date",
+          "fieldtype": "Date",
+          "label": "Expiry Date"
+        },
+        {
+          "default": "Pending",
+          "fieldname": "verification_status",
+          "fieldtype": "Select",
+          "in_list_view": 1,
+          "label": "Verification Status",
+          "options": "Pending\nVerified\nRejected"
+        },
+        {
+          "fieldname": "verified_by",
+          "fieldtype": "Link",
+          "label": "Verified By",
+          "options": "User",
+          "read_only": 1
+        },
+        {
+          "fieldname": "verified_on",
+          "fieldtype": "Datetime",
+          "label": "Verified On",
+          "read_only": 1
+        }
+      ],
+      "istable": 1,
+      "links": [],
+      "module": "SR HRMS",
+      "name": "SR Employee Document",
+      "permissions": []
+    },
+    "SR Employee Company History": {
+      "actions": [],
+      "doctype": "DocType",
+      "editable_grid": 0,
+      "engine": "InnoDB",
+      "field_order": [
+        "company",
+        "employee_code",
+        "department",
+        "designation",
+        "work_location",
+        "employee_grade",
+        "employment_type",
+        "reports_to",
+        "confirmation_date",
+        "probation_end_date",
+        "contract_end_date",
+        "from_date",
+        "to_date",
+        "transfer",
+        "reason"
+      ],
+      "fields": [
+        {
+          "fieldname": "company",
+          "fieldtype": "Link",
+          "ignore_user_permissions": 1,
+          "in_list_view": 1,
+          "label": "Company",
+          "options": "Company",
+          "read_only": 1,
+          "reqd": 1
+        },
+        {
+          "fieldname": "employee_code",
+          "fieldtype": "Data",
+          "in_list_view": 1,
+          "label": "Employee HRO Code",
+          "read_only": 1,
+          "reqd": 1
+        },
+        {
+          "fieldname": "department",
+          "fieldtype": "Link",
+          "ignore_user_permissions": 1,
+          "label": "Department",
+          "options": "Department",
+          "read_only": 1
+        },
+        {
+          "fieldname": "designation",
+          "fieldtype": "Link",
+          "ignore_user_permissions": 1,
+          "in_list_view": 1,
+          "label": "Designation",
+          "options": "Designation",
+          "read_only": 1
+        },
+        {
+          "fieldname": "work_location",
+          "fieldtype": "Link",
+          "ignore_user_permissions": 1,
+          "label": "Branch",
+          "options": "Branch",
+          "read_only": 1
+        },
+        {
+          "fieldname": "employee_grade",
+          "fieldtype": "Link",
+          "ignore_user_permissions": 1,
+          "label": "Employee Grade",
+          "options": "Employee Grade",
+          "read_only": 1
+        },
+        {
+          "fieldname": "employment_type",
+          "fieldtype": "Link",
+          "ignore_user_permissions": 1,
+          "label": "Employment Type",
+          "options": "Employment Type",
+          "read_only": 1
+        },
+        {
+          "fieldname": "reports_to",
+          "fieldtype": "Link",
+          "ignore_user_permissions": 1,
+          "label": "Reported To",
+          "options": "Employee",
+          "read_only": 1
+        },
+        {
+          "fieldname": "confirmation_date",
+          "fieldtype": "Date",
+          "label": "Confirmation Date",
+          "read_only": 1
+        },
+        {
+          "fieldname": "probation_end_date",
+          "fieldtype": "Date",
+          "label": "Probation End Date",
+          "read_only": 1
+        },
+        {
+          "fieldname": "contract_end_date",
+          "fieldtype": "Date",
+          "label": "Contract End Date",
+          "read_only": 1
+        },
+        {
+          "fieldname": "from_date",
+          "fieldtype": "Date",
+          "in_list_view": 1,
+          "label": "From Date",
+          "read_only": 1,
+          "reqd": 1
+        },
+        {
+          "fieldname": "to_date",
+          "fieldtype": "Date",
+          "in_list_view": 1,
+          "label": "To Date",
+          "read_only": 1,
+          "reqd": 1
+        },
+        {
+          "fieldname": "transfer",
+          "fieldtype": "Link",
+          "ignore_user_permissions": 1,
+          "label": "Transfer",
+          "options": "Employee Transfer",
+          "read_only": 1,
+          "reqd": 1
+        },
+        {
+          "fieldname": "reason",
+          "fieldtype": "Small Text",
+          "label": "Reason",
+          "read_only": 1
+        }
+      ],
+      "istable": 1,
+      "links": [],
+      "module": "SR HRMS",
+      "name": "SR Employee Company History",
+      "permissions": []
+    }
+  },
+  "child_mappings": {
+    "education": {
+      "qualification": "qualification",
+      "specialization": "maj_opt_subj",
+      "institution": "school_univ",
+      "university": "custom_sr_university",
+      "from_year": "custom_sr_from_year",
+      "to_year": "year_of_passing",
+      "score": "class_per",
+      "document": "custom_sr_document"
+    },
+    "previous_experience": {
+      "employer": "company_name",
+      "designation": "designation",
+      "from_date": "custom_sr_from_date",
+      "to_date": "custom_sr_to_date",
+      "reason_for_leaving": "custom_sr_reason_for_leaving",
+      "document": "custom_sr_document"
+    }
+  },
+  "child_extensions": {
+    "Employee Education": [
+      {
+        "fieldtype": "Data",
+        "label": "University / Board",
+        "fieldname": "custom_sr_university",
+        "reqd": 0
+      },
+      {
+        "fieldtype": "Int",
+        "label": "From Year",
+        "fieldname": "custom_sr_from_year",
+        "reqd": 0
+      },
+      {
+        "fieldtype": "Attach",
+        "label": "Private Document",
+        "fieldname": "custom_sr_document",
+        "reqd": 0
+      }
+    ],
+    "Employee External Work History": [
+      {
+        "fieldtype": "Date",
+        "label": "From Date",
+        "fieldname": "custom_sr_from_date",
+        "reqd": 0
+      },
+      {
+        "fieldtype": "Date",
+        "label": "To Date",
+        "fieldname": "custom_sr_to_date",
+        "reqd": 0
+      },
+      {
+        "fieldtype": "Small Text",
+        "label": "Reason for Leaving",
+        "fieldname": "custom_sr_reason_for_leaving",
+        "reqd": 0
+      },
+      {
+        "fieldtype": "Attach",
+        "label": "Private Experience Letter",
+        "fieldname": "custom_sr_document",
+        "reqd": 0
+      }
+    ]
+  },
+  "mandatory_native_fields_to_resolve": [
+    "naming_series",
+    "gender",
+    "status"
+  ],
+  "review_required": [
+    {
+      "field": "addresses",
+      "blocker": "Review native child-table equivalence before installing supporting table"
+    },
+    {
+      "field": "emergency_contacts",
+      "blocker": "Review native child-table equivalence before installing supporting table"
+    },
+    {
+      "field": "dependants",
+      "blocker": "Review native child-table equivalence before installing supporting table"
+    },
+    {
+      "field": "employee_documents",
+      "blocker": "Review native child-table equivalence before installing supporting table"
+    },
+    {
+      "field": "company_history",
+      "blocker": "Review native child-table equivalence before installing supporting table"
+    },
+    {
+      "field": "status",
+      "blocker": "Define native lifecycle for Pending Onboarding and On Leave; never silently activate"
+    },
+    {
+      "field": "login_email",
+      "blocker": "Rewire automatic login provisioning and prevent duplicate employee creation"
+    },
+    {
+      "field": "gender",
+      "blocker": "Map UI choices to installed Gender master values without inventing a value"
+    },
+    {
+      "field": "company",
+      "blocker": "Require explicit HRO-to-standard company ID mapping and single-company permissions"
+    }
+  ],
+  "ready_for_activation": false,
+  "writes_performed": 0,
+  "ui_layout": {
+    "field_order": [
+      "profile_tab",
+      "identity_section",
+      "identity_primary_column",
+      "employee_code",
+      "company",
+      "status",
+      "identity_secondary_column",
+      "image",
+      "login_email",
+      "user_id",
+      "name_section",
+      "name_primary_column",
+      "first_name",
+      "middle_name",
+      "last_name",
+      "preferred_name",
+      "full_name",
+      "father_name",
+      "name_secondary_column",
+      "date_of_birth",
+      "gender",
+      "marital_status",
+      "blood_group",
+      "nationality",
+      "contact_section",
+      "contact_primary_column",
+      "company_email",
+      "personal_email",
+      "contact_secondary_column",
+      "mobile_no",
+      "alternate_mobile_no",
+      "addresses_section",
+      "addresses_column",
+      "addresses",
+      "employment_tab",
+      "employment_section",
+      "employment_primary_column",
+      "department",
+      "designation",
+      "work_location",
+      "employee_grade",
+      "employment_type",
+      "manager",
+      "reports_to",
+      "employment_dates_column",
+      "original_joining_date",
+      "current_company_joining_date",
+      "confirmation_date",
+      "probation_end_date",
+      "contract_end_date",
+      "notice_period_days",
+      "lifecycle_section",
+      "lifecycle_primary_column",
+      "resignation_date",
+      "last_working_date",
+      "relieving_date",
+      "lifecycle_secondary_column",
+      "retirement_date",
+      "exit_reason",
+      "payment_tab",
+      "payment_summary_section",
+      "payment_summary_column",
+      "payment_mode",
+      "bank_account_masked",
+      "payment_sensitive_section",
+      "bank_primary_column",
+      "account_holder_name",
+      "bank_name",
+      "bank_branch",
+      "bank_account_type",
+      "bank_secondary_column",
+      "bank_account_number",
+      "ifsc",
+      "cancelled_cheque",
+      "statutory_summary_section",
+      "statutory_summary_primary_column",
+      "pan_masked",
+      "aadhaar_masked",
+      "uan_masked",
+      "statutory_summary_secondary_column",
+      "pf_member_id_masked",
+      "esic_ip_number_masked",
+      "statutory_sensitive_section",
+      "statutory_sensitive_primary_column",
+      "pan_number",
+      "aadhaar_number",
+      "uan",
+      "statutory_sensitive_secondary_column",
+      "pf_member_id",
+      "esic_ip_number",
+      "family_tab",
+      "family_section",
+      "family_column",
+      "emergency_contacts",
+      "dependants",
+      "background_section",
+      "background_column",
+      "education",
+      "previous_experience",
+      "employee_documents",
+      "history_tab",
+      "history_section",
+      "history_column",
+      "company_history"
+    ],
+    "layout_fields": [
+      {
+        "fieldname": "profile_tab",
+        "fieldtype": "Tab Break",
+        "label": "Profile"
+      },
+      {
+        "fieldname": "identity_section",
+        "fieldtype": "Section Break",
+        "label": "Identity"
+      },
+      {
+        "fieldname": "identity_primary_column",
+        "fieldtype": "Column Break"
+      },
+      {
+        "fieldname": "identity_secondary_column",
+        "fieldtype": "Column Break"
+      },
+      {
+        "fieldname": "name_section",
+        "fieldtype": "Section Break",
+        "label": "Personal Details"
+      },
+      {
+        "fieldname": "name_primary_column",
+        "fieldtype": "Column Break"
+      },
+      {
+        "fieldname": "name_secondary_column",
+        "fieldtype": "Column Break"
+      },
+      {
+        "fieldname": "contact_section",
+        "fieldtype": "Section Break",
+        "label": "Contact and Addresses"
+      },
+      {
+        "fieldname": "contact_primary_column",
+        "fieldtype": "Column Break"
+      },
+      {
+        "fieldname": "contact_secondary_column",
+        "fieldtype": "Column Break"
+      },
+      {
+        "fieldname": "addresses_section",
+        "fieldtype": "Section Break",
+        "label": "Addresses"
+      },
+      {
+        "fieldname": "addresses_column",
+        "fieldtype": "Column Break"
+      },
+      {
+        "fieldname": "employment_tab",
+        "fieldtype": "Tab Break",
+        "label": "Employment"
+      },
+      {
+        "fieldname": "employment_section",
+        "fieldtype": "Section Break",
+        "label": "Current Employment"
+      },
+      {
+        "fieldname": "employment_primary_column",
+        "fieldtype": "Column Break"
+      },
+      {
+        "fieldname": "employment_dates_column",
+        "fieldtype": "Column Break"
+      },
+      {
+        "fieldname": "lifecycle_section",
+        "fieldtype": "Section Break",
+        "label": "Lifecycle"
+      },
+      {
+        "fieldname": "lifecycle_primary_column",
+        "fieldtype": "Column Break"
+      },
+      {
+        "fieldname": "lifecycle_secondary_column",
+        "fieldtype": "Column Break"
+      },
+      {
+        "fieldname": "payment_tab",
+        "fieldtype": "Tab Break",
+        "label": "Bank and Statutory"
+      },
+      {
+        "fieldname": "payment_summary_section",
+        "fieldtype": "Section Break",
+        "label": "Payment Summary"
+      },
+      {
+        "fieldname": "payment_summary_column",
+        "fieldtype": "Column Break"
+      },
+      {
+        "fieldname": "payment_sensitive_section",
+        "fieldtype": "Section Break",
+        "label": "Restricted Bank Details",
+        "permlevel": 1
+      },
+      {
+        "fieldname": "bank_primary_column",
+        "fieldtype": "Column Break",
+        "permlevel": 1
+      },
+      {
+        "fieldname": "bank_secondary_column",
+        "fieldtype": "Column Break",
+        "permlevel": 1
+      },
+      {
+        "fieldname": "statutory_summary_section",
+        "fieldtype": "Section Break",
+        "label": "Statutory Summary"
+      },
+      {
+        "fieldname": "statutory_summary_primary_column",
+        "fieldtype": "Column Break"
+      },
+      {
+        "fieldname": "statutory_summary_secondary_column",
+        "fieldtype": "Column Break"
+      },
+      {
+        "fieldname": "statutory_sensitive_section",
+        "fieldtype": "Section Break",
+        "label": "Restricted Indian Statutory Details",
+        "permlevel": 1
+      },
+      {
+        "fieldname": "statutory_sensitive_primary_column",
+        "fieldtype": "Column Break",
+        "permlevel": 1
+      },
+      {
+        "fieldname": "statutory_sensitive_secondary_column",
+        "fieldtype": "Column Break",
+        "permlevel": 1
+      },
+      {
+        "fieldname": "family_tab",
+        "fieldtype": "Tab Break",
+        "label": "Family and Background"
+      },
+      {
+        "fieldname": "family_section",
+        "fieldtype": "Section Break",
+        "label": "Emergency Contacts and Dependants"
+      },
+      {
+        "fieldname": "family_column",
+        "fieldtype": "Column Break"
+      },
+      {
+        "fieldname": "background_section",
+        "fieldtype": "Section Break",
+        "label": "Background and Documents"
+      },
+      {
+        "fieldname": "background_column",
+        "fieldtype": "Column Break"
+      },
+      {
+        "fieldname": "history_tab",
+        "fieldtype": "Tab Break",
+        "label": "Company History"
+      },
+      {
+        "fieldname": "history_section",
+        "fieldtype": "Section Break",
+        "label": "Company Employment History"
+      },
+      {
+        "fieldname": "history_column",
+        "fieldtype": "Column Break"
+      }
+    ]
+  }
+}

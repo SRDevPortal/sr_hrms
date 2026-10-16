@@ -1,1 +1,1 @@
-"""Company HRO-isolated query and document authorization policies."""
+"""Company-isolated query and document authorization policies."""

@@ -2,7 +2,7 @@ import frappe
 
 
 def settings():
-    return frappe.get_single('HR Email Settings HRO')
+    return frappe.get_single('HR Email Settings')
 
 
 def context(employee=None):

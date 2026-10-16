@@ -10,12 +10,12 @@ from sr_hrms.tests.shared.factories import create_company, create_company_master
 class TestAttendance(FrappeTestCase):
     def setUp(self):
         frappe.set_user("Administrator")
-        self.company = create_company("Attendance HRO")
+        self.company = create_company("Attendance")
         self.masters = create_company_masters(self.company)
         self.employee = create_employee(self.company, self.masters)
         self.policy = frappe.get_doc(
             {
-                "doctype": "Attendance Policy HRO",
+                "doctype": "Attendance Policy",
                 "policy_name": "Test Standard Policy",
                 "company": self.company.name,
                 "minimum_hours_present": 8,
@@ -24,7 +24,7 @@ class TestAttendance(FrappeTestCase):
         ).insert(ignore_permissions=True)
         self.shift = frappe.get_doc(
             {
-                "doctype": "Shift Type HRO",
+                "doctype": "Shift Type",
                 "shift_name": "Test General Shift",
                 "company": self.company.name,
                 "attendance_policy": self.policy.name,
@@ -38,7 +38,7 @@ class TestAttendance(FrappeTestCase):
         working_days = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday"}
         return frappe.get_doc(
             {
-                "doctype": "Work Schedule HRO",
+                "doctype": "Work Schedule",
                 "schedule_name": name,
                 "company": self.company.name,
                 "schedule_type": "Weekly",
@@ -74,7 +74,7 @@ class TestAttendance(FrappeTestCase):
     def test_overlapping_work_schedule_assignment_is_rejected(self):
         frappe.get_doc(
             {
-                "doctype": "Work Schedule Assignment HRO",
+                "doctype": "Work Schedule Assignment",
                 "employee": self.employee.name,
                 "work_schedule": self.schedule.name,
                 "from_date": today(),
@@ -84,7 +84,7 @@ class TestAttendance(FrappeTestCase):
         with self.assertRaises(frappe.ValidationError):
             frappe.get_doc(
                 {
-                    "doctype": "Work Schedule Assignment HRO",
+                    "doctype": "Work Schedule Assignment",
                     "employee": self.employee.name,
                     "work_schedule": self.schedule.name,
                     "from_date": add_days(today(), 1),
@@ -93,10 +93,10 @@ class TestAttendance(FrappeTestCase):
             ).insert(ignore_permissions=True)
 
     def test_cross_company_shift_is_rejected(self):
-        other_company = create_company("Other Attendance HRO")
+        other_company = create_company("Other Attendance")
         other_policy = frappe.get_doc(
             {
-                "doctype": "Attendance Policy HRO",
+                "doctype": "Attendance Policy",
                 "policy_name": "Other Policy",
                 "company": other_company.name,
                 "minimum_hours_present": 8,
@@ -105,7 +105,7 @@ class TestAttendance(FrappeTestCase):
         ).insert(ignore_permissions=True)
         other_shift = frappe.get_doc(
             {
-                "doctype": "Shift Type HRO",
+                "doctype": "Shift Type",
                 "shift_name": "Other Shift",
                 "company": other_company.name,
                 "attendance_policy": other_policy.name,
@@ -116,7 +116,7 @@ class TestAttendance(FrappeTestCase):
         with self.assertRaises(frappe.ValidationError):
             frappe.get_doc(
                 {
-                    "doctype": "Shift Assignment HRO",
+                    "doctype": "Shift Assignment",
                     "employee": self.employee.name,
                     "shift_type": other_shift.name,
                     "from_date": today(),
@@ -125,7 +125,7 @@ class TestAttendance(FrappeTestCase):
 
     def test_one_attendance_per_employee_and_date(self):
         values = {
-            "doctype": "Attendance HRO",
+            "doctype": "Attendance",
             "employee": self.employee.name,
             "attendance_date": today(),
             "attendance_status": "Present",
@@ -139,7 +139,7 @@ class TestAttendance(FrappeTestCase):
     def test_checkin_title_displays_time_and_log_type(self):
         checkin = frappe.get_doc(
             {
-                "doctype": "Employee Checkin HRO",
+                "doctype": "Employee Checkin",
                 "employee": self.employee.name,
                 "time": f"{today()} 09:05:00",
                 "log_type": "IN",
@@ -154,14 +154,14 @@ class TestAttendance(FrappeTestCase):
         close_attendance_period(period)
 
     def test_closed_period_blocks_attendance(self):
-        frappe.get_doc({"doctype": "Attendance HRO", "employee": self.employee.name,
+        frappe.get_doc({"doctype": "Attendance", "employee": self.employee.name,
                         "attendance_date": today(), "attendance_status": "Present", "source": "Manual",
                         "processing_status": "Processed"}).insert()
-        frappe.get_doc({"doctype": "Work Schedule Assignment HRO", "employee": self.employee.name,
+        frappe.get_doc({"doctype": "Work Schedule Assignment", "employee": self.employee.name,
                         "work_schedule": self.schedule.name, "from_date": get_first_day(today())}).insert()
         period = frappe.get_doc(
             {
-                "doctype": "Attendance Period HRO",
+                "doctype": "Attendance Period",
                 "period_name": "Test Current Period",
                 "company": self.company.name,
                 "from_date": today(),
@@ -170,7 +170,7 @@ class TestAttendance(FrappeTestCase):
         ).insert(ignore_permissions=True)
         frappe.get_doc(
             {
-                "doctype": "Attendance Processing Log HRO",
+                "doctype": "Attendance Processing Log",
                 "company": self.company.name,
                 "from_date": period.from_date,
                 "to_date": period.to_date,
@@ -182,12 +182,12 @@ class TestAttendance(FrappeTestCase):
         ).insert(ignore_permissions=True)
         self._close_period(period)
         with self.assertRaises(frappe.ValidationError):
-            frappe.get_doc({"doctype": "Employee Checkin HRO", "employee": self.employee.name,
+            frappe.get_doc({"doctype": "Employee Checkin", "employee": self.employee.name,
                             "time": f"{today()} 18:00:00", "log_type": "OUT"}).insert()
         with self.assertRaises(frappe.ValidationError):
             frappe.get_doc(
                 {
-                    "doctype": "Attendance HRO",
+                    "doctype": "Attendance",
                     "employee": self.employee.name,
                     "attendance_date": today(),
                     "attendance_status": "Present",
@@ -197,14 +197,14 @@ class TestAttendance(FrappeTestCase):
             ).insert(ignore_permissions=True)
 
     def test_period_close_blocks_pending_request_and_reopen_requires_reason(self):
-        frappe.get_doc({"doctype": "Attendance HRO", "employee": self.employee.name,
+        frappe.get_doc({"doctype": "Attendance", "employee": self.employee.name,
                         "attendance_date": today(), "attendance_status": "Present", "source": "Manual",
                         "processing_status": "Processed"}).insert()
-        frappe.get_doc({"doctype": "Work Schedule Assignment HRO", "employee": self.employee.name,
+        frappe.get_doc({"doctype": "Work Schedule Assignment", "employee": self.employee.name,
                         "work_schedule": self.schedule.name, "from_date": get_first_day(today())}).insert()
         request = frappe.get_doc(
             {
-                "doctype": "Attendance Request HRO",
+                "doctype": "Attendance Request",
                 "employee": self.employee.name,
                 "request_type": "Work From Home",
                 "from_date": today(),
@@ -215,7 +215,7 @@ class TestAttendance(FrappeTestCase):
         request.submit_for_approval()
         period = frappe.get_doc(
             {
-                "doctype": "Attendance Period HRO",
+                "doctype": "Attendance Period",
                 "period_name": "Pending Request Period",
                 "company": self.company.name,
                 "from_date": today(),
@@ -224,7 +224,7 @@ class TestAttendance(FrappeTestCase):
         ).insert(ignore_permissions=True)
         frappe.get_doc(
             {
-                "doctype": "Attendance Processing Log HRO",
+                "doctype": "Attendance Processing Log",
                 "company": self.company.name,
                 "from_date": period.from_date,
                 "to_date": period.to_date,
@@ -267,10 +267,10 @@ class TestAttendance(FrappeTestCase):
 
     def test_period_day_batches_failure_retry_and_duplicate_delivery(self):
         from sr_hrms.services.attendance.period_processing import process_day
-        period = frappe.get_doc(dict(doctype='Attendance Period HRO', company=self.company.name,
+        period = frappe.get_doc(dict(doctype='Attendance Period', company=self.company.name,
             period_name='Batch test', from_date=add_days(today(), -2), to_date=add_days(today(), -1))).insert()
         def completed(*args, **kwargs):
-            return frappe.get_doc(dict(doctype='Attendance Processing Log HRO', company=self.company.name,
+            return frappe.get_doc(dict(doctype='Attendance Processing Log', company=self.company.name,
                 from_date=args[1], to_date=args[2], trigger_type='Manual', status='Completed',
                 started_on=frappe.utils.now_datetime())).insert().name
         with patch('frappe.enqueue') as enqueue:
@@ -307,9 +307,9 @@ class TestAttendance(FrappeTestCase):
 
     def test_period_retries_legacy_stuck_job_and_blocks_closing_writes(self):
         from sr_hrms.services.attendance.rules import ensure_period_is_open
-        period = frappe.get_doc(dict(doctype='Attendance Period HRO', company=self.company.name,
+        period = frappe.get_doc(dict(doctype='Attendance Period', company=self.company.name,
             period_name='Legacy timeout', from_date=add_days(today(), -1), to_date=add_days(today(), -1))).insert()
-        frappe.db.set_value('Attendance Period HRO', period.name, 'status', 'Processing')
+        frappe.db.set_value('Attendance Period', period.name, 'status', 'Processing')
         period.reload()
         with patch('frappe.enqueue'), patch('sr_hrms.services.attendance.period_processing.get_job_status', return_value='failed'):
             period.close_period()

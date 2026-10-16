@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe import _
 from frappe.utils import add_days, flt, get_datetime, get_time, getdate, now_datetime, today
 
@@ -42,18 +43,18 @@ def run_attendance_processing(
     employee=None,
     trigger_type="Manual",
 ):
-    """Create or recalculate one auditable Attendance HRO record per employee and date."""
+    """Create or recalculate one auditable Attendance record per employee and date."""
     to_date = to_date or from_date
     validate_date_range(from_date, to_date)
     start = getdate(from_date)
     end = getdate(to_date)
     if end > getdate(today()):
-        frappe.throw(_("Attendance HRO cannot be processed for a future date."))
+        frappe.throw(_("Attendance cannot be processed for a future date."))
 
     attempts = _attendance_attempts(company, start, end, employee)
-    processing_log = frappe.get_doc(
+    processing_log = employee_gateway.get_doc(
         {
-            "doctype": "Attendance Processing Log HRO",
+            "doctype": "Attendance Processing Log",
             "company": company,
             "from_date": start,
             "to_date": end,
@@ -82,7 +83,7 @@ def run_attendance_processing(
                     employee_name,
                     attendance_date,
                     "Missing Punch",
-                    "Attendance HRO was created as an exception and requires review.",
+                    "Attendance was created as an exception and requires review.",
                 )
             else:
                 processing_log.successful_count = (processing_log.successful_count or 0) + 1
@@ -114,27 +115,27 @@ def process_employee_attendance(employee, attendance_date, processing_log=None):
         return "skipped"
     ensure_period_is_open(company, attendance_date)
 
-    existing_name = frappe.db.get_value(
-        "Attendance HRO",
+    existing_name = employee_gateway.get_value(
+        "Attendance",
         {"employee": employee, "attendance_date": attendance_date},
         "name",
     )
     if existing_name:
-        existing = frappe.get_doc("Attendance HRO", existing_name)
+        existing = employee_gateway.get_doc("Attendance", existing_name)
         if existing.processing_status in PROTECTED_PROCESSING_STATUSES or existing.source == "Manual":
             return "skipped"
     else:
-        existing = frappe.new_doc("Attendance HRO")
+        existing = frappe.new_doc("Attendance")
 
     schedule_assignment = _effective_assignment(
-        "Work Schedule Assignment HRO", employee, company, attendance_date
+        "Work Schedule Assignment", employee, company, attendance_date
     )
     if not schedule_assignment:
-        frappe.throw(_("No active Work Schedule Assignment HRO exists."))
-    schedule = frappe.get_doc("Work Schedule HRO", schedule_assignment.work_schedule)
+        frappe.throw(_("No active Work Schedule Assignment exists."))
+    schedule = employee_gateway.get_doc("Work Schedule", schedule_assignment.work_schedule)
     schedule_day = _schedule_day(schedule, schedule_assignment.from_date, attendance_date)
     if not schedule_day:
-        frappe.throw(_("Work Schedule HRO has no row for this cycle week and day."))
+        frappe.throw(_("Work Schedule has no row for this cycle week and day."))
 
     values = frappe._dict(
         employee=employee,
@@ -162,7 +163,7 @@ def process_employee_attendance(employee, attendance_date, processing_log=None):
 
     if request:
         values.attendance_status = "Half Day" if request.half_day else ("Holiday HRO" if request.request_type == "NH" else "Present" if request.request_type in {"Party", "DH"} else request.request_type)
-        values.source = "Attendance Request HRO"
+        values.source = "Attendance Request"
         values.attendance_request = request.name
         values.remarks = f"Applied approved {request.request_type} request."
     elif leave:
@@ -172,17 +173,17 @@ def process_employee_attendance(employee, attendance_date, processing_log=None):
     else:
         off_day = ("Holiday HRO" if _is_holiday(schedule.holiday_list, attendance_date)
                    else "Weekly Off" if not schedule_day.is_working_day else None)
-        shift_assignment = _effective_assignment("Shift Assignment HRO", employee, company, attendance_date)
+        shift_assignment = _effective_assignment("Shift Assignment", employee, company, attendance_date)
         values.shift_type = (
             shift_assignment.shift_type
             if shift_assignment
             else schedule_day.shift_type or schedule.default_shift_type
         )
         if not values.shift_type and (not off_day or regularization):
-            frappe.throw(_("No Shift Type HRO is assigned for this working day."))
+            frappe.throw(_("No Shift Type is assigned for this working day."))
         if values.shift_type:
-            shift = frappe.get_doc("Shift Type HRO", values.shift_type)
-            policy = frappe.get_doc("Attendance Policy HRO", shift.attendance_policy)
+            shift = employee_gateway.get_doc("Shift Type", values.shift_type)
+            policy = employee_gateway.get_doc("Attendance Policy", shift.attendance_policy)
             calculation = _calculate_from_punches(
                 employee, company, attendance_date, shift, policy, regularization,
                 expected_working_hours=schedule_day.expected_working_hours,
@@ -215,7 +216,7 @@ def process_employee_attendance(employee, attendance_date, processing_log=None):
 
 def process_recent_attendance():
     """Hourly scheduler entry point; devices can also enqueue targeted ranges."""
-    for company in frappe.get_all("Company HRO", filters={"disabled": 0}, pluck="name"):
+    for company in employee_gateway.get_all("Company", filters={"disabled": 0}, pluck="name"):
         for attendance_date in (add_days(today(), -1), today()):
             frappe.enqueue(
                 "sr_hrms.services.attendance.processor.run_attendance_processing",
@@ -235,18 +236,18 @@ def _attendance_attempts(company, start, end, employee=None):
     Pending onboarding without a joining date is not employed attendance coverage.
     Historical company windows still apply to transferred/exited employees.
     """
-    history = frappe.get_all('Employee Company History HRO',
+    history = employee_gateway.get_all('Employee Company History HRO',
         filters={'from_date': ['<=', end], 'to_date': ['>=', start],
                  **({'parent': employee} if employee else {})},
         fields=['parent', 'company', 'from_date', 'to_date'], order_by='from_date desc',
         limit_page_length=0)
     names = {h.parent for h in history if h.company == company}
     if employee:
-        employees = frappe.get_all('Employee HRO', filters={'name': employee},
+        employees = employee_gateway.get_all('Employee HRO', filters={'name': employee},
             fields=['name', 'company', 'current_company_joining_date', 'original_joining_date',
                     'last_working_date', 'status'], limit_page_length=0)
     else:
-        employees = frappe.get_all('Employee HRO',
+        employees = employee_gateway.get_all('Employee HRO',
             or_filters={'company': company, 'name': ['in', list(names) or ['']]},
             fields=['name', 'company', 'current_company_joining_date', 'original_joining_date',
                     'last_working_date', 'status'], limit_page_length=0)
@@ -275,7 +276,7 @@ def _employees_for_company_dates(company, start, end, employee=None):
     if employee:
         return [employee]
     names = set(
-        frappe.get_all(
+        employee_gateway.get_all(
             "Employee HRO",
             filters={"company": company},
             pluck="name",
@@ -283,7 +284,7 @@ def _employees_for_company_dates(company, start, end, employee=None):
         )
     )
     names.update(
-        frappe.get_all(
+        employee_gateway.get_all(
             "Employee Company History HRO",
             filters={
                 "company": company,
@@ -298,14 +299,15 @@ def _employees_for_company_dates(company, start, end, employee=None):
 
 
 def _effective_assignment(doctype, employee, company, attendance_date):
-    assignment_field = "work_schedule" if doctype == "Work Schedule Assignment HRO" else "shift_type"
-    rows = frappe.get_all(
+    assignment_field = "work_schedule" if doctype == "Work Schedule Assignment" else "shift_type"
+    rows = employee_gateway.get_all(
         doctype,
         filters={
             "employee": employee,
             "company": company,
             "status": "Active",
             "from_date": ["<=", attendance_date],
+            **({"docstatus": 1} if doctype == "Shift Assignment" else {}),
         },
         fields=["name", "from_date", "to_date", assignment_field],
         order_by="from_date desc",
@@ -336,16 +338,16 @@ def _is_holiday(holiday_list, attendance_date):
     if not holiday_list:
         return False
     return bool(
-        frappe.db.exists(
-            "Holiday HRO",
+        employee_gateway.exists(
+            "Holiday",
             {"parent": holiday_list, "holiday_date": attendance_date, "holiday_type": ["!=", "Optional"]},
         )
     )
 
 
 def _approved_attendance_request(employee, attendance_date):
-    rows = frappe.get_all(
-        "Attendance Request HRO",
+    rows = employee_gateway.get_all(
+        "Attendance Request",
         filters={
             "employee": employee,
             "status": ["in", ["Approved", "Applied"]],
@@ -356,19 +358,19 @@ def _approved_attendance_request(employee, attendance_date):
         limit_page_length=2,
     )
     if len(rows) > 1:
-        frappe.throw(_("Multiple approved Attendance HRO Requests overlap this date."))
+        frappe.throw(_("Multiple approved Attendance Requests overlap this date."))
     if not rows:
         return None
     row = rows[0]
     row.half_day = bool(row.half_day and getdate(row.half_day_date) == attendance_date)
     if row.request_type not in PAYABLE_REQUEST_TYPES:
-        frappe.throw(_("Attendance Request HRO type is not supported by the processor."))
+        frappe.throw(_("Attendance Request type is not supported by the processor."))
     return row
 
 
 def _approved_leave(employee, attendance_date):
-    rows = frappe.get_all(
-        "Leave Application HRO",
+    rows = employee_gateway.get_all(
+        "Leave Application",
         filters={
             "employee": employee,
             "status": "Approved",
@@ -390,8 +392,8 @@ def _approved_leave(employee, attendance_date):
 
 
 def _approved_regularization(employee, attendance_date):
-    name = frappe.db.get_value(
-        "Attendance Regularization HRO",
+    name = employee_gateway.get_value(
+        "Attendance Regularization",
         {
             "employee": employee,
             "attendance_date": attendance_date,
@@ -399,13 +401,13 @@ def _approved_regularization(employee, attendance_date):
         },
         "name",
     )
-    return frappe.get_doc("Attendance Regularization HRO", name) if name else None
+    return employee_gateway.get_doc("Attendance Regularization", name) if name else None
 
 
 def _calculate_from_punches(employee, company, attendance_date, shift, policy, regularization, expected_working_hours=None):
     shift_start, shift_end, window_start, window_end = _shift_window(attendance_date, shift)
-    checkins = frappe.get_all(
-        "Employee Checkin HRO",
+    checkins = employee_gateway.get_all(
+        "Employee Checkin",
         filters={
             "employee": employee,
             "company": company,
@@ -448,7 +450,7 @@ def _calculate_from_punches(employee, company, attendance_date, shift, policy, r
             "overtime_minutes": 0,
             "source": source,
             "processing_status": processing_status,
-            "remarks": ("Attendance HRO pending: shift or late-punch window is still open." if pending else
+            "remarks": ("Attendance pending: shift or late-punch window is still open." if pending else
                         "No IN or OUT punches recorded after the shift's punch window closed." if no_punches else
                         "Incomplete or invalid IN/OUT punches. HR HRO review is required."),
         }
@@ -492,8 +494,8 @@ def _shift_window(attendance_date, shift):
     shift_end = datetime.combine(attendance_date, end_time)
     if shift.is_overnight_shift or shift_end <= shift_start:
         shift_end += timedelta(days=1)
-    window_start = shift_start - timedelta(minutes=shift.begin_checkin_before_shift_minutes or 0)
-    window_end = shift_end + timedelta(minutes=shift.allow_checkin_after_shift_minutes or 0)
+    window_start = shift_start - timedelta(minutes=shift.begin_check_in_before_shift_start_time or 0)
+    window_end = shift_end + timedelta(minutes=shift.allow_check_out_after_shift_end_time or 0)
     return shift_start, shift_end, window_start, window_end
 
 
@@ -562,8 +564,8 @@ def _error_type(exc):
 
 
 def _mark_completed_requests(company, start, end):
-    names = frappe.get_all(
-        "Attendance Request HRO",
+    names = employee_gateway.get_all(
+        "Attendance Request",
         filters={
             "company": company,
             "status": "Approved",
@@ -574,10 +576,10 @@ def _mark_completed_requests(company, start, end):
         limit_page_length=0,
     )
     for name in names:
-        request = frappe.get_doc("Attendance Request HRO", name)
+        request = employee_gateway.get_doc("Attendance Request", name)
         expected = (getdate(request.to_date) - getdate(request.from_date)).days + 1
-        applied = frappe.db.count(
-            "Attendance HRO",
+        applied = employee_gateway.count(
+            "Attendance",
             {
                 "employee": request.employee,
                 "attendance_request": request.name,

@@ -1,0 +1,149 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "identity_section",
+  "shift_name",
+  "company",
+  "attendance_policy",
+  "disabled",
+  "timing_section",
+  "start_time",
+  "end_time",
+  "is_overnight_shift",
+  "window_column",
+  "begin_check_in_before_shift_start_time",
+  "allow_check_out_after_shift_end_time"
+ ],
+ "fields": [
+  {
+   "fieldname": "identity_section",
+   "fieldtype": "Section Break",
+   "label": "Shift Type"
+  },
+  {
+   "fieldname": "shift_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Shift Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "attendance_policy",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Attendance Policy",
+   "options": "Attendance Policy",
+   "reqd": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Disabled"
+  },
+  {
+   "fieldname": "timing_section",
+   "fieldtype": "Section Break",
+   "label": "Shift Timing"
+  },
+  {
+   "fieldname": "start_time",
+   "fieldtype": "Time",
+   "in_list_view": 1,
+   "label": "Start Time",
+   "reqd": 1
+  },
+  {
+   "fieldname": "end_time",
+   "fieldtype": "Time",
+   "in_list_view": 1,
+   "label": "End Time",
+   "reqd": 1
+  },
+  {
+   "fieldname": "is_overnight_shift",
+   "fieldtype": "Check",
+   "label": "Overnight Shift",
+   "read_only": 1
+  },
+  {
+   "fieldname": "window_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "120",
+   "fieldname": "begin_check_in_before_shift_start_time",
+   "fieldtype": "Int",
+   "label": "Begin Check-in Before Shift (Minutes)"
+  },
+  {
+   "default": "180",
+   "fieldname": "allow_check_out_after_shift_end_time",
+   "fieldtype": "Int",
+   "label": "Allow Check-in After Shift (Minutes)"
+  }
+ ],
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Shift Type",
+ "permissions": [
+  {
+   "role": "Employee HRO",
+   "read": 1,
+   "select": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR Manager HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "HR User HRO",
+   "select": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Admin HRO",
+   "select": 1,
+   "write": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "import": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  }
+ ],
+ "search_fields": "shift_name,company",
+ "show_title_field_in_link": 1,
+ "sort_field": "shift_name",
+ "sort_order": "ASC",
+ "title_field": "shift_name",
+ "track_changes": 1
+}

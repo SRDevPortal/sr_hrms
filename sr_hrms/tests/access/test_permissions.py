@@ -1,4 +1,5 @@
 import frappe
+from sr_hrms.services import employee_gateway
 from sr_hrms.tests.shared.base import FrappeTestCase
 
 from sr_hrms.tests.shared.factories import (
@@ -29,10 +30,10 @@ class TestCompanyPermissions(FrappeTestCase):
         frappe.clear_cache(user=hr_user.name)
         frappe.set_user(hr_user.name)
 
-        visible = frappe.get_list("Employee HRO", pluck="name")
+        visible = employee_gateway.get_list("Employee HRO", pluck="name")
         self.assertIn(self.employee_a.name, visible)
         self.assertNotIn(self.employee_b.name, visible)
-        self.assertFalse(frappe.has_permission("Employee HRO", doc=self.employee_b, user=hr_user.name))
+        self.assertFalse(employee_gateway.has_permission("Employee HRO", doc=self.employee_b, user=hr_user.name))
 
     def test_employee_can_only_read_own_profile(self):
         employee_user = create_user("Employee HRO")
@@ -42,10 +43,10 @@ class TestCompanyPermissions(FrappeTestCase):
         frappe.clear_cache(user=employee_user.name)
         frappe.set_user(employee_user.name)
 
-        visible = frappe.get_list("Employee HRO", pluck="name")
+        visible = employee_gateway.get_list("Employee HRO", pluck="name")
         self.assertEqual(visible, [self.employee_a.name])
         self.assertFalse(
-            frappe.has_permission("Employee HRO", ptype="write", doc=self.employee_a, user=employee_user.name)
+            employee_gateway.has_permission("Employee HRO", ptype="write", doc=self.employee_a, user=employee_user.name)
         )
 
     def test_employee_can_select_only_own_company_reference(self):
@@ -55,13 +56,13 @@ class TestCompanyPermissions(FrappeTestCase):
         frappe.clear_cache(user=employee_user.name)
 
         self.assertTrue(
-            frappe.has_permission("Company HRO", ptype="select", doc=self.company_a, user=employee_user.name)
+            employee_gateway.has_permission("Company", ptype="select", doc=self.company_a, user=employee_user.name)
         )
         self.assertFalse(
-            frappe.has_permission("Company HRO", ptype="select", doc=self.company_b, user=employee_user.name)
+            employee_gateway.has_permission("Company", ptype="select", doc=self.company_b, user=employee_user.name)
         )
         self.assertFalse(
-            frappe.has_permission("Company HRO", ptype="read", doc=self.company_a, user=employee_user.name)
+            employee_gateway.has_permission("Company", ptype="read", doc=self.company_a, user=employee_user.name)
         )
 
     def test_accounts_user_can_select_only_assigned_company_reference(self):
@@ -70,13 +71,13 @@ class TestCompanyPermissions(FrappeTestCase):
         frappe.clear_cache(user=accounts_user.name)
 
         self.assertTrue(
-            frappe.has_permission("Company HRO", ptype="select", doc=self.company_a, user=accounts_user.name)
+            employee_gateway.has_permission("Company", ptype="select", doc=self.company_a, user=accounts_user.name)
         )
         self.assertFalse(
-            frappe.has_permission("Company HRO", ptype="select", doc=self.company_b, user=accounts_user.name)
+            employee_gateway.has_permission("Company", ptype="select", doc=self.company_b, user=accounts_user.name)
         )
         self.assertFalse(
-            frappe.has_permission("Company HRO", ptype="read", doc=self.company_a, user=accounts_user.name)
+            employee_gateway.has_permission("Company", ptype="read", doc=self.company_a, user=accounts_user.name)
         )
 
     def test_second_company_permission_is_rejected(self):
@@ -88,9 +89,9 @@ class TestCompanyPermissions(FrappeTestCase):
     def test_payroll_rule_list_uses_unambiguous_company_filter(self):
         rules = []
         for company in (self.company_a, self.company_b):
-            component = frappe.get_doc(
+            component = employee_gateway.get_doc(
                 {
-                    "doctype": "Salary Component HRO",
+                    "doctype": "Salary Component",
                     "company": company.name,
                     "component_name": f"Permission Basic {frappe.generate_hash(length=5)}",
                     "component_type": "Earning",
@@ -98,9 +99,9 @@ class TestCompanyPermissions(FrappeTestCase):
                 }
             ).insert(ignore_permissions=True)
             rules.append(
-                frappe.get_doc(
+                employee_gateway.get_doc(
                     {
-                        "doctype": "Payroll Rule HRO",
+                        "doctype": "Payroll Rule",
                         "rule_name": f"Permission Rule {frappe.generate_hash(length=5)}",
                         "company": company.name,
                         "salary_component": component.name,
@@ -116,8 +117,8 @@ class TestCompanyPermissions(FrappeTestCase):
         assign_company(manager, self.company_a)
         frappe.clear_cache(user=manager.name)
         frappe.set_user(manager.name)
-        visible = frappe.get_list(
-            "Payroll Rule HRO",
+        visible = employee_gateway.get_list(
+            "Payroll Rule",
             fields=["name", "company", "salary_component.component_name as component_name"],
         )
         self.assertIn(rules[0].name, [row.name for row in visible])
@@ -127,7 +128,7 @@ class TestCompanyPermissions(FrappeTestCase):
         recipient = create_user("HR User HRO")
         assign_company(recipient, self.company_b)
         with self.assertRaises(frappe.ValidationError):
-            frappe.get_doc(
+            employee_gateway.get_doc(
                 {
                     "doctype": "DocShare",
                     "user": recipient.name,
@@ -141,33 +142,33 @@ class TestCompanyPermissions(FrappeTestCase):
         fixtures = {}
         for company, employee in ((self.company_a, self.employee_a), (self.company_b, self.employee_b)):
             def insert(doctype, **values):
-                return frappe.get_doc(dict(doctype=doctype, company=company.name, **values)).insert(ignore_permissions=True)
-            policy = insert("Attendance Policy HRO", policy_name="Browser Policy")
-            shift = insert("Shift Type HRO", shift_name="Browser Shift", attendance_policy=policy.name,
+                return employee_gateway.get_doc(dict(doctype=doctype, company=company.name, **values)).insert(ignore_permissions=True)
+            policy = insert("Attendance Policy", policy_name="Browser Policy")
+            shift = insert("Shift Type", shift_name="Browser Shift", attendance_policy=policy.name,
                            start_time="09:00:00", end_time="18:00:00")
-            schedule = insert("Work Schedule HRO", schedule_name="Browser Schedule", schedule_days=[
+            schedule = insert("Work Schedule", schedule_name="Browser Schedule", schedule_days=[
                 dict(cycle_week_number=1, day_of_week=day, is_working_day=int(day == "Monday"),
                      expected_working_hours=8 if day == "Monday" else 0)
                 for day in ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")])
-            leave = insert("Leave Policy HRO", policy_name="Browser Leave")
-            device = insert("Attendance Device HRO", device_name="Browser Device", device_identifier=frappe.generate_hash())
+            leave = insert("Leave Policy", policy_name="Browser Leave")
+            device = insert("Attendance Device", device_name="Browser Device", device_identifier=frappe.generate_hash())
             fixtures[company.name] = {
-                "Shift Type HRO": shift.name,
-                "Work Schedule Assignment HRO": insert("Work Schedule Assignment HRO", employee=employee.name,
+                "Shift Type": shift.name,
+                "Work Schedule Assignment": insert("Work Schedule Assignment", employee=employee.name,
                                                    work_schedule=schedule.name, from_date=frappe.utils.today()).name,
-                "Shift Assignment HRO": insert("Shift Assignment HRO", employee=employee.name,
+                "Shift Assignment": insert("Shift Assignment", employee=employee.name,
                                            shift_type=shift.name, from_date=frappe.utils.today()).name,
-                "Leave Policy Assignment HRO": insert("Leave Policy Assignment HRO", employee=employee.name,
+                "Leave Policy Assignment": insert("Leave Policy Assignment", employee=employee.name,
                                                   leave_policy=leave.name, from_date=frappe.utils.today()).name,
-                "Employee Biometric Mapping HRO": insert("Employee Biometric Mapping HRO", employee=employee.name,
+                "Employee Biometric Mapping": insert("Employee Biometric Mapping", employee=employee.name,
                                                      attendance_device=device.name, biometric_user_id="101").name,
             }
         joins = {
-            "Shift Type HRO": ["attendance_policy.policy_name as policy_title"],
-            "Work Schedule Assignment HRO": ["employee.full_name as employee_title", "work_schedule.schedule_name as schedule_title"],
-            "Shift Assignment HRO": ["employee.full_name as employee_title", "shift_type.shift_name as shift_title"],
-            "Leave Policy Assignment HRO": ["employee.full_name as employee_title", "leave_policy.policy_name as policy_title"],
-            "Employee Biometric Mapping HRO": ["employee.full_name as employee_title", "attendance_device.device_name as device_title"],
+            "Shift Type": ["attendance_policy.policy_name as policy_title"],
+            "Work Schedule Assignment": ["employee.employee_name as employee_title", "work_schedule.schedule_name as schedule_title"],
+            "Shift Assignment": ["employee.employee_name as employee_title", "shift_type.shift_name as shift_title"],
+            "Leave Policy Assignment": ["employee.employee_name as employee_title", "leave_policy.policy_name as policy_title"],
+            "Employee Biometric Mapping": ["employee.employee_name as employee_title", "attendance_device.device_name as device_title"],
         }
         for role in ("HR Manager HRO", "HR User HRO"):
             for company, other in ((self.company_a, self.company_b), (self.company_b, self.company_a)):
@@ -177,7 +178,7 @@ class TestCompanyPermissions(FrappeTestCase):
                 frappe.set_user(user.name)
                 for doctype, fields in joins.items():
                     with self.subTest(role=role, company=company.name, doctype=doctype):
-                        rows = frappe.get_list(doctype, fields=["name", "company", *fields], limit_page_length=0)
+                        rows = employee_gateway.get_list(doctype, fields=["name", "company", *fields], limit_page_length=0)
                         self.assertIn(fixtures[company.name][doctype], [row.name for row in rows])
                         self.assertNotIn(fixtures[other.name][doctype], [row.name for row in rows])
                         self.assertTrue(all(row.company == company.name for row in rows))

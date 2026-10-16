@@ -1,0 +1,315 @@
+{
+ "doctype": "DocType",
+ "name": "HR Policy Settings",
+ "module": "SR HRMS",
+ "engine": "InnoDB",
+ "autoname": "hash",
+ "field_order": [
+  "company",
+  "policy_title",
+  "effective_from",
+  "status",
+  "leave_section",
+  "leave_policy",
+  "unused_leave_policy",
+  "leave_counting_basis",
+  "encash_scope",
+  "salary_section",
+  "daily_salary_basis",
+  "daily_divisor",
+  "fixed_days",
+  "comp_section",
+  "comp_off_benefit",
+  "attendance_benefit_workflow",
+  "weekly_off_benefit",
+  "holiday_benefit",
+  "total_pay_multiplier",
+  "ordinary_pay_included",
+  "employment_benefits",
+  "comp_off_expiry_mode",
+  "comp_off_days",
+  "comp_off_months",
+  "expiry_inclusive",
+  "eligible_holidays",
+  "eligible_weekly_offs",
+  "special_dates",
+  "full_day_hours",
+  "half_day_hours",
+  "allow_hr_direct",
+  "snapshot",
+  "activated_by",
+  "activated_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "policy_title",
+   "fieldtype": "Data",
+   "label": "Policy Name",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "effective_from",
+   "fieldtype": "Date",
+   "label": "Effective From",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Benefit, pay and leave changes start on the first of a future month. Attendance automation alone can change from today; approved transactions retain their rules."
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Draft\nActive",
+   "default": "Draft",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "leave_section",
+   "fieldtype": "Section Break",
+   "label": "Regular Leave"
+  },
+  {
+   "fieldname": "leave_policy",
+   "fieldtype": "Link",
+   "label": "Leave Entitlement Policy",
+   "options": "Leave Policy",
+   "reqd": 1,
+   "description": "Annual and monthly entitlements are copied on activation. Change a Draft Leave Policy before activating a new version."
+  },
+  {
+   "fieldname": "unused_leave_policy",
+   "fieldtype": "Select",
+   "label": "Unused Leave",
+   "options": "Carry Forward\nMonthly Encashment\nYear-end Encashment",
+   "default": "Carry Forward",
+   "reqd": 1,
+   "description": "Monthly: pay unused monthly credit each month. Year-end: accumulate unused leave and pay the remaining balance at the end of the Leave Period. Carry Forward: retain leave under the entitlement policy."
+  },
+  {
+   "fieldname": "leave_counting_basis",
+   "fieldtype": "Select",
+   "label": "Leave Day Counting",
+   "options": "Working Days\nCalendar Days",
+   "default": "Working Days"
+  },
+  {
+   "fieldname": "encash_scope",
+   "fieldtype": "HTML",
+   "label": "Encashment Help",
+   "options": "<p>Only leave types marked Encashable are paid. Year-end means the end date of the employee Leave Period. Resolve pending requests before closing. Comp-off is separate and retains its expiry.</p>"
+  },
+  {
+   "fieldname": "salary_section",
+   "fieldtype": "Section Break",
+   "label": "Daily Pay Calculation"
+  },
+  {
+   "fieldname": "daily_salary_basis",
+   "fieldtype": "Select",
+   "label": "Salary Basis",
+   "options": "Monthly Gross\nBasic",
+   "default": "Monthly Gross"
+  },
+  {
+   "fieldname": "daily_divisor",
+   "fieldtype": "Select",
+   "label": "Daily Rate Divisor",
+   "options": "Calendar Days\nFixed Days",
+   "default": "Calendar Days"
+  },
+  {
+   "fieldname": "fixed_days",
+   "fieldtype": "Float",
+   "label": "Fixed Days",
+   "default": "30",
+   "depends_on": "eval:doc.daily_divisor=='Fixed Days'"
+  },
+  {
+   "fieldname": "comp_section",
+   "fieldtype": "Section Break",
+   "label": "Comp-off & Holiday HRO Work"
+  },
+  {
+   "fieldname": "comp_off_benefit",
+   "fieldtype": "Select",
+   "label": "Default Work-day Benefit",
+   "options": "Comp-off leave\nDouble pay\nNo benefit",
+   "default": "Comp-off leave",
+   "description": "Fallback when no day-type or employment-type override is set. Double pay uses the configurable total-pay multiplier below."
+  },
+  {
+   "fieldname": "comp_off_months",
+   "fieldtype": "Int",
+   "label": "Validity (Calendar Months)",
+   "default": "3",
+   "depends_on": "eval:!doc.comp_off_expiry_mode || doc.comp_off_expiry_mode=='Calendar Months'"
+  },
+  {
+   "fieldname": "expiry_inclusive",
+   "fieldtype": "Check",
+   "label": "Allow Use on Expiry Date",
+   "default": "1",
+   "depends_on": "eval:doc.comp_off_expiry_mode!='No Expiry'"
+  },
+  {
+   "fieldname": "eligible_holidays",
+   "fieldtype": "Check",
+   "label": "Company Holidays",
+   "default": "1"
+  },
+  {
+   "fieldname": "eligible_weekly_offs",
+   "fieldtype": "Check",
+   "label": "Weekly Offs",
+   "default": "1",
+   "description": "Uses each employee work schedule: Saturday and Sunday for a 5-day week, Sunday for a 6-day week. No consecutive-work streak is required."
+  },
+  {
+   "fieldname": "special_dates",
+   "fieldtype": "Small Text",
+   "label": "Additional Eligible Dates",
+   "description": "One YYYY-MM-DD date per line. Attendance with worked hours is still required for employee requests."
+  },
+  {
+   "fieldname": "full_day_hours",
+   "fieldtype": "Float",
+   "label": "Full Benefit Minimum Hours",
+   "default": "8"
+  },
+  {
+   "fieldname": "half_day_hours",
+   "fieldtype": "Float",
+   "label": "Half Benefit Minimum Hours",
+   "default": "4"
+  },
+  {
+   "fieldname": "allow_hr_direct",
+   "fieldtype": "Check",
+   "label": "Allow HR HRO Verified Direct Credit Without Punches",
+   "default": "1"
+  },
+  {
+   "fieldname": "snapshot",
+   "fieldtype": "Code",
+   "label": "Frozen Leave Rules",
+   "options": "JSON",
+   "read_only": 1
+  },
+  {
+   "fieldname": "activated_by",
+   "fieldtype": "Link",
+   "label": "Activated By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "activated_on",
+   "fieldtype": "Datetime",
+   "label": "Activated On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "attendance_benefit_workflow",
+   "fieldtype": "Select",
+   "label": "Benefit From Recorded Attendance",
+   "options": "Employee / HR Request\nCreate for HR Approval\nAutomatic Approval",
+   "default": "Employee / HR Request",
+   "description": "The current workflow applies when attendance is processed, including open past dates. Benefit type and eligibility use the work-date policy. Existing approved, rejected or cancelled requests are never duplicated."
+  },
+  {
+   "fieldname": "weekly_off_benefit",
+   "fieldtype": "Select",
+   "label": "Weekly-off Benefit",
+   "options": "\nComp-off leave\nDouble pay\nNo benefit",
+   "description": "Blank inherits the default benefit."
+  },
+  {
+   "fieldname": "holiday_benefit",
+   "fieldtype": "Select",
+   "label": "Public / Company Holiday Benefit",
+   "options": "\nComp-off leave\nDouble pay\nNo benefit",
+   "description": "Holidays take precedence when a date is also a weekly off. Blank inherits the default benefit."
+  },
+  {
+   "fieldname": "total_pay_multiplier",
+   "fieldtype": "Float",
+   "label": "Total-pay Multiplier",
+   "default": "2",
+   "reqd": 1,
+   "description": "2 means total 2x pay for the worked portion, not an additional 2x."
+  },
+  {
+   "fieldname": "ordinary_pay_included",
+   "fieldtype": "Check",
+   "label": "Ordinary Daily Wage Already Included in Salary",
+   "default": "1",
+   "description": "When checked, additional pay = daily wage x worked days x (total multiplier - 1). Otherwise the full multiplier is additional."
+  },
+  {
+   "fieldname": "employment_benefits",
+   "fieldtype": "Table",
+   "label": "Employment-type Benefit Overrides",
+   "options": "HR Employment Benefit",
+   "description": "One row per employment type. Blank benefits and a zero multiplier inherit the company defaults. Additional eligible dates use the default benefit."
+  },
+  {
+   "fieldname": "comp_off_expiry_mode",
+   "fieldtype": "Select",
+   "label": "Comp-off Expiry",
+   "options": "Calendar Months\nDays\nNo Expiry",
+   "default": "Calendar Months",
+   "reqd": 1
+  },
+  {
+   "fieldname": "comp_off_days",
+   "fieldtype": "Int",
+   "label": "Validity (Days)",
+   "default": "30",
+   "depends_on": "eval:doc.comp_off_expiry_mode=='Days'"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Admin HRO",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "select": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "import": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "select": 1
+  },
+  {
+   "role": "HR HRO",
+   "read": 1,
+   "select": 1
+  },
+  {
+   "role": "HR Manager HRO",
+   "read": 1,
+   "select": 1
+  }
+ ],
+ "track_changes": 1,
+ "title_field": "policy_title"
+}

@@ -72,7 +72,7 @@ class TestSalaryExport(TestCase):
         with patch.object(export, "component_kind", side_effect=lambda row: row.kind):
             row = export.salary_row(1, self.make_slip(), employee)
         book = load_workbook(BytesIO(export.build_salary_workbook([row])))
-        self.assertEqual(book.sheetnames, ['Salary Register', 'Salary & Attendance HRO', 'Bank Details', 'Component Details'])
+        self.assertEqual(book.sheetnames, ['Salary Register', 'Salary & Attendance', 'Bank Details', 'Component Details'])
         sheet = book.active
         self.assertEqual(sheet.max_column, 16)
         self.assertEqual(sheet['C5'].value, 44200)
@@ -127,7 +127,7 @@ class TestSalaryExport(TestCase):
             self.assertEqual(export.component_kind(frappe._dict(salary_component='HRA-1')), 'hra')
 
     def test_authorization_and_status_gates(self):
-        entry = SimpleNamespace(company="Company HRO A", payroll_type="Regular", status="Draft",
+        entry = SimpleNamespace(company="Company A", payroll_type="Regular", status="Draft",
                                 check_permission=lambda action: None)
         def reject(message, *args):
             raise ValueError(message)
@@ -142,7 +142,7 @@ class TestSalaryExport(TestCase):
                 entry.status = status
                 with self.assertRaisesRegex(ValueError, "Generate salary slips"):
                     export.download_salary_excel("PAY-1")
-            manager.assert_called_with("Company HRO A")
+            manager.assert_called_with("Company A")
             entry.status = "Generated"
             roles.return_value = {"Accounts Manager HRO"}
             with self.assertRaisesRegex(ValueError, "Only HR HRO and Admin HRO"):

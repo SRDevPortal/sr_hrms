@@ -1,0 +1,146 @@
+{
+ "doctype": "DocType",
+ "name": "Leave Accrual",
+ "module": "SR HRMS",
+ "autoname": "field:accrual_key",
+ "engine": "InnoDB",
+ "field_order": [
+  "employee_name",
+  "leave_type_name",
+  "earned_month",
+  "credited_days",
+  "reference_section",
+  "employee",
+  "allocation",
+  "leave_policy",
+  "posting_date",
+  "company",
+  "accrual_key"
+ ],
+ "fields": [
+  {
+   "fieldname": "accrual_key",
+   "label": "Credit Key",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 0,
+   "unique": 1,
+   "reqd": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "in_list_view": 0,
+   "options": "Company"
+  },
+  {
+   "fieldname": "employee",
+   "label": "Employee HRO",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "in_list_view": 0,
+   "options": "Employee"
+  },
+  {
+   "fieldname": "allocation",
+   "label": "Leave Allocation",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "in_list_view": 0,
+   "options": "Leave Allocation"
+  },
+  {
+   "fieldname": "leave_policy",
+   "label": "Leave Policy",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "in_list_view": 0,
+   "options": "Leave Policy"
+  },
+  {
+   "fieldname": "posting_date",
+   "label": "Month End Date",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "in_list_view": 0
+  },
+  {
+   "fieldname": "credited_days",
+   "label": "Leave Added (days)",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "in_list_view": 1,
+   "precision": "2",
+   "description": "Leave earned for this month only. This is not the remaining leave balance."
+  },
+  {
+   "fieldname": "employee_name",
+   "label": "Employee HRO Name",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "leave_type_name",
+   "label": "Leave Type",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "earned_month",
+   "label": "Month Earned",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "reference_section",
+   "label": "Related records",
+   "fieldtype": "Section Break",
+   "collapsible": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "HR Manager HRO",
+   "read": 1,
+   "select": 1
+  },
+  {
+   "role": "HR User HRO",
+   "read": 1,
+   "select": 1
+  },
+  {
+   "role": "HR HRO",
+   "read": 1,
+   "select": 1
+  },
+  {
+   "role": "Admin HRO",
+   "read": 1,
+   "select": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "import": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  }
+ ],
+ "track_changes": 1,
+ "title_field": "employee_name",
+ "search_fields": "employee_name,leave_type_name,earned_month",
+ "sort_field": "posting_date",
+ "sort_order": "DESC"
+}

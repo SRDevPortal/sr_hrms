@@ -2,16 +2,17 @@
 from contextvars import ContextVar
 import hashlib
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe.utils import today, getdate, escape_html
 service_write = ContextVar('hr_message_write', default=False)
 
 
 def hr_users():
-    return frappe.get_all('User',filters={'enabled':1,'hro_role':'HR HRO'},pluck='name')
+    return employee_gateway.get_all('User',filters={'enabled':1,'hro_role':'HR HRO'},pluck='name')
 
 
 def message_query(user=None):
-    return '`tabHR Message HRO`.recipient = ' + frappe.db.escape(user or frappe.session.user)
+    return '`tabHR Message`.recipient = ' + frappe.db.escape(user or frappe.session.user)
 
 
 def message_permission(doc,user=None,ptype=None,**kwargs):
@@ -19,12 +20,12 @@ def message_permission(doc,user=None,ptype=None,**kwargs):
 
 
 def send_once(key,recipient,subject,message,reference=None):
-    if not recipient or not frappe.db.get_value('User',recipient,'enabled'): return
+    if not recipient or not employee_gateway.get_value('User',recipient,'enabled'): return
     name=hashlib.sha256((key+'|'+recipient).encode()).hexdigest()
-    if frappe.db.exists('HR Message HRO',name): return
+    if employee_gateway.exists('HR Message',name): return
     token=service_write.set(True)
     try:
-        row=frappe.get_doc(dict(doctype='HR Message HRO',subject=subject,recipient=recipient,message=message,
+        row=employee_gateway.get_doc(dict(doctype='HR Message',subject=subject,recipient=recipient,message=message,
             reference_doctype=reference.doctype if reference else None,reference_name=reference.name if reference else None))
         frappe.db.savepoint('hr_message_create')
         try:
@@ -33,8 +34,8 @@ def send_once(key,recipient,subject,message,reference=None):
             frappe.db.rollback(save_point='hr_message_create')
             return
         # Stable name also makes in-app insertion replay safe.
-        if not frappe.db.exists('Notification Log',name):
-            frappe.get_doc(dict(doctype='Notification Log',subject=subject,email_content=escape_html(message),
+        if not employee_gateway.exists('Notification Log',name):
+            employee_gateway.get_doc(dict(doctype='Notification Log',subject=subject,email_content=escape_html(message),
                 for_user=recipient,from_user='Administrator',type='Alert',
                 document_type=row.reference_doctype,document_name=row.reference_name)).insert(ignore_permissions=True,set_name=name)
         queue_email(row)
@@ -46,17 +47,17 @@ def queue_email(row):
     # Reserved demo domains cannot receive mail; retain the in-app notification.
     domain = (row.recipient or '').rsplit('@', 1)[-1].lower()
     if domain in {'test', 'invalid', 'localhost', 'example.com', 'example.org', 'example.net'} or domain.endswith(('.test', '.invalid', '.localhost')):
-        frappe.db.set_value('HR Message HRO', row.name, {
+        frappe.db.set_value('HR Message', row.name, {
             'email_status': 'Skipped', 'email_error': 'Demo email address; in-app notification retained.'})
         return
-    if not frappe.db.exists('Email Account',{'enable_outgoing':1,'default_outgoing':1}): return
+    if not employee_gateway.exists('Email Account',{'enable_outgoing':1,'default_outgoing':1}): return
     token=service_write.set(True)
     try:
         frappe.db.savepoint('hr_email_queue')
         try:
             from sr_hrms.services.email_template import notification_html
             frappe.sendmail(recipients=[row.recipient],subject=row.subject,message=notification_html(row),
-                reference_doctype='HR Message HRO',reference_name=row.name,delayed=True)
+                reference_doctype='HR Message',reference_name=row.name,delayed=True)
             row.email_status='Queued';row.email_error=None
         except Exception as error:
             frappe.db.rollback(save_point='hr_email_queue')
@@ -83,8 +84,8 @@ def notify_employee_dates(person):
         for user in set(hr_users()+([person.user_id] if person.user_id else [])):
             send_once(f'joining:{person.name}:{day}',user,'Joining today',f'{person.full_name} joins today ({day}).',person)
     if person.probation_end_date and getdate(person.probation_end_date)==day:
-        manager=frappe.db.get_value('Employee HRO',person.manager,'full_name') if person.manager else 'Not assigned'
-        reporting=frappe.db.get_value('Employee HRO',person.reports_to,'full_name') if person.reports_to else 'Not assigned'
+        manager=employee_gateway.get_value('Employee HRO',person.manager,'full_name') if person.manager else 'Not assigned'
+        reporting=employee_gateway.get_value('Employee HRO',person.reports_to,'full_name') if person.reports_to else 'Not assigned'
         for user in hr_users():
             send_once(f'probation:{person.name}:{day}',user,'Probation ends today',f'{person.full_name}: probation ends {day}. Manager: {manager}. Reports to: {reporting}. Review confirmation separately.',person)
 
@@ -95,7 +96,7 @@ def request_changed(doc,method=None):
     if doc.status=='Pending Approval':
         users=hr_users();subject=f'{doc.doctype} awaiting approval'
     elif doc.status in {'Approved','Rejected'}:
-        users=[frappe.db.get_value('Employee HRO',doc.employee,'user_id')];subject=f'{doc.doctype} {doc.status.lower()}'
+        users=[employee_gateway.get_value('Employee HRO',doc.employee,'user_id')];subject=f'{doc.doctype} {doc.status.lower()}'
     else:return
     period = str(doc.get('from_date') or doc.get('work_date') or '')
     if doc.get('to_date') and str(doc.to_date) != period: period += ' to ' + str(doc.to_date)
@@ -106,14 +107,14 @@ def request_changed(doc,method=None):
 
 def daily_reminders():
     from sr_hrms.single_company import company
-    for name in frappe.get_all('Employee HRO',filters={'company':company(),'status':['in',['Active','On Leave']]},pluck='name'):
-        notify_employee_dates(frappe.get_doc('Employee HRO',name))
+    for name in employee_gateway.get_all('Employee HRO',filters={'company':company(),'status':['in',['Active','On Leave']]},pluck='name'):
+        notify_employee_dates(employee_gateway.get_doc('Employee HRO',name))
     # Lock rows so concurrent worker/retry cannot enqueue the same email twice.
-    rows=frappe.db.sql("SELECT name FROM `tabHR Message HRO` WHERE email_status IN ('Awaiting email setup','Failed') ORDER BY creation LIMIT 200 FOR UPDATE",as_dict=True)
-    for row in rows:queue_email(frappe.get_doc('HR Message HRO',row.name))
+    rows=frappe.db.sql("SELECT name FROM `tabHR Message` WHERE email_status IN ('Awaiting email setup','Failed') ORDER BY creation LIMIT 200 FOR UPDATE",as_dict=True)
+    for row in rows:queue_email(employee_gateway.get_doc('HR Message',row.name))
 
 
 @frappe.whitelist()
 def inbox():
     if frappe.session.user=='Guest':frappe.throw('Please sign in.',frappe.PermissionError)
-    return frappe.get_list('HR Message HRO',fields=['name','subject','message','email_status','creation'],order_by='creation desc',limit_page_length=12)
+    return employee_gateway.get_list('HR Message',fields=['name','subject','message','email_status','creation'],order_by='creation desc',limit_page_length=12)

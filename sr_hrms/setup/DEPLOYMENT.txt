@@ -1,0 +1,50 @@
+Native HRMS deployment
+======================
+
+Pushing source does not migrate a site's database. The deployment must install
+the complete release and run bench migrate. Do not deploy only selected files.
+
+From the server's bench directory, with workers stopped by your process manager:
+
+    bench --site YOUR_SITE backup --with-files
+    bench --site YOUR_SITE set-maintenance-mode on
+    bench --site YOUR_SITE disable-scheduler
+    # Update/install the complete sr_hrms release here.
+    bench --site YOUR_SITE migrate
+    bench build --app sr_hrms
+    bench --site YOUR_SITE clear-cache
+    bench --site YOUR_SITE execute sr_hrms.setup.deployment_migration.verify
+    # Restart the web and worker processes using your deployment's process manager.
+    bench --site YOUR_SITE set-maintenance-mode off
+
+Restore the scheduler to its previous state; run enable-scheduler only if it was
+enabled before deployment. Do not resume workers/traffic after a failed migrate.
+
+Company mapping
+---------------
+Existing installations need one legacy Company HRO mapped to one existing
+ERPNext Company. The preflight accepts the same Company ID or one uniquely
+matching company name (case insensitive), or the sole native Company on a
+single-company site, with identical country/currency. A brand label can differ
+from the legal accounting name without requiring manual configuration.
+For a different accounting identity, explicitly set sr_hrms_company in the site
+configuration before migration. The migration never chooses an arbitrary Company.
+
+The before_migrate hook validates the mapping and identity conflicts. Ordered
+pre_model_sync patches preserve existing record IDs, move data and child rows,
+update Link/Dynamic Link references, and retire legacy DocType metadata. Schema
+contracts ship inside the package so deleted old JSON files are not required.
+after_migrate reinstalls native forms, permissions, HRMS navigation and scheduler
+ownership. The employee rehearsal/test tools remain local-only.
+
+If preflight reports duplicate identities or historical company transfers,
+reconcile those records explicitly; do not skip the failing patch. MariaDB DDL
+can commit independently, so use the full database + files + site-config backup
+to roll back a failed cutover. Keep the site's encryption key with that backup.
+
+Verification
+------------
+Run migrate a second time; it must complete without duplicates. Check Patch Log,
+Employee and Salary Slip counts, employee User links, child row ownership,
+leave/payroll amounts and file references. The normal ERP Home remains separate
+from /app/hrms. Existing app links are mapped to the native records.

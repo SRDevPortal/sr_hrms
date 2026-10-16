@@ -1,0 +1,42 @@
+Native HRMS migration validation - 2026-10-16
+=============================================
+
+Validated on isolated database copies, using site names other than
+sr-hro-test.local. The running local and remote dev databases were not used
+for destructive migration rehearsals.
+
+Full legacy cutover:
+- Existing employee identities and User links preserved.
+- Populated education and previous-employment child rows preserved.
+- Draft, submitted and cancelled payroll/slips migrated to native states 0/1/2.
+- 103 source record IDs and 35 financial/balance fields checked.
+- No registered legacy SR HRMS HRO DocTypes remain.
+- Admin HRO Salary Slip permissions and /app/hrms workspace verified.
+
+Repeat migration:
+- Business counts unchanged across 26 native tables.
+- Final repeat verified no duplicate old home workspace.
+- Older foundation patch entry points checked against retained legacy schemas
+  and checked as no-ops on an already migrated site.
+
+Regression/build checks:
+- 308 business cases: 304 executable cases verified, 4 obsolete transfer cases
+  skipped. The workspace case initially expected the former home name; its
+  corrected test was rerun successfully after fixing workspace recreation.
+- 23 deployment, schema-contract and employee-layout unit tests passed.
+- JavaScript route, legacy employee filter, Frappe search and syntax checks passed.
+- 120 controller/hook references imported successfully.
+- Production frontend build and wheel packaging passed; the wheel includes
+  migration patches/contracts and excludes retired Employee HRO DocType JSON.
+
+Scope:
+This validates the supplied legacy backup plus synthetic payroll/attendance/
+leave fixtures. It is not a migration of the remote dev database itself.
+Deployment must run bench migrate with the complete release; git push alone
+does not execute database migrations. See DEPLOYMENT.txt for the deployment
+commands and rollback requirements. Ambiguous identities/company mappings or
+historical cross-company transfers stop migration for explicit reconciliation.
+
+The remote dev company inventory was checked read-only: one legacy HR brand and
+one native legal Company. The single-company resolver handles differing names,
+while country/currency checks and multi-company ambiguity checks remain active.

@@ -1,0 +1,68 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "salary_component",
+  "disabled",
+  "override_amount",
+  "override_percentage",
+  "override_formula",
+  "parameters_json",
+  "reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "salary_component",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Salary Component",
+   "options": "Salary Component",
+   "reqd": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Not Applicable"
+  },
+  {
+   "fieldname": "override_amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "in_list_view": 1,
+   "label": "Override Amount"
+  },
+  {
+   "fieldname": "override_percentage",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "Override Percentage"
+  },
+  {
+   "fieldname": "override_formula",
+   "fieldtype": "Data",
+   "label": "Override Formula"
+  },
+  {
+   "fieldname": "parameters_json",
+   "fieldtype": "Code",
+   "label": "Parameter Overrides (JSON)",
+   "options": "JSON"
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Data",
+   "label": "Reason",
+   "reqd": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Salary Assignment Override",
+ "permissions": []
+}

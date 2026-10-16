@@ -1,0 +1,55 @@
+{
+ "doctype": "DocType",
+ "name": "Exit Settlement Item",
+ "module": "SR HRMS",
+ "engine": "InnoDB",
+ "field_order": [
+  "description",
+  "category",
+  "amount",
+  "notes",
+  "currency"
+ ],
+ "fields": [
+  {
+   "fieldname": "description",
+   "label": "Description",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "category",
+   "label": "Type",
+   "fieldtype": "Select",
+   "options": "Earning\nDeduction",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "amount",
+   "label": "Amount",
+   "fieldtype": "Currency",
+   "reqd": 1,
+   "in_list_view": 1,
+   "options": "currency"
+  },
+  {
+   "fieldname": "notes",
+   "label": "Calculation / Evidence",
+   "fieldtype": "Small Text",
+   "reqd": 1
+  },
+  {
+   "fieldname": "currency",
+   "label": "Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "hidden": 1,
+   "read_only": 1
+  }
+ ],
+ "track_changes": 1,
+ "istable": 1,
+ "permissions": []
+}

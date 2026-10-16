@@ -1,1 +1,0 @@
-"""Company HRO payroll configuration."""

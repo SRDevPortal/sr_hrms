@@ -1,0 +1,63 @@
+"""Company policy fields on standard HRMS masters, with upstream validation."""
+import frappe
+from hrms.hr.doctype.leave_type.leave_type import LeaveType
+from hrms.payroll.doctype.salary_component.salary_component import SalaryComponent
+
+from sr_hrms.services.native_master_controllers import ScopedLabel
+from sr_hrms.services.leave_type_rules import LeaveTypeRules
+from sr_hrms.services.salary_component_rules import SalaryComponentRules
+
+
+class NativeLeaveType(ScopedLabel, LeaveTypeRules, LeaveType):
+    def autoname(self):
+        if self.company:
+            self.name = frappe.generate_hash(length=10)
+
+    def before_validate(self):
+        if self.is_lwp and (self.is_new() or not self.leave_category):
+            self.is_leave_without_pay = 1
+        LeaveTypeRules.before_validate(self)
+
+    def validate(self):
+        LeaveTypeRules.validate(self)
+        self.is_lwp = self.is_leave_without_pay
+        if self.is_earned_leave:
+            policies = frappe.get_all('Leave Policy Detail', filters={'leave_type': self.name}, pluck='parent')
+            if policies and frappe.db.exists('Leave Policy', {'name': ['in', policies], 'enable_monthly_accrual': 1}):
+                frappe.throw('Monthly credits are managed by this Leave Type\'s Leave Policy. Native earned-leave credits must remain disabled.')
+        if self.company:
+            # Each approved application supplies its immutable dated calendar.
+            self.include_holiday = 0
+        LeaveType.validate(self)
+
+
+class NativeSalaryComponent(ScopedLabel, SalaryComponentRules, SalaryComponent):
+    def autoname(self):
+        if self.company and self.component_name:
+            self.name = frappe.generate_hash(length=10)
+
+    def before_naming(self):
+        if self.component_name:
+            self.salary_component = self.component_name
+            if not self.name:
+                self.name = frappe.generate_hash(length=10)
+
+    def before_validate(self):
+        if self.component_type in {'Earning', 'Deduction'}:
+            # Older clients used this key for classification; installed India
+            # payroll uses component_type for statutory subcategories instead.
+            self.type, self.component_type = self.component_type, None
+        if not self.component_name:
+            self.component_name = self.salary_component
+            self.abbr = self.salary_component_abbr
+        SalaryComponentRules.before_validate(self)
+        self.salary_component = self.component_name
+        self.salary_component_abbr = self.abbr
+        SalaryComponent.before_validate(self)
+
+    def validate(self):
+        SalaryComponentRules.validate(self)
+        SalaryComponent.validate(self)
+        # Existing app formulas use this explicit abbreviation; the native
+        # canonical abbreviation may get a uniqueness suffix from HRMS.
+        self.abbr = self.abbr or self.salary_component_abbr

@@ -1,9 +1,10 @@
 import frappe
+from sr_hrms.services import employee_gateway
 from unittest.mock import patch
 from sr_hrms.tests.shared.base import FrappeTestCase
 from frappe.utils import today
 
-from sr_hrms.sr_hrms.doctype.comp_off_request_hro.comp_off_request_hro import get_request_defaults
+from sr_hrms.sr_hrms.doctype.holiday_work_request.holiday_work_request import get_request_defaults
 from sr_hrms.tests.shared.factories import (
     assign_company,
     create_company,
@@ -19,13 +20,13 @@ class TestCompOffRequest(FrappeTestCase):
     def test_company_benefit_is_identical_for_holiday_and_weekly_off(self):
         from sr_hrms.services.holiday_benefits import benefit_for
         for benefit in ("Comp-off leave", "Double pay"):
-            frappe.db.set_value("Company HRO", self.company.name, "off_day_work_benefit", benefit)
+            frappe.db.set_value("Company", self.company.name, "off_day_work_benefit", benefit)
             self.assertEqual(benefit_for(self.company.name, "Holiday HRO"), benefit)
             self.assertEqual(benefit_for(self.company.name, "Weekly Off"), benefit)
 
     def test_double_pay_approval_credits_money_not_leave(self):
         from sr_hrms.services.holiday_benefits import extra_pay, add_double_pay
-        frappe.db.set_value("Company HRO", self.company.name, "off_day_work_benefit", "Double pay")
+        frappe.db.set_value("Company", self.company.name, "off_day_work_benefit", "Double pay")
         create_comp_off_attendance(self.employee)
         request = self._submitted_request()
         frappe.set_user("Administrator")
@@ -36,8 +37,8 @@ class TestCompOffRequest(FrappeTestCase):
         self.assertEqual(request.extra_pay_amount, extra_pay(30000, today(), 1))
         self.assertFalse(request.comp_off_ledger_entry)
         self.assertFalse(request.expiry_date)
-        self.assertFalse(frappe.db.exists("Comp Off Ledger Entry HRO", {"reference_name": request.name}))
-        slip = frappe.new_doc("Salary Slip HRO")
+        self.assertFalse(employee_gateway.exists("Comp Off Ledger Entry", {"reference_name": request.name}))
+        slip = frappe.new_doc("Salary Slip")
         slip.employee, slip.company, slip.end_date = self.employee.name, self.company.name, today()
         self.assertEqual(add_double_pay(slip), request.extra_pay_amount)
         self.assertEqual(slip.earnings[0].holiday_work_request, request.name)
@@ -45,7 +46,7 @@ class TestCompOffRequest(FrappeTestCase):
         with patch("sr_hrms.services.holiday_benefits.active_slip", return_value=[("existing",)]):
             self.assertEqual(add_double_pay(frappe._dict(employee=self.employee.name,
                 company=self.company.name, end_date=today(), name="other")), 0)
-        with patch("sr_hrms.sr_hrms.doctype.comp_off_request_hro.comp_off_request_hro.active_slip", return_value=[("existing",)]):
+        with patch("sr_hrms.sr_hrms.doctype.holiday_work_request.holiday_work_request.active_slip", return_value=[("existing",)]):
             with self.assertRaises(frappe.ValidationError):
                 request.cancel_request("Test")
         request.reload()
@@ -53,7 +54,7 @@ class TestCompOffRequest(FrappeTestCase):
         self.assertEqual(request.status, "Cancelled")
 
     def test_double_pay_requires_salary_and_cannot_mix_with_leave(self):
-        frappe.db.set_value("Company HRO", self.company.name, "off_day_work_benefit", "Double pay")
+        frappe.db.set_value("Company", self.company.name, "off_day_work_benefit", "Double pay")
         create_comp_off_attendance(self.employee)
         request = self._submitted_request()
         frappe.set_user("Administrator")
@@ -63,7 +64,7 @@ class TestCompOffRequest(FrappeTestCase):
         with patch("sr_hrms.services.payroll.get_active_salary_assignment",
                    return_value=frappe._dict(monthly_gross=30000, base_salary=30000)):
             request.approve()
-        frappe.db.set_value("Company HRO", self.company.name, "off_day_work_benefit", "Comp-off leave")
+        frappe.db.set_value("Company", self.company.name, "off_day_work_benefit", "Comp-off leave")
         duplicate = self._submitted_request()
         frappe.set_user("Administrator")
         with self.assertRaises(frappe.ValidationError):
@@ -95,7 +96,7 @@ class TestCompOffRequest(FrappeTestCase):
         frappe.set_user(self.employee_user.name)
 
         defaults = get_request_defaults()
-        meta = frappe.get_meta("Comp Off Request HRO")
+        meta = employee_gateway.get_meta("Holiday Work Request")
 
         self.assertEqual(defaults.employee, self.employee.name)
         self.assertEqual(defaults.employee_name, self.employee.full_name)
@@ -106,9 +107,9 @@ class TestCompOffRequest(FrappeTestCase):
 
     def test_company_is_derived_and_employee_cannot_change_status(self):
         frappe.set_user(self.employee_user.name)
-        request = frappe.get_doc(
+        request = employee_gateway.get_doc(
             {
-                "doctype": "Comp Off Request HRO",
+                "doctype": "Holiday Work Request",
                 "employee": self.employee.name,
                 "work_date": today(),
                 "reason": "Worked on a scheduled day off.",
@@ -130,9 +131,9 @@ class TestCompOffRequest(FrappeTestCase):
         self.assertIsNone(request.comp_off_ledger_entry)
         self.assertIsNone(request.cancellation_reason)
 
-        injected_status = frappe.get_doc(
+        injected_status = employee_gateway.get_doc(
             {
-                "doctype": "Comp Off Request HRO",
+                "doctype": "Holiday Work Request",
                 "employee": self.employee.name,
                 "work_date": today(),
                 "reason": "Attempted injected approval.",
@@ -148,9 +149,9 @@ class TestCompOffRequest(FrappeTestCase):
 
     def test_employee_cannot_approve_own_request(self):
         frappe.set_user(self.employee_user.name)
-        request = frappe.get_doc(
+        request = employee_gateway.get_doc(
             {
-                "doctype": "Comp Off Request HRO",
+                "doctype": "Holiday Work Request",
                 "employee": self.employee.name,
                 "work_date": today(),
                 "reason": "Worked on a scheduled day off.",
@@ -163,12 +164,12 @@ class TestCompOffRequest(FrappeTestCase):
 
     def _submitted_request(self):
         frappe.set_user(self.employee_user.name)
-        request = frappe.get_doc({
-            "doctype": "Comp Off Request HRO", "employee": self.employee.name,
+        request = employee_gateway.get_doc({
+            "doctype": "Holiday Work Request", "employee": self.employee.name,
             "work_date": today(), "comp_off_days": 1, "reason": "Worked on a scheduled day off.",
         }).insert()
         request.submit_for_approval()
-        return frappe.get_doc("Comp Off Request HRO", request.name)
+        return employee_gateway.get_doc("Holiday Work Request", request.name)
 
     def test_pending_comp_off_details_cannot_change(self):
         request = self._submitted_request()
@@ -176,11 +177,11 @@ class TestCompOffRequest(FrappeTestCase):
         with self.assertRaises(frappe.PermissionError):
             request.save()
         frappe.set_user("Administrator")
-        request = frappe.get_doc("Comp Off Request HRO", request.name)
+        request = employee_gateway.get_doc("Holiday Work Request", request.name)
         request.comp_off_days = 5
         with self.assertRaises(frappe.ValidationError):
             request.save()
-        self.assertEqual(frappe.db.get_value("Comp Off Request HRO", request.name, "comp_off_days"), 1)
+        self.assertEqual(employee_gateway.get_value("Holiday Work Request", request.name, "comp_off_days"), 1)
 
     def test_employee_hr_user_and_manager_complete_cancellation_flow(self):
         create_comp_off_attendance(self.employee)
@@ -193,20 +194,20 @@ class TestCompOffRequest(FrappeTestCase):
         with self.assertRaises(frappe.PermissionError):
             request.approve()
         frappe.set_user(manager.name)
-        request = frappe.get_doc("Comp Off Request HRO", request.name)
+        request = employee_gateway.get_doc("Holiday Work Request", request.name)
         request.approve()
         earned = request.comp_off_ledger_entry
         self.assertEqual(request.status, "Approved")
-        request = frappe.get_doc("Comp Off Request HRO", request.name)
+        request = employee_gateway.get_doc("Holiday Work Request", request.name)
         request.cancel_request("Approved in error; correction requested by HR HRO.")
         self.assertEqual(request.status, "Cancelled")
-        reversals = frappe.get_all("Comp Off Ledger Entry HRO", filters={
+        reversals = employee_gateway.get_all("Comp Off Ledger Entry", filters={
             "against_entry": earned, "transaction_type": "Cancelled",
         }, fields=["comp_off_days"])
         self.assertEqual(len(reversals), 1)
         self.assertEqual(reversals[0].comp_off_days, 1)
         with self.assertRaises(frappe.ValidationError):
-            frappe.get_doc("Comp Off Request HRO", request.name).cancel_request("Retry")
+            employee_gateway.get_doc("Holiday Work Request", request.name).cancel_request("Retry")
 
     def test_approval_cannot_change_pending_amount(self):
         request = self._submitted_request()
@@ -214,7 +215,7 @@ class TestCompOffRequest(FrappeTestCase):
         request.comp_off_days = 10
         with self.assertRaises(frappe.ValidationError):
             request.approve()
-        self.assertEqual(frappe.db.get_value("Comp Off Request HRO", request.name, "status"), "Pending Approval")
+        self.assertEqual(employee_gateway.get_value("Holiday Work Request", request.name, "status"), "Pending Approval")
 
     def test_zero_hours_and_duplicate_credits_are_rejected(self):
         attendance = create_comp_off_attendance(self.employee, hours=0)
@@ -222,7 +223,7 @@ class TestCompOffRequest(FrappeTestCase):
         frappe.set_user("Administrator")
         with self.assertRaises(frappe.ValidationError):
             request.approve()
-        self.assertFalse(frappe.db.exists("Comp Off Ledger Entry HRO", {"reference_name": request.name}))
+        self.assertFalse(employee_gateway.exists("Comp Off Ledger Entry", {"reference_name": request.name}))
         attendance.working_hours = 8
         attendance.save(ignore_permissions=True)
         request.reload()
@@ -239,7 +240,7 @@ class TestCompOffRequest(FrappeTestCase):
             rows = get_rows(today())
             self.assertEqual(rows["rows"][0]["employee"], self.employee.name)
             result = take_action("mark", employee=self.employee.name, date=today(), days=.5, reason="HR HRO verified extra work")
-            doc = frappe.get_doc("Comp Off Request HRO", result["name"])
+            doc = employee_gateway.get_doc("Holiday Work Request", result["name"])
             self.assertEqual(doc.status, "Approved")
             self.assertEqual(doc.comp_off_days, .5)
             self.assertTrue(doc.comp_off_ledger_entry)
@@ -284,13 +285,13 @@ class TestCompOffRequest(FrappeTestCase):
         from frappe.utils import add_months, getdate
         with patch("sr_hrms.api.comp_off_manager.allowed_company", return_value=self.company.name):
             result = take_action("mark", employee=self.employee.name, date=today(), days=1, reason="HR HRO verified work at client site")
-            doc = frappe.get_doc("Comp Off Request HRO", result["name"])
+            doc = employee_gateway.get_doc("Holiday Work Request", result["name"])
             self.assertEqual(doc.status, "Approved")
             self.assertEqual(doc.credit_source, "HR HRO direct marking")
             self.assertEqual(getdate(doc.expiry_date), getdate(add_months(today(), 3)))
             self.assertTrue(doc.comp_off_ledger_entry)
-            self.assertFalse(frappe.db.exists("Attendance HRO", {"employee": self.employee.name}))
-            self.assertTrue(frappe.db.exists("Comment", {"reference_doctype": "Comp Off Request HRO", "reference_name": doc.name}))
+            self.assertFalse(employee_gateway.exists("Attendance", {"employee": self.employee.name}))
+            self.assertTrue(employee_gateway.exists("Comment", {"reference_doctype": "Holiday Work Request", "reference_name": doc.name}))
 
     def test_employee_cannot_use_direct_hr_verification(self):
         from sr_hrms.api.comp_off_manager import take_action
@@ -298,17 +299,17 @@ class TestCompOffRequest(FrappeTestCase):
         with patch("sr_hrms.api.comp_off_manager.allowed_company", return_value=self.company.name):
             with self.assertRaises(frappe.PermissionError):
                 take_action("mark", employee=self.employee.name, date=today(), days=1, reason="Self credit")
-        doc = frappe.get_doc(dict(doctype="Comp Off Request HRO", employee=self.employee.name, work_date=today(), reason="Spoof"))
+        doc = employee_gateway.get_doc(dict(doctype="Holiday Work Request", employee=self.employee.name, work_date=today(), reason="Spoof"))
         doc.flags.hr_verified_work = True
         with self.assertRaises(frappe.PermissionError): doc.insert(ignore_permissions=True)
 
     def test_hr_direct_marking_follows_double_pay_policy(self):
         from sr_hrms.api.comp_off_manager import take_action
-        frappe.db.set_value("Company HRO", self.company.name, "off_day_work_benefit", "Double pay")
+        frappe.db.set_value("Company", self.company.name, "off_day_work_benefit", "Double pay")
         with patch("sr_hrms.api.comp_off_manager.allowed_company", return_value=self.company.name), patch(
                 "sr_hrms.services.payroll.get_active_salary_assignment", return_value=frappe._dict(monthly_gross=30000)):
             result = take_action("mark", employee=self.employee.name, date=today(), days=.5, reason="HR HRO verified half day")
-            doc = frappe.get_doc("Comp Off Request HRO", result["name"])
+            doc = employee_gateway.get_doc("Holiday Work Request", result["name"])
             self.assertEqual(doc.benefit_type, "Double pay")
             self.assertGreater(doc.extra_pay_amount, 0)
             self.assertFalse(doc.comp_off_ledger_entry)

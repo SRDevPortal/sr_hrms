@@ -7,6 +7,7 @@ from contextvars import ContextVar
 _period_processing_context = ContextVar("attendance_period_processing", default=None)
 
 import frappe
+from sr_hrms.services import employee_gateway
 from sr_hrms.single_company import effective_roles
 from frappe import _
 from frappe.utils import getdate
@@ -19,7 +20,7 @@ def clean_label(value):
 def set_employee_details(doc, reference_date=None):
     if not doc.employee:
         return None
-    employee = frappe.db.get_value(
+    employee = employee_gateway.get_value(
         "Employee HRO",
         doc.employee,
         ["full_name", "company", "status", "current_company_joining_date", "last_working_date"],
@@ -42,7 +43,7 @@ def validate_company_link(doc, fieldname, doctype):
     value = doc.get(fieldname)
     if not value:
         return
-    company = frappe.db.get_value(doctype, value, "company")
+    company = employee_gateway.get_value(doctype, value, "company")
     if not company or company != doc.company:
         frappe.throw(_("{0} must belong to company {1}.").format(doc.meta.get_label(fieldname), doc.company))
 
@@ -50,7 +51,7 @@ def validate_company_link(doc, fieldname, doctype):
 def validate_company_immutable(doc):
     old_doc = doc.get_doc_before_save()
     if old_doc and old_doc.company != doc.company:
-        frappe.throw(_("Company HRO cannot be changed after this record is created."))
+        frappe.throw(_("Company cannot be changed after this record is created."))
 
 
 def validate_employee_immutable(doc):
@@ -69,7 +70,7 @@ def validate_no_assignment_overlap(doc, active_status="Active"):
         return
     proposed_start = getdate(doc.from_date)
     proposed_end = getdate(doc.to_date) if doc.to_date else date.max
-    rows = frappe.get_all(
+    rows = employee_gateway.get_all(
         doc.doctype,
         filters={
             "employee": doc.employee,
@@ -93,7 +94,7 @@ def validate_no_assignment_overlap(doc, active_status="Active"):
 def validate_attendance_date(employee, attendance_date):
     if not employee or not attendance_date:
         return
-    value = frappe.db.get_value(
+    value = employee_gateway.get_value(
         "Employee HRO",
         employee,
         ["original_joining_date", "current_company_joining_date", "last_working_date"],
@@ -101,21 +102,21 @@ def validate_attendance_date(employee, attendance_date):
     )
     joining_date = value.original_joining_date or value.current_company_joining_date
     if joining_date and getdate(attendance_date) < getdate(joining_date):
-        frappe.throw(_("Attendance HRO date cannot be before the employee's joining date."))
+        frappe.throw(_("Attendance date cannot be before the employee's joining date."))
     if value.last_working_date and getdate(attendance_date) > getdate(value.last_working_date):
-        frappe.throw(_("Attendance HRO date cannot be after the employee's last working date."))
+        frappe.throw(_("Attendance date cannot be after the employee's last working date."))
 
 
 def ensure_period_is_open(company, attendance_date, to_date=None):
     if not company or not attendance_date:
         return
-    periods = frappe.get_all('Attendance Period HRO', filters={
+    periods = employee_gateway.get_all('Attendance Period', filters={
         'company': company, 'from_date': ['<=', getdate(to_date or attendance_date)],
         'to_date': ['>=', getdate(attendance_date)],
     }, fields=['name', 'status', 'close_requested'])
     for period in periods:
         if period.status == 'Closed':
-            frappe.throw(_('Attendance HRO period {0} is closed.').format(period.name))
+            frappe.throw(_('Attendance period {0} is closed.').format(period.name))
         if (period.status == 'Processing' and period.close_requested
                 and _period_processing_context.get() != period.name):
             frappe.throw(_('Attendance period {0} is being closed. Wait for completion before making corrections.').format(period.name))
@@ -126,7 +127,7 @@ def validate_private_file(file_url, label="Supporting Document"):
         return
     if str(file_url).startswith("/private/files/"):
         return
-    is_private = frappe.db.get_value("File", {"file_url": file_url}, "is_private")
+    is_private = employee_gateway.get_value("File", {"file_url": file_url}, "is_private")
     if not is_private:
         frappe.throw(_("{0} must be uploaded as a private file.").format(label))
 
@@ -146,7 +147,7 @@ def require_company_hr_manager(company):
 
 def employee_for_user(user=None):
     user = user or frappe.session.user
-    return frappe.db.get_value("Employee HRO", {"user_id": user}, "name")
+    return employee_gateway.get_value("Employee HRO", {"user_id": user}, "name")
 
 
 @frappe.whitelist()
@@ -154,7 +155,7 @@ def get_employee_request_defaults():
     employee = employee_for_user()
     if not employee:
         return {}
-    return frappe.db.get_value(
+    return employee_gateway.get_value(
         "Employee HRO",
         employee,
         ["name as employee", "full_name as employee_name", "company"],
@@ -177,7 +178,7 @@ def can_submit_employee_request(employee):
     if "HR Manager HRO" in effective_roles(user):
         from sr_hrms.access.policies import get_user_company
 
-        return get_user_company(user) == frappe.db.get_value("Employee HRO", employee, "company")
+        return get_user_company(user) == employee_gateway.get_value("Employee HRO", employee, "company")
     return employee_for_user(user) == employee
 
 
@@ -186,7 +187,7 @@ def get_employee_company_on_date(employee, reference_date):
     if not employee or not reference_date:
         return None
     reference_date = getdate(reference_date)
-    current = frappe.db.get_value(
+    current = employee_gateway.get_value(
         "Employee HRO",
         employee,
         ["company", "current_company_joining_date", "original_joining_date", "last_working_date"],
@@ -199,7 +200,7 @@ def get_employee_company_on_date(employee, reference_date):
     current_start = current.current_company_joining_date or current.original_joining_date
     if not current_start or reference_date >= getdate(current_start):
         return current.company
-    history = frappe.get_all(
+    history = employee_gateway.get_all(
         "Employee Company History HRO",
         filters={
             "parent": employee,

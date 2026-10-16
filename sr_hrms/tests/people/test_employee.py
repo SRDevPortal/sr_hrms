@@ -23,7 +23,7 @@ class TestEmployee(FrappeTestCase):
     def test_company_scoped_links_are_validated_server_side(self):
         other_company = create_company("Other")
         other_masters = create_company_masters(other_company)
-        with self.assertRaises(frappe.ValidationError):
+        with self.assertRaises(frappe.PermissionError):
             create_employee(self.company, self.masters, department=other_masters.department.name)
 
     def test_reporting_cycle_is_rejected(self):

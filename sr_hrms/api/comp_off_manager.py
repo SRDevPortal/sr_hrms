@@ -1,9 +1,10 @@
 """HR HRO table actions reuse the existing comp-off approval and ledger workflow."""
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe.utils import getdate, today, flt
 from sr_hrms.api.daily_overview import allowed_company
 from sr_hrms.services.attendance.rules import require_company_hr_manager
-from sr_hrms.services.holiday_benefits import benefit_for
+from sr_hrms.services.holiday_benefits import benefit_for, resolved_benefit
 
 
 def scope():
@@ -18,14 +19,14 @@ def get_rows(date=None):
     if not date:
         frappe.throw("Choose a work date.")
     day = getdate(date)
-    attendance = frappe.get_all("Attendance HRO", filters={"company": company,
+    attendance = employee_gateway.get_all("Attendance", filters={"company": company,
         "attendance_date": day, "attendance_status": ["in", ["Holiday HRO", "Weekly Off"]]},
         fields=["employee", "attendance_status", "working_hours", "processing_status"])
-    requests = frappe.get_all("Comp Off Request HRO", filters={"company": company, "work_date": day},
+    requests = employee_gateway.get_all("Holiday Work Request", filters={"company": company, "work_date": day},
         fields=["name", "employee", "employee_name", "status", "comp_off_days", "reason", "expiry_date", "benefit_type", "credit_source"], order_by="creation desc")
     rows = []
     attendance_by_employee = {a.employee: a for a in attendance}
-    employees = frappe.get_all("Employee HRO", filters={"company": company,
+    employees = employee_gateway.get_all("Employee HRO", filters={"company": company,
         "current_company_joining_date": ["<=", day]},
         fields=["name", "full_name", "employee_code", "last_working_date", "status"], order_by="full_name asc")
     for person in employees:
@@ -35,11 +36,15 @@ def get_rows(date=None):
             continue
         att = attendance_by_employee.get(person.name) or dict(employee=person.name,
             attendance_status="No off-day attendance", working_hours=0, processing_status="Not recorded")
+        rule = resolved_benefit(company, att.get('attendance_status'), day, person.name)
         rows.append(dict(att, employee_name=person.full_name, employee_code=person.employee_code,
+            benefit=rule.benefit, total_pay_multiplier=rule.multiplier,
             has_request=any(r.employee == person.name and r.status in ("Draft", "Pending Approval", "Approved") for r in requests)))
     from sr_hrms.services.hr_policy import policy_for
     policy = policy_for(company, day)
     return dict(rows=rows, requests=requests, benefit=benefit_for(company, None, day),
+        expiry_mode=(policy.get('comp_off_expiry_mode') or 'Calendar Months') if policy else 'Calendar Months',
+        validity_days=policy.get('comp_off_days') if policy else None,
         validity_months=policy.comp_off_months if policy else 3,
         expiry_inclusive=bool(policy.expiry_inclusive) if policy else True,
         allow_hr_direct=bool(policy.allow_hr_direct) if policy else True)
@@ -53,7 +58,7 @@ def take_action(action, employee=None, date=None, days=None, reason=None, reques
     if not (reason or "").strip():
         frappe.throw("Enter a reason or review note.")
     if action == "mark":
-        person = frappe.get_doc("Employee HRO", employee, for_update=True)
+        person = employee_gateway.get_doc("Employee HRO", employee, for_update=True)
         if person.company != company:
             frappe.throw("Employee HRO is outside your company.", frappe.PermissionError)
         day = getdate(date)
@@ -61,19 +66,19 @@ def take_action(action, employee=None, date=None, days=None, reason=None, reques
             frappe.throw("Future work cannot be credited.")
         if flt(days) not in (0.5, 1):
             frappe.throw("Choose Half Day or Full Day.")
-        if frappe.db.exists("Comp Off Request HRO", {"employee": employee, "work_date": day,
+        if employee_gateway.exists("Holiday Work Request", {"employee": employee, "work_date": day,
                 "status": ["in", ["Draft", "Pending Approval", "Approved"]]}):
             frappe.throw("A request already exists for this date. Review the existing request.")
-        doc = frappe.get_doc(dict(doctype="Comp Off Request HRO", employee=employee,
+        doc = employee_gateway.get_doc(dict(doctype="Holiday Work Request", employee=employee,
             work_date=day, comp_off_days=flt(days), reason=reason))
         doc.flags.hr_verified_work = True
         doc.insert(ignore_permissions=True)
         doc.submit_for_approval()
         doc.approve(review_notes="HR HRO verified direct marking: " + reason)
-        doc.add_comment("Comment", "Comp-off directly marked and approved by HR HRO verification. Attendance HRO punches were not required.")
+        doc.add_comment("Comment", "Comp-off directly marked and approved by HR HRO verification. Attendance punches were not required.")
     else:
         # Read the latest status under a lock: repeated approvals cannot credit twice.
-        doc = frappe.get_doc("Comp Off Request HRO", request, for_update=True)
+        doc = employee_gateway.get_doc("Holiday Work Request", request, for_update=True)
         if doc.company != company:
             frappe.throw("Request is outside your company.", frappe.PermissionError)
         if action == "approve":

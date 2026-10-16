@@ -3,10 +3,10 @@ frappe.query_reports["Employee Leave Balance HRO"] = {
 		{
 			fieldname: "company",
 			hidden: Boolean(frappe.boot?.hro_company),
-			label: __("Company HRO"),
+			label: __("Company"),
 			fieldtype: "Link",
-			options: "Company HRO",
-			default: frappe.defaults.get_user_default("Company HRO"),
+			options: "Company",
+			default: frappe.defaults.get_user_default("Company"),
 		},
 		{
 			fieldname: "as_on_date",
@@ -20,13 +20,13 @@ frappe.query_reports["Employee Leave Balance HRO"] = {
 			fieldname: "employee",
 			label: __("Employee HRO"),
 			fieldtype: "Link",
-			options: "Employee HRO",
+			options: "Employee",
 		},
 		{
 			fieldname: "leave_type",
-			label: __("Leave Type HRO"),
+			label: __("Leave Type"),
 			fieldtype: "Link",
-			options: "Leave Type HRO",
+			options: "Leave Type",
 		},
 	],
 };

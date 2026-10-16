@@ -2,6 +2,7 @@
 from contextvars import ContextVar
 import json
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe.utils import getdate, get_first_day, get_last_day, add_days, add_months, today, flt, now_datetime
 from sr_hrms.services.hr_policy import policy_for, leave_rule, daily_rate
 from sr_hrms.services.leave import create_leave_ledger_entry
@@ -13,87 +14,88 @@ def ledger(allocation, day, kind, days, settlement, note):
     if not days: return
     create_leave_ledger_entry(employee=allocation.employee, company=allocation.company,
         leave_type=allocation.leave_type, allocation=allocation.name, posting_date=day,
-        transaction_type=kind, leaves=days, reference_doctype="Leave Monthly Settlement HRO",
+        transaction_type=kind, leaves=days, reference_doctype="Leave Monthly Settlement",
         reference_name=settlement, remarks=note)
 
 
 def save_balance(allocation):
     allocation.calculate_balance()
+    allocation.total_leaves_allocated = allocation.total_allocated_leaves
     if allocation.balance_leaves < 0: frappe.throw("Settlement would create a negative leave balance.")
     allocation.db_set({key: allocation.get(key) for key in ["encashed_leaves", "transferred_leaves",
-        "expired_leaves", "carried_forward_leaves", "total_allocated_leaves", "balance_leaves"]})
+        "expired_leaves", "carried_forward_leaves", "total_allocated_leaves", "total_leaves_allocated", "balance_leaves"]})
 
 
 def assert_month_open(employee, leave_type, start, end):
-    if frappe.db.exists("Leave Monthly Settlement HRO", {"employee": employee, "leave_type": leave_type,
+    if employee_gateway.exists("Leave Monthly Settlement", {"employee": employee, "leave_type": leave_type,
             "status": "Posted", "month": [">=", get_first_day(start)]}):
         frappe.throw("This leave month is settled. Cancel the unpaid settlement before making backdated leave changes; paid payroll requires a reviewed future adjustment.")
 
 
 def next_allocation(source):
     start = getdate(add_days(source.to_date, 1))
-    if frappe.db.get_value("Employee HRO", source.employee, "last_working_date"):
+    if employee_gateway.get_value("Employee HRO", source.employee, "last_working_date"):
         return None
-    periods = frappe.get_all("Leave Period HRO", filters={"company": source.company, "from_date": start, "status": "Open"}, pluck="name")
+    periods = employee_gateway.get_all("Leave Period", filters={"company": source.company, "from_date": start, "status": "Open"}, pluck="name")
     if not periods:
         if start.month != 1 or start.day != 1:
-            frappe.throw("Create the next open Leave Period HRO before carrying forward this allocation.")
-        period = frappe.get_doc(dict(doctype="Leave Period HRO", company=source.company,
+            frappe.throw("Create the next open Leave Period before carrying forward this allocation.")
+        period = employee_gateway.get_doc(dict(doctype="Leave Period", company=source.company,
             period_name=f"Leave Year {start.year}", from_date=start, to_date=f"{start.year}-12-31")).insert(ignore_permissions=True)
-    else: period = frappe.get_doc("Leave Period HRO", periods[0])
-    existing = frappe.db.get_value("Leave Allocation HRO", {"employee": source.employee, "leave_type": source.leave_type, "leave_period": period.name})
-    if existing: return frappe.get_doc("Leave Allocation HRO", existing, for_update=True)
-    return frappe.get_doc(dict(doctype="Leave Allocation HRO", employee=source.employee, company=source.company,
+    else: period = employee_gateway.get_doc("Leave Period", periods[0])
+    existing = employee_gateway.get_value("Leave Allocation", {"employee": source.employee, "leave_type": source.leave_type, "leave_period": period.name})
+    if existing: return employee_gateway.get_doc("Leave Allocation", existing, for_update=True)
+    return employee_gateway.get_doc(dict(doctype="Leave Allocation", employee=source.employee, company=source.company,
         leave_type=source.leave_type, leave_period=period.name, from_date=period.from_date,
         to_date=period.to_date, status="Active", allocated_leaves=0)).insert(ignore_permissions=True)
 
 
-def close_month(allocation_name, month):
-    identity = frappe.db.get_value("Leave Allocation HRO", allocation_name, ["employee", "company"], as_dict=True)
-    frappe.get_doc("Employee HRO", identity.employee, for_update=True)
-    allocation = frappe.get_doc("Leave Allocation HRO", allocation_name, for_update=True)
+def close_month(albranch, month):
+    identity = employee_gateway.get_value("Leave Allocation", albranch, ["employee", "company"], as_dict=True)
+    employee_gateway.get_doc("Employee HRO", identity.employee, for_update=True)
+    allocation = employee_gateway.get_doc("Leave Allocation", albranch, for_update=True)
     start, end = get_first_day(month), get_last_day(month)
     from sr_hrms.services.payroll_demo import is_demo_month
     if end >= getdate(today()):
-        prepared = frappe.db.get_value("Leave Monthly Settlement HRO", {"allocation": allocation.name, "month": start, "status": "Posted"}, "name")
+        prepared = employee_gateway.get_value("Leave Monthly Settlement", {"allocation": allocation.name, "month": start, "status": "Posted"}, "name")
         if prepared and is_demo_month(allocation.company, end):
             return prepared
         frappe.throw("Only completed months can be settled.")
     if end < getdate(allocation.from_date) or start > getdate(allocation.to_date):
         frappe.throw("Month is outside the allocation period.")
-    existing = frappe.db.get_value("Leave Monthly Settlement HRO", {"allocation": allocation.name, "month": start, "status": "Posted"}, "name")
+    existing = employee_gateway.get_value("Leave Monthly Settlement", {"allocation": allocation.name, "month": start, "status": "Posted"}, "name")
     if existing: return existing
     policy = policy_for(allocation.company, start)
-    if not policy: frappe.throw("No active HR Policy Settings HRO version covers this month.")
-    assignments = frappe.get_all("Leave Policy Assignment HRO", filters={"employee": allocation.employee,
+    if not policy: frappe.throw("No active HR Policy Settings version covers this month.")
+    assignments = employee_gateway.get_all("Leave Policy Assignment", filters={"employee": allocation.employee,
         "company": allocation.company, "status": "Active", "from_date": ["<=", end]}, fields=["leave_policy", "to_date"])
     if not any(a.leave_policy == policy.leave_policy and (not a.to_date or getdate(a.to_date) >= start) for a in assignments):
-        frappe.throw("Assign the selected Leave Policy HRO to this employee before settlement.")
+        frappe.throw("Assign the selected Leave Policy to this employee before settlement.")
     previous = get_first_day(add_months(start, -1))
-    first_version = frappe.db.get_value("HR Policy Settings HRO", {"company": allocation.company, "status": "Active"}, "effective_from", order_by="effective_from asc")
-    if previous >= max(get_first_day(allocation.from_date), getdate(first_version)) and not frappe.db.exists("Leave Monthly Settlement HRO", {"allocation": allocation.name, "month": previous, "status": "Posted"}):
+    first_version = employee_gateway.get_value("HR Policy Settings", {"company": allocation.company, "status": "Active"}, "effective_from", order_by="effective_from asc")
+    if previous >= max(get_first_day(allocation.from_date), getdate(first_version)) and not employee_gateway.exists("Leave Monthly Settlement", {"allocation": allocation.name, "month": previous, "status": "Posted"}):
         frappe.throw("Close the previous month first so carry-forward and encashment are calculated in order.")
     from sr_hrms.services.leave_accrual import accrue_policy
     accrue_policy(policy.leave_policy, as_of=add_days(end, 1))
     allocation.reload()
     rule = leave_rule(allocation.company, start, allocation.leave_type)
     if not rule: frappe.throw("Leave type is not included in this policy version.")
-    if frappe.db.exists("Leave Application HRO", {"employee": allocation.employee, "leave_type": allocation.leave_type,
+    if employee_gateway.exists("Leave Application", {"employee": allocation.employee, "leave_type": allocation.leave_type,
             "status": "Pending Approval", "from_date": ["<=", end], "to_date": [">=", start]}):
         frappe.throw("Resolve pending leave requests before closing this month.")
-    entries = frappe.get_all("Leave Ledger Entry HRO", filters={"allocation": allocation.name, "posting_date": ["<=", end]},
-        fields=["posting_date", "leaves", "transaction_type"])
-    applications = frappe.get_all("Leave Application HRO", filters={"employee": allocation.employee,
+    entries = employee_gateway.get_all("Leave Ledger Entry", filters={"allocation": allocation.name, "posting_date": ["<=", end]},
+        fields=["posting_date", "leaves", "transaction_category"])
+    applications = employee_gateway.get_all("Leave Application", filters={"employee": allocation.employee,
         "leave_type": allocation.leave_type, "status": "Approved", "use_comp_off": 0,
         "from_date": ["<=", end], "to_date": [">=", allocation.from_date]}, fields=["chargeable_dates"])
     consumed = sum(flt(amount) for app in applications for day, amount in json.loads(app.chargeable_dates or "{}").items() if start <= getdate(day) <= end)
     consumed_before = sum(flt(amount) for app in applications for day, amount in json.loads(app.chargeable_dates or "{}").items() if getdate(allocation.from_date) <= getdate(day) < start)
     # Leave is reported by the actual chargeable day, rather than the approval timestamp.
-    entries = [r for r in entries if r.transaction_type not in ("Application", "Cancellation")]
+    entries = [r for r in entries if r.transaction_category not in ("Application", "Cancellation")]
     opening = sum(flt(r.leaves) for r in entries if getdate(r.posting_date) < start) - consumed_before
     earned = sum(flt(r.leaves) for r in entries if getdate(r.posting_date) >= start and r.leaves > 0)
     used = consumed - sum(flt(r.leaves) for r in entries if getdate(r.posting_date) >= start and r.leaves < 0)
-    credits = sum(flt(r.credited_days) for r in frappe.get_all("Leave Accrual HRO", filters={"allocation": allocation.name,
+    credits = sum(flt(r.credited_days) for r in employee_gateway.get_all("Leave Accrual", filters={"allocation": allocation.name,
         "posting_date": ["between", [start, end]]}, fields=["credited_days"]))
     encashed = min(max(credits - consumed, 0), max(flt(allocation.balance_leaves), 0)) if policy.unused_leave_policy == "Monthly Encashment" and rule.encashable else 0
     if (policy.unused_leave_policy == "Year-end Encashment"
@@ -115,8 +117,8 @@ def close_month(allocation_name, month):
             if carry: target = next_allocation(allocation)
             if not target: carry = 0
         expired = balance_after_encashment - carry
-    count = frappe.db.count("Leave Monthly Settlement HRO", {"allocation": allocation.name, "month": start})
-    doc = frappe.get_doc(dict(doctype="Leave Monthly Settlement HRO", settlement_key=f"{allocation.name}:{start}:{count+1}",
+    count = employee_gateway.count("Leave Monthly Settlement", {"allocation": allocation.name, "month": start})
+    doc = employee_gateway.get_doc(dict(doctype="Leave Monthly Settlement", settlement_key=f"{allocation.name}:{start}:{count+1}",
         employee=allocation.employee, employee_name=allocation.employee_name, company=allocation.company,
         allocation=allocation.name, leave_type=allocation.leave_type, month=start, policy_version=policy.name,
         status="Posted", opening=opening, earned=earned, used=used, encashed_days=encashed,
@@ -141,25 +143,25 @@ def close_month(allocation_name, month):
 
 
 def active_slip(settlement):
-    return frappe.db.sql("""SELECT s.name FROM `tabSalary Slip HRO` s JOIN `tabSalary Slip Component HRO` c ON c.parent=s.name
-        AND c.parenttype='Salary Slip HRO' WHERE c.leave_settlement=%s AND s.status!='Cancelled' LIMIT 1 FOR UPDATE""", settlement)
+    return frappe.db.sql("""SELECT s.name FROM `tabSalary Slip` s JOIN `tabSalary Detail` c ON c.parent=s.name
+        AND c.parenttype='Salary Slip' WHERE c.leave_settlement=%s AND s.status!='Cancelled' LIMIT 1 FOR UPDATE""", settlement)
 
 
 def cancel_settlement(name, reason):
     from sr_hrms.services.attendance.rules import require_company_hr_manager
-    doc = frappe.get_doc("Leave Monthly Settlement HRO", name)
+    doc = employee_gateway.get_doc("Leave Monthly Settlement", name)
     require_company_hr_manager(doc.company)
-    frappe.get_doc("Employee HRO", doc.employee, for_update=True)
+    employee_gateway.get_doc("Employee HRO", doc.employee, for_update=True)
     doc.reload()
     if not (reason or "").strip(): frappe.throw("Cancellation reason is required.")
     if doc.status != "Posted": frappe.throw("Only posted settlements can be cancelled.")
     if active_slip(name): frappe.throw("Withdraw/reverse the linked payroll before cancelling settlement.")
-    if frappe.db.exists(doc.doctype, {"employee": doc.employee, "leave_type": doc.leave_type,
+    if employee_gateway.exists(doc.doctype, {"employee": doc.employee, "leave_type": doc.leave_type,
             "status": "Posted", "month": [">", doc.month]}):
         frappe.throw("Cancel later settlements first.")
-    allocation = frappe.get_doc("Leave Allocation HRO", doc.allocation, for_update=True)
+    allocation = employee_gateway.get_doc("Leave Allocation", doc.allocation, for_update=True)
     if doc.target_allocation:
-        target = frappe.get_doc("Leave Allocation HRO", doc.target_allocation, for_update=True)
+        target = employee_gateway.get_doc("Leave Allocation", doc.target_allocation, for_update=True)
         if target.balance_leaves < doc.carry_forward_days: frappe.throw("Carried leave has been used; reverse its usage first.")
         target.carried_forward_leaves -= doc.carry_forward_days
         save_balance(target)
@@ -176,24 +178,24 @@ def cancel_settlement(name, reason):
 
 
 def add_encashment(doc):
-    frappe.get_doc("Employee HRO", doc.employee, for_update=True)
+    employee_gateway.get_doc("Employee HRO", doc.employee, for_update=True)
     # Payroll must not silently omit encashment when the scheduled job was delayed.
     if policy_for(doc.company, get_first_day(doc.end_date)):
-        for allocation in frappe.get_all("Leave Allocation HRO", filters={"employee": doc.employee,
+        for allocation in employee_gateway.get_all("Leave Allocation", filters={"employee": doc.employee,
                 "company": doc.company, "status": "Active", "from_date": ["<=", doc.end_date],
                 "to_date": [">=", get_first_day(doc.end_date)]}, pluck="name"):
             close_month(allocation, doc.end_date)
     amount = 0
-    for row in frappe.get_all("Leave Monthly Settlement HRO", filters={"employee": doc.employee, "company": doc.company,
+    for row in employee_gateway.get_all("Leave Monthly Settlement", filters={"employee": doc.employee, "company": doc.company,
             "status": "Posted", "amount": [">", 0], "month": ["<=", get_first_day(doc.end_date)]}, fields=["name", "amount", "calculation", "month"]):
         from sr_hrms.services.payroll_demo import is_demo_month
         if is_demo_month(doc.company, doc.end_date) and getdate(row.month) < get_first_day(doc.start_date):
             continue
         linked = active_slip(row.name)
         if linked and linked[0][0] != doc.name: continue
-        component = frappe.db.get_value("Salary Component HRO", {"company": doc.company, "component_name": "Leave Encashment"})
+        component = employee_gateway.get_value("Salary Component", {"company": doc.company, "component_name": "Leave Encashment"})
         if not component:
-            component = frappe.get_doc(dict(doctype="Salary Component HRO", company=doc.company, component_name="Leave Encashment",
+            component = employee_gateway.get_doc(dict(doctype="Salary Component", company=doc.company, component_name="Leave Encashment",
                 component_type="Earning", payroll_category="Earning", affects_gross=1, affects_net_pay=1, is_taxable=1)).insert(ignore_permissions=True).name
         doc.append("earnings", dict(salary_component=component, component_name="Leave Encashment", component_type="Earning",
             payroll_category="Earning", monthly_amount=row.amount, amount=row.amount, depends_on_payment_days=0,
@@ -203,8 +205,8 @@ def add_encashment(doc):
 
 
 def settle_completed_months():
-    for row in frappe.get_all("Leave Allocation HRO", filters={"status": "Active"}, fields=["name", "company", "from_date", "to_date"]):
-        policy_names = frappe.get_all("HR Policy Settings HRO", filters={"company": row.company, "status": "Active"}, fields=["effective_from"], order_by="effective_from asc", limit_page_length=1)
+    for row in employee_gateway.get_all("Leave Allocation", filters={"status": "Active"}, fields=["name", "company", "from_date", "to_date"]):
+        policy_names = employee_gateway.get_all("HR Policy Settings", filters={"company": row.company, "status": "Active"}, fields=["effective_from"], order_by="effective_from asc", limit_page_length=1)
         if not policy_names: continue
         month = max(get_first_day(row.from_date), getdate(policy_names[0].effective_from))
         while get_last_day(month) < getdate(today()) and month <= getdate(row.to_date):

@@ -6,6 +6,7 @@ The caller owns commit/rollback; bench execute commits successful invocations.
 """
 
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe.utils import add_days, getdate, today
 
 from sr_hrms.api.device import ingest_punches
@@ -21,7 +22,7 @@ def _require_staging():
 
 
 def _insert(doctype, **values):
-    return frappe.get_doc({"doctype": doctype, **values}).insert(ignore_permissions=True)
+    return employee_gateway.get_doc({"doctype": doctype, **values}).insert(ignore_permissions=True)
 
 
 def run_simulation(attendance_date=None, prepare_only=False):
@@ -32,31 +33,31 @@ def run_simulation(attendance_date=None, prepare_only=False):
         frappe.throw("Choose a past date so the overnight shift has finished.")
     token = frappe.generate_hash(length=8).upper()
     company = _insert(
-        "Company HRO", company_name=f"SR HRMS Simulation {token}",
-        legal_name=f"SR HRMS Simulation {token}", abbreviation=f"S{token}",
+        "Company", company_name=f"SR HRMS Simulation {token}",
+        legal_name=f"SR HRMS Simulation {token}", abbr=f"S{token}",
         country="India", default_currency="INR",
     )
     masters = {}
     for field, doctype, label_field in (
-        ("department", "Department HRO", "department_name"),
-        ("designation", "Designation HRO", "designation_name"),
-        ("employment_type", "Employment Type HRO", "employment_type_name"),
-        ("work_location", "Work Location HRO", "location_name"),
-        ("employee_grade", "Employee Grade HRO", "grade_name"),
+        ("department", "Department", "department_name"),
+        ("designation", "Designation", "designation_name"),
+        ("employment_type", "Employment Type", "employee_type_name"),
+        ("work_location", "Branch", "branch"),
+        ("employee_grade", "Employee Grade", "grade_name"),
     ):
         extra = {"location_type": "Office"} if field == "work_location" else {}
         masters[field] = _insert(
-            doctype, company=company.name, **{label_field: "Simulation"}, **extra,
+            doctype, company=company.name, **{label_field: f"Simulation {token}"}, **extra,
         ).name
     zone = frappe.db.get_single_value("System Settings", "time_zone") or "UTC"
     device = _insert(
-        "Attendance Device HRO", company=company.name,
+        "Attendance Device", company=company.name,
         device_identifier=f"SIM-F22-{token}", device_name=f"SIMULATED F22 {token}",
         vendor="Simulation", model="F22 planned; synthetic data", connection_type="Push API",
         status="Active", time_zone=zone, process_after_sync=0,
     )
     policy = _insert(
-        "Attendance Policy HRO", company=company.name, policy_name="Simulation",
+        "Attendance Policy", company=company.name, policy_name="Simulation",
         minimum_hours_present=8, minimum_hours_half_day=4,
         missing_punch_action="Exception", checkin_pairing_method="First IN / Last OUT",
     )
@@ -68,12 +69,12 @@ def run_simulation(attendance_date=None, prepare_only=False):
     for number, scenario in enumerate(SCENARIOS, start=1):
         night = scenario == "overnight"
         shift = _insert(
-            "Shift Type HRO", company=company.name, shift_name=f"Simulation {scenario}",
+            "Shift Type", company=company.name, shift_name=f"Simulation {scenario}",
             attendance_policy=policy.name, start_time="22:00:00" if night else "09:00:00",
             end_time="06:00:00" if night else "18:00:00",
         )
         schedule = _insert(
-            "Work Schedule HRO", company=company.name, schedule_name=f"Simulation {scenario}",
+            "Work Schedule", company=company.name, schedule_name=f"Simulation {scenario}",
             schedule_type="Weekly", cycle_length_weeks=1, default_shift_type=shift.name,
             schedule_days=[{
                 "cycle_week_number": 1, "day_of_week": weekday, "is_working_day": 1,
@@ -88,12 +89,12 @@ def run_simulation(attendance_date=None, prepare_only=False):
             **masters,
         )
         _insert(
-            "Work Schedule Assignment HRO", employee=employee.name, work_schedule=schedule.name,
+            "Work Schedule Assignment", employee=employee.name, work_schedule=schedule.name,
             from_date=add_days(day, -30), status="Active",
         )
         biometric_id = f"{number:05}"
         _insert(
-            "Employee Biometric Mapping HRO", employee=employee.name, attendance_device=device.name,
+            "Employee Biometric Mapping", employee=employee.name, attendance_device=device.name,
             biometric_user_id=biometric_id, valid_from=add_days(day, -30), status="Active",
         )
         batch = build_batch(device.name, biometric_id, str(day), scenario, zone)
@@ -108,8 +109,8 @@ def run_simulation(attendance_date=None, prepare_only=False):
         log_name = run_attendance_processing(
             company.name, day, day, employee=employee.name, trigger_type="Import",
         )
-        attendance = frappe.db.get_value(
-            "Attendance HRO", {"employee": employee.name, "attendance_date": day},
+        attendance = employee_gateway.get_value(
+            "Attendance", {"employee": employee.name, "attendance_date": day},
             ["name", "attendance_status", "working_hours", "processing_status"], as_dict=True,
         )
         report["scenarios"][scenario] = {
@@ -118,7 +119,7 @@ def run_simulation(attendance_date=None, prepare_only=False):
             "processing_log": log_name, "attendance": attendance,
             "retry_reused_log": retry["sync_log"] == imported["sync_log"],
         }
-    # An unmapped enrolment is an intentional failure, retained in Device Sync Log HRO.
+    # An unmapped enrolment is an intentional failure, retained in Device Sync Log.
     unknown = build_batch(device.name, "UNMAPPED", str(day), time_zone=zone)
     if prepare_only:
         report["unmapped_batch"] = unknown

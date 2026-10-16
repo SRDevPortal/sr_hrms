@@ -1,7 +1,7 @@
 {
  "app": "sr_hrms",
  "charts": [],
- "content": "[{\"id\":\"attendance-header\",\"type\":\"header\",\"data\":{\"text\":\"<b>Attendance Operations HRO</b>\",\"col\":12}},{\"id\":\"attendance-help\",\"type\":\"paragraph\",\"data\":{\"text\":\"Monitor device imports and exceptions, approve corrections, then lock the attendance period before payroll.\",\"col\":12}},{\"id\":\"attendance-spacer\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"exception-card\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Attendance Exceptions HRO\",\"col\":4}},{\"id\":\"regularization-card\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Pending Regularizations HRO\",\"col\":4}},{\"id\":\"device-card\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Device Sync Problems HRO\",\"col\":4}},{\"id\":\"attendance-spacer-2\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"checkins-shortcut\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Employee HRO Checkins\",\"col\":3}},{\"id\":\"attendance-shortcut\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Attendance HRO\",\"col\":3}},{\"id\":\"request-shortcut\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Attendance HRO Requests\",\"col\":3}},{\"id\":\"period-shortcut\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Attendance HRO Periods\",\"col\":3}},{\"id\":\"attendance-spacer-3\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"daily-card\",\"type\":\"card\",\"data\":{\"card_name\":\"Daily attendance\",\"col\":4}},{\"id\":\"device-monitor-card\",\"type\":\"card\",\"data\":{\"card_name\":\"Device monitor\",\"col\":4}},{\"id\":\"period-card\",\"type\":\"card\",\"data\":{\"card_name\":\"Period close\",\"col\":4}}]",
+ "content": "[{\"id\": \"attendance-header\", \"type\": \"header\", \"data\": {\"text\": \"<b>Attendance Operations </b>\", \"col\": 12}}, {\"id\": \"attendance-help\", \"type\": \"paragraph\", \"data\": {\"text\": \"Monitor device imports and exceptions, approve corrections, then lock the attendance period before payroll.\", \"col\": 12}}, {\"id\": \"attendance-spacer\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"exception-card\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Attendance Exceptions HRO\", \"col\": 4}}, {\"id\": \"regularization-card\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Pending Regularizations HRO\", \"col\": 4}}, {\"id\": \"device-card\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Device Sync Problems HRO\", \"col\": 4}}, {\"id\": \"attendance-spacer-2\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"checkins-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee Checkins\", \"col\": 3}}, {\"id\": \"attendance-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Attendance\", \"col\": 3}}, {\"id\": \"request-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Attendance Requests\", \"col\": 3}}, {\"id\": \"period-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Attendance Periods\", \"col\": 3}}, {\"id\": \"attendance-spacer-3\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"daily-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Daily attendance\", \"col\": 4}}, {\"id\": \"device-monitor-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Device monitor\", \"col\": 4}}, {\"id\": \"period-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Period close\", \"col\": 4}}]",
  "custom_blocks": [],
  "docstatus": 0,
  "doctype": "Workspace",
@@ -23,9 +23,9 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Employee HRO Checkins",
+   "label": "Employee Checkins",
    "link_count": 0,
-   "link_to": "Employee Checkin HRO",
+   "link_to": "Employee Checkin",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -33,9 +33,9 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Attendance HRO",
+   "label": "Attendance",
    "link_count": 0,
-   "link_to": "Attendance HRO",
+   "link_to": "Attendance",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -43,9 +43,9 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Attendance HRO Requests",
+   "label": "Attendance Requests",
    "link_count": 0,
-   "link_to": "Attendance Request HRO",
+   "link_to": "Attendance Request",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -55,7 +55,7 @@
    "is_query_report": 0,
    "label": "Regularizations",
    "link_count": 0,
-   "link_to": "Attendance Regularization HRO",
+   "link_to": "Attendance Regularization",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -72,9 +72,9 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Attendance HRO Devices",
+   "label": "Attendance Devices",
    "link_count": 0,
-   "link_to": "Attendance Device HRO",
+   "link_to": "Attendance Device",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -84,7 +84,7 @@
    "is_query_report": 0,
    "label": "Biometric Mappings",
    "link_count": 0,
-   "link_to": "Employee Biometric Mapping HRO",
+   "link_to": "Employee Biometric Mapping",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -94,7 +94,7 @@
    "is_query_report": 0,
    "label": "Device Sync Logs",
    "link_count": 0,
-   "link_to": "Device Sync Log HRO",
+   "link_to": "Device Sync Log",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -111,9 +111,9 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Attendance HRO Periods",
+   "label": "Attendance Periods",
    "link_count": 0,
-   "link_to": "Attendance Period HRO",
+   "link_to": "Attendance Period",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -123,7 +123,7 @@
    "is_query_report": 0,
    "label": "Processing Logs",
    "link_count": 0,
-   "link_to": "Attendance Processing Log HRO",
+   "link_to": "Attendance Processing Log",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -133,15 +133,15 @@
  "name": "Attendance Operations HRO",
  "number_cards": [
   {
-   "label": "Attendance Exceptions HRO",
+   "label": "Attendance Exceptions",
    "number_card_name": "Attendance Exceptions HRO"
   },
   {
-   "label": "Pending Regularizations HRO",
+   "label": "Pending Regularizations",
    "number_card_name": "Pending Regularizations HRO"
   },
   {
-   "label": "Device Sync Problems HRO",
+   "label": "Device Sync Problems",
    "number_card_name": "Device Sync Problems HRO"
   }
  ],
@@ -162,29 +162,29 @@
   {
    "color": "Orange",
    "doc_view": "List",
-   "label": "Employee HRO Checkins",
-   "link_to": "Employee Checkin HRO",
+   "label": "Employee Checkins",
+   "link_to": "Employee Checkin",
    "type": "DocType"
   },
   {
    "color": "Green",
    "doc_view": "List",
-   "label": "Attendance HRO",
-   "link_to": "Attendance HRO",
+   "label": "Attendance",
+   "link_to": "Attendance",
    "type": "DocType"
   },
   {
    "color": "Purple",
    "doc_view": "List",
-   "label": "Attendance HRO Requests",
-   "link_to": "Attendance Request HRO",
+   "label": "Attendance Requests",
+   "link_to": "Attendance Request",
    "type": "DocType"
   },
   {
    "color": "Blue",
    "doc_view": "List",
-   "label": "Attendance HRO Periods",
-   "link_to": "Attendance Period HRO",
+   "label": "Attendance Periods",
+   "link_to": "Attendance Period",
    "type": "DocType"
   }
  ],

@@ -1,0 +1,295 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "employee",
+  "employee_name",
+  "company",
+  "department",
+  "work_schedule",
+  "work_schedule_assignment",
+  "salary_structure_assignment",
+  "joining_date",
+  "last_working_date",
+  "payroll_start_date",
+  "payroll_end_date",
+  "employee_period_start_date",
+  "employee_period_end_date",
+  "calendar_days",
+  "payroll_month_days",
+  "scheduled_working_days",
+  "weekly_off_days",
+  "holiday_days",
+  "present_days",
+  "paid_leave_days",
+  "leave_without_pay_days",
+  "absent_days",
+  "half_day_count",
+  "comp_off_earned",
+  "comp_off_used",
+  "comp_off_expired",
+  "comp_off_balance",
+  "approved_weekly_off_holiday_work_days",
+  "payable_days",
+  "unpaid_days",
+  "salary_proration_factor",
+  "pf_applicable",
+  "tds_applicable",
+  "tds_amount",
+  "remarks"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Employee HRO",
+   "options": "Employee",
+   "reqd": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Employee HRO Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "department",
+   "fieldtype": "Link",
+   "label": "Department",
+   "options": "Department",
+   "read_only": 1
+  },
+  {
+   "fieldname": "work_schedule",
+   "fieldtype": "Link",
+   "label": "Work Schedule",
+   "options": "Work Schedule",
+   "read_only": 1
+  },
+  {
+   "fieldname": "work_schedule_assignment",
+   "fieldtype": "Link",
+   "label": "Work Schedule Assignment",
+   "options": "Work Schedule Assignment",
+   "read_only": 1
+  },
+  {
+   "fieldname": "salary_structure_assignment",
+   "fieldtype": "Link",
+   "label": "Salary Structure Assignment HRO",
+   "options": "Salary Structure Assignment",
+   "read_only": 1
+  },
+  {
+   "fieldname": "joining_date",
+   "fieldtype": "Date",
+   "label": "Joining Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_working_date",
+   "fieldtype": "Date",
+   "label": "Last Working Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payroll_start_date",
+   "fieldtype": "Date",
+   "label": "Payroll Start Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payroll_end_date",
+   "fieldtype": "Date",
+   "label": "Payroll End Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "employee_period_start_date",
+   "fieldtype": "Date",
+   "label": "Employee HRO Period Start Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "employee_period_end_date",
+   "fieldtype": "Date",
+   "label": "Employee HRO Period End Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "calendar_days",
+   "fieldtype": "Float",
+   "label": "Calendar Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payroll_month_days",
+   "fieldtype": "Float",
+   "label": "Payroll Month Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "scheduled_working_days",
+   "fieldtype": "Float",
+   "label": "Scheduled Working Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "weekly_off_days",
+   "fieldtype": "Float",
+   "label": "Weekly Off Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "holiday_days",
+   "fieldtype": "Float",
+   "label": "Holiday HRO Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "present_days",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Present Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "paid_leave_days",
+   "fieldtype": "Float",
+   "label": "Paid Leave Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "leave_without_pay_days",
+   "fieldtype": "Float",
+   "label": "Leave Without Pay Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "absent_days",
+   "fieldtype": "Float",
+   "label": "Absent Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "half_day_count",
+   "fieldtype": "Float",
+   "label": "Half Day Count",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "comp_off_earned",
+   "fieldtype": "Float",
+   "label": "Comp Off Earned",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "comp_off_used",
+   "fieldtype": "Float",
+   "label": "Comp Off Used",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "comp_off_expired",
+   "fieldtype": "Float",
+   "label": "Comp Off Expired",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "comp_off_balance",
+   "fieldtype": "Float",
+   "label": "Comp Off Balance",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_weekly_off_holiday_work_days",
+   "fieldtype": "Float",
+   "label": "Approved Weekly Off/Holiday HRO Work Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payable_days",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Payable Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "unpaid_days",
+   "fieldtype": "Float",
+   "label": "Unpaid Days",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "salary_proration_factor",
+   "fieldtype": "Float",
+   "label": "Salary Proration Factor",
+   "precision": "4",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "pf_applicable",
+   "fieldtype": "Check",
+   "label": "PF Applicable",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "tds_applicable",
+   "fieldtype": "Check",
+   "label": "TDS Applicable",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "tds_amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "TDS Amount",
+   "read_only": 1
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks",
+   "read_only": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Payroll Employee Detail",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

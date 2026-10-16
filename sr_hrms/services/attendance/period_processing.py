@@ -7,8 +7,8 @@ from sr_hrms.services.attendance.rules import require_company_hr_manager
 
 
 def _lock(name):
-    frappe.db.sql('select name from `tabAttendance Period HRO` where name=%s for update', name)
-    return frappe.get_doc('Attendance Period HRO', name)
+    frappe.db.sql('select name from `tabAttendance Period` where name=%s for update', name)
+    return frappe.get_doc('Attendance Period', name)
 
 
 def _enqueue(doc):
@@ -64,7 +64,7 @@ def process_day(period, run, day):
     try:
         log = run_attendance_processing(doc.company, day, day, trigger_type='Manual')
         doc.last_processing_log = log
-        if frappe.db.get_value('Attendance Processing Log HRO', log, 'status') != 'Completed':
+        if frappe.db.get_value('Attendance Processing Log', log, 'status') != 'Completed':
             doc.flags.period_action = True
             doc.status = 'Open'
             doc.processing_state = 'Failed'
@@ -93,7 +93,7 @@ def process_day(period, run, day):
         # Includes RQ JobTimeoutException. Preserve prior committed days and
         # make the failure visible rather than leaving the form Processing.
         frappe.db.rollback(save_point='period_day')
-        doc = frappe.get_doc('Attendance Period HRO', period)
+        doc = frappe.get_doc('Attendance Period', period)
         doc.flags.period_action = True
         doc.status = 'Open'
         doc.processing_state = 'Failed'

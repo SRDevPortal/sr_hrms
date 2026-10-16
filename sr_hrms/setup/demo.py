@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe.utils import add_days, add_months, get_first_day, get_last_day, getdate, now_datetime, today
 from frappe.utils.file_manager import save_file
 
@@ -39,12 +40,12 @@ def seed_demo_data():
 
 def _create_companies():
     acme = _ensure_doc(
-        "Company HRO",
+        "Company",
         {"name": "Acme Digital Services India Pvt Ltd"},
         {
             "company_name": "Acme Digital Services India Pvt Ltd",
             "legal_name": "Acme Digital Services India Private Limited",
-            "abbreviation": "ACME",
+            "abbr": "ACME",
             "country": "India",
             "default_currency": "INR",
             "email": "people@acme-demo.example.com",
@@ -61,12 +62,12 @@ def _create_companies():
         },
     )
     nimbus = _ensure_doc(
-        "Company HRO",
+        "Company",
         {"name": "Nimbus Product Labs India Pvt Ltd"},
         {
             "company_name": "Nimbus Product Labs India Pvt Ltd",
             "legal_name": "Nimbus Product Labs India Private Limited",
-            "abbreviation": "NIMBUS",
+            "abbr": "NIMBUS",
             "country": "India",
             "default_currency": "INR",
             "email": "people@nimbus-demo.example.com",
@@ -104,9 +105,9 @@ def _create_masters(companies):
                 "engineering": acme_engineering.name,
             },
             "designations": {
-                "manager": _master("Designation HRO", acme, "designation_name", "HR Manager HRO").name,
-                "engineer": _master("Designation HRO", acme, "designation_name", "Software Engineer").name,
-                "executive": _master("Designation HRO", acme, "designation_name", "HR HRO Executive").name,
+                "manager": _master("Designation", acme, "designation_name", "HR Manager HRO").name,
+                "engineer": _master("Designation", acme, "designation_name", "Software Engineer").name,
+                "executive": _master("Designation", acme, "designation_name", "HR HRO Executive").name,
             },
             "locations": {
                 "mumbai": _work_location(
@@ -117,8 +118,8 @@ def _create_masters(companies):
                 ).name,
             },
             "employment_types": {
-                "full_time": _master("Employment Type HRO", acme, "employment_type_name", "Full-time").name,
-                "contract": _master("Employment Type HRO", acme, "employment_type_name", "Contract").name,
+                "full_time": _master("Employment Type", acme, "employee_type_name", "Full-time").name,
+                "contract": _master("Employment Type", acme, "employee_type_name", "Contract").name,
             },
             "grades": {
                 "g2": _grade(acme, "G2 - Professional", 2).name,
@@ -132,10 +133,10 @@ def _create_masters(companies):
             },
             "designations": {
                 "manager": _master(
-                    "Designation HRO", nimbus, "designation_name", "People Operations HRO Manager"
+                    "Designation", nimbus, "designation_name", "People Operations HRO Manager"
                 ).name,
-                "product_manager": _master("Designation HRO", nimbus, "designation_name", "Product Manager").name,
-                "analyst": _master("Designation HRO", nimbus, "designation_name", "Product Analyst").name,
+                "product_manager": _master("Designation", nimbus, "designation_name", "Product Manager").name,
+                "analyst": _master("Designation", nimbus, "designation_name", "Product Analyst").name,
             },
             "locations": {
                 "bengaluru": _work_location(
@@ -149,8 +150,8 @@ def _create_masters(companies):
                 "pune": _work_location(nimbus, "Pune Branch", "Branch", "Pune", "Maharashtra", "411014").name,
             },
             "employment_types": {
-                "full_time": _master("Employment Type HRO", nimbus, "employment_type_name", "Full-time").name,
-                "consultant": _master("Employment Type HRO", nimbus, "employment_type_name", "Consultant").name,
+                "full_time": _master("Employment Type", nimbus, "employee_type_name", "Full-time").name,
+                "consultant": _master("Employment Type", nimbus, "employee_type_name", "Consultant").name,
             },
             "grades": {
                 "n2": _grade(nimbus, "N2 - Professional", 2).name,
@@ -422,7 +423,7 @@ def _create_employees(companies, masters, users):
 
 
 def _add_private_documents(employees):
-    asha = frappe.get_doc("Employee HRO", employees["asha"].name)
+    asha = employee_gateway.get_doc("Employee HRO", employees["asha"].name)
     resume_url = _private_file(
         asha.name,
         "asha-mehta-demo-resume.txt",
@@ -455,20 +456,20 @@ def _add_private_documents(employees):
 
 
 def _create_completed_transfer(companies, masters, employees):
-    existing = frappe.db.get_value("Employee Company Transfer HRO", {"reason": DEMO_TRANSFER_REASON}, "name")
+    existing = employee_gateway.get_value("Employee Transfer", {"reason": DEMO_TRANSFER_REASON}, "name")
     if existing:
         return existing
 
-    kavya = frappe.get_doc("Employee HRO", employees["kavya"].name)
+    kavya = employee_gateway.get_doc("Employee HRO", employees["kavya"].name)
     if kavya.company == companies["nimbus"]:
-        return frappe.db.get_value(
-            "Employee Company Transfer HRO", {"employee": kavya.name, "status": "Completed"}, "name"
+        return employee_gateway.get_value(
+            "Employee Transfer", {"employee": kavya.name, "status": "Completed"}, "name"
         )
 
     nimbus = masters["nimbus"]
-    transfer = frappe.get_doc(
+    transfer = employee_gateway.get_doc(
         {
-            "doctype": "Employee Company Transfer HRO",
+            "doctype": "Employee Transfer",
             "employee": kavya.name,
             "effective_date": today(),
             "reason": DEMO_TRANSFER_REASON,
@@ -486,9 +487,9 @@ def _create_completed_transfer(companies, masters, employees):
     transfer.approve_destination()
     execute_transfer(transfer.name)
 
-    status = frappe.db.get_value("Employee Company Transfer HRO", transfer.name, "status")
+    status = employee_gateway.get_value("Employee Transfer", transfer.name, "status")
     if status != "Completed":
-        error = frappe.db.get_value("Employee Company Transfer HRO", transfer.name, "execution_error")
+        error = employee_gateway.get_value("Employee Transfer", transfer.name, "execution_error")
         frappe.throw(f"Demo employee transfer failed: {error or status}")
     return transfer.name
 
@@ -519,16 +520,16 @@ def _create_profile_requests(employees):
     )
     names = []
     for definition in definitions:
-        existing = frappe.db.get_value(
-            "Employee Profile Change Request HRO", {"reason": definition["reason"]}, "name"
+        existing = employee_gateway.get_value(
+            "Employee Profile Change Request", {"reason": definition["reason"]}, "name"
         )
         if existing:
             names.append(existing)
             continue
 
-        request = frappe.get_doc(
+        request = employee_gateway.get_doc(
             {
-                "doctype": "Employee Profile Change Request HRO",
+                "doctype": "Employee Profile Change Request",
                 "employee": definition["employee"],
                 "change_category": definition["category"],
                 "requested_change": definition["change"],
@@ -553,10 +554,10 @@ def _create_attendance_demo(companies, employees):
     setups = {}
     for key, company in companies.items():
         policy = _ensure_doc(
-            "Attendance Policy HRO",
-            {"company": company, "policy_name": "Standard Attendance Policy HRO"},
+            "Attendance Policy",
+            {"company": company, "policy_name": "Standard Attendance Policy"},
             {
-                "policy_name": "Standard Attendance Policy HRO",
+                "policy_name": "Standard Attendance Policy",
                 "company": company,
                 "minimum_hours_present": 8,
                 "minimum_hours_half_day": 4,
@@ -568,7 +569,7 @@ def _create_attendance_demo(companies, employees):
             },
         )
         holiday_list = _ensure_doc(
-            "Holiday List HRO",
+            "Holiday List",
             {"company": company, "holiday_list_name": f"India Holidays {year}"},
             {
                 "holiday_list_name": f"India Holidays {year}",
@@ -595,7 +596,7 @@ def _create_attendance_demo(companies, employees):
             },
         )
         shift = _ensure_doc(
-            "Shift Type HRO",
+            "Shift Type",
             {"company": company, "shift_name": "General Shift"},
             {
                 "shift_name": "General Shift",
@@ -603,8 +604,8 @@ def _create_attendance_demo(companies, employees):
                 "attendance_policy": policy.name,
                 "start_time": "09:00:00",
                 "end_time": "18:00:00",
-                "begin_checkin_before_shift_minutes": 120,
-                "allow_checkin_after_shift_minutes": 180,
+                "begin_check_in_before_shift_start_time": 120,
+                "allow_check_out_after_shift_end_time": 180,
             },
         )
         five_day = _work_schedule(
@@ -629,7 +630,7 @@ def _create_attendance_demo(companies, employees):
             },
         )
         period = _ensure_doc(
-            "Attendance Period HRO",
+            "Attendance Period",
             {"company": company, "from_date": str(get_first_day(today()))},
             {
                 "period_name": f"{company} - {str(today())[:7]}",
@@ -639,7 +640,7 @@ def _create_attendance_demo(companies, employees):
             },
         )
         device = _ensure_doc(
-            "Attendance Device HRO",
+            "Attendance Device",
             {"company": company, "device_identifier": f"DEMO-{key.upper()}-ENTRY"},
             {
                 "device_name": f"{company} Main Entrance",
@@ -676,7 +677,7 @@ def _create_attendance_demo(companies, employees):
         employee = employees[employee_key].name
         setup = setups[company_key]
         work_assignment = _ensure_doc(
-            "Work Schedule Assignment HRO",
+            "Work Schedule Assignment",
             {"employee": employee, "status": "Active"},
             {
                 "employee": employee,
@@ -687,7 +688,7 @@ def _create_attendance_demo(companies, employees):
             },
         )
         shift_assignment = _ensure_doc(
-            "Shift Assignment HRO",
+            "Shift Assignment",
             {"employee": employee, "status": "Active"},
             {
                 "employee": employee,
@@ -702,7 +703,7 @@ def _create_attendance_demo(companies, employees):
     acme_setup = setups["acme"]
     _resolve_stale_demo_attendance_requests(rohan, current_month_start)
     _ensure_doc(
-        "Employee Biometric Mapping HRO",
+        "Employee Biometric Mapping",
         {
             "attendance_device": acme_setup["device"],
             "biometric_user_id": "DEMO-EMP-002",
@@ -716,7 +717,7 @@ def _create_attendance_demo(companies, employees):
         },
     )
     checkin_in = _ensure_doc(
-        "Employee Checkin HRO",
+        "Employee Checkin",
         {"employee": rohan, "time": f"{attendance_date} 08:58:00", "log_type": "IN"},
         {
             "employee": rohan,
@@ -730,7 +731,7 @@ def _create_attendance_demo(companies, employees):
         },
     )
     checkin_out = _ensure_doc(
-        "Employee Checkin HRO",
+        "Employee Checkin",
         {"employee": rohan, "time": f"{attendance_date} 17:34:00", "log_type": "OUT"},
         {
             "employee": rohan,
@@ -744,7 +745,7 @@ def _create_attendance_demo(companies, employees):
         },
     )
     attendance = _ensure_doc(
-        "Attendance HRO",
+        "Attendance",
         {"employee": rohan, "attendance_date": attendance_date},
         {
             "employee": rohan,
@@ -763,7 +764,7 @@ def _create_attendance_demo(companies, employees):
     neha = employees["neha"].name
     nimbus_setup = setups["nimbus"]
     neha_checkin_in = _ensure_doc(
-        "Employee Checkin HRO",
+        "Employee Checkin",
         {"employee": neha, "time": f"{attendance_date} 09:08:00", "log_type": "IN"},
         {
             "employee": neha,
@@ -775,7 +776,7 @@ def _create_attendance_demo(companies, employees):
         },
     )
     neha_checkin_out = _ensure_doc(
-        "Employee Checkin HRO",
+        "Employee Checkin",
         {"employee": neha, "time": f"{attendance_date} 18:10:00", "log_type": "OUT"},
         {
             "employee": neha,
@@ -787,7 +788,7 @@ def _create_attendance_demo(companies, employees):
         },
     )
     nimbus_attendance = _ensure_doc(
-        "Attendance HRO",
+        "Attendance",
         {"employee": neha, "attendance_date": attendance_date},
         {
             "employee": neha,
@@ -804,7 +805,7 @@ def _create_attendance_demo(companies, employees):
         },
     )
     regularization = _ensure_doc(
-        "Attendance Regularization HRO",
+        "Attendance Regularization",
         {"employee": rohan, "attendance_date": correction_date},
         {
             "employee": rohan,
@@ -819,7 +820,7 @@ def _create_attendance_demo(companies, employees):
         regularization.submit_for_approval()
 
     attendance_request = _ensure_doc(
-        "Attendance Request HRO",
+        "Attendance Request",
         {"employee": rohan, "reason": "Demo Work From Home attendance request."},
         {
             "employee": rohan,
@@ -833,7 +834,7 @@ def _create_attendance_demo(companies, employees):
         attendance_request.submit_for_approval()
 
     processing_log = _ensure_doc(
-        "Attendance Processing Log HRO",
+        "Attendance Processing Log",
         {"company": companies["acme"], "from_date": attendance_date, "to_date": attendance_date},
         {
             "company": companies["acme"],
@@ -877,20 +878,20 @@ def _resolve_stale_demo_attendance_requests(employee, current_month_start):
     """Keep a rerun in a new month from leaving old demo approvals unresolved."""
     stale_requests = (
         (
-            "Attendance Request HRO",
+            "Attendance Request",
             "to_date",
             "Demo Work From Home attendance request.",
             "Closed stale fictional request while refreshing demo data.",
         ),
         (
-            "Attendance Regularization HRO",
+            "Attendance Regularization",
             "attendance_date",
             "Demo request for a missing biometric OUT punch.",
             "Closed stale fictional regularization while refreshing demo data.",
         ),
     )
     for doctype, date_field, reason, review_notes in stale_requests:
-        names = frappe.get_all(
+        names = employee_gateway.get_all(
             doctype,
             filters={
                 "employee": employee,
@@ -901,7 +902,7 @@ def _resolve_stale_demo_attendance_requests(employee, current_month_start):
             pluck="name",
         )
         for name in names:
-            frappe.get_doc(doctype, name).reject(review_notes)
+            employee_gateway.get_doc(doctype, name).reject(review_notes)
 
 
 def _create_leave_demo(companies, employees):
@@ -909,7 +910,7 @@ def _create_leave_demo(companies, employees):
     setups = {}
     for key, company in companies.items():
         casual = _ensure_doc(
-            "Leave Type HRO",
+            "Leave Type",
             {"company": company, "leave_type_name": "Casual Leave"},
             {
                 "leave_type_name": "Casual Leave",
@@ -920,7 +921,7 @@ def _create_leave_demo(companies, employees):
             },
         )
         sick = _ensure_doc(
-            "Leave Type HRO",
+            "Leave Type",
             {"company": company, "leave_type_name": "Sick Leave"},
             {
                 "leave_type_name": "Sick Leave",
@@ -932,7 +933,7 @@ def _create_leave_demo(companies, employees):
             },
         )
         unpaid = _ensure_doc(
-            "Leave Type HRO",
+            "Leave Type",
             {"company": company, "leave_type_name": "Leave Without Pay"},
             {
                 "leave_type_name": "Leave Without Pay",
@@ -943,7 +944,7 @@ def _create_leave_demo(companies, employees):
             },
         )
         period = _ensure_doc(
-            "Leave Period HRO",
+            "Leave Period",
             {"company": company, "period_name": f"{company} Leave Year {year}"},
             {
                 "period_name": f"{company} Leave Year {year}",
@@ -953,10 +954,10 @@ def _create_leave_demo(companies, employees):
             },
         )
         policy = _ensure_doc(
-            "Leave Policy HRO",
-            {"company": company, "policy_name": "Standard Leave Policy HRO"},
+            "Leave Policy",
+            {"company": company, "policy_name": "Standard Leave Policy"},
             {
-                "policy_name": "Standard Leave Policy HRO",
+                "policy_name": "Standard Leave Policy",
                 "company": company,
                 "leave_policy_details": [
                     {
@@ -999,7 +1000,7 @@ def _create_leave_demo(companies, employees):
     for employee_key, company_key in employee_companies.items():
         employee = employees[employee_key].name
         setup = setups[company_key]
-        employee_dates = frappe.db.get_value(
+        employee_dates = employee_gateway.get_value(
             "Employee HRO",
             employee,
             ["current_company_joining_date", "original_joining_date"],
@@ -1008,7 +1009,7 @@ def _create_leave_demo(companies, employees):
         joining_date = employee_dates.current_company_joining_date or employee_dates.original_joining_date
         start_date = max(getdate(f"{year}-01-01"), getdate(joining_date))
         assignment = _ensure_doc(
-            "Leave Policy Assignment HRO",
+            "Leave Policy Assignment",
             {"employee": employee, "status": "Active"},
             {
                 "employee": employee,
@@ -1020,7 +1021,7 @@ def _create_leave_demo(companies, employees):
         assignments.append(assignment.name)
         for leave_type, allocated in ((setup["casual"], 12), (setup["sick"], 10)):
             allocation = _ensure_doc(
-                "Leave Allocation HRO",
+                "Leave Allocation",
                 {
                     "employee": employee,
                     "leave_type": leave_type,
@@ -1041,7 +1042,7 @@ def _create_leave_demo(companies, employees):
     rohan = employees["rohan"].name
     rohan_setup = setups["acme"]
     leave_application = _ensure_doc(
-        "Leave Application HRO",
+        "Leave Application",
         {"employee": rohan, "reason": "Demo planned casual leave."},
         {
             "employee": rohan,
@@ -1057,7 +1058,7 @@ def _create_leave_demo(companies, employees):
         leave_application.approve("Approved fictional leave request for demo data.")
 
     unpaid_application = _ensure_doc(
-        "Leave Application HRO",
+        "Leave Application",
         {"employee": employees["vivek"].name, "reason": "Demo unpaid personal leave."},
         {
             "employee": employees["vivek"].name,
@@ -1071,13 +1072,13 @@ def _create_leave_demo(companies, employees):
         unpaid_application.submit_for_approval()
 
     adjustment = _ensure_doc(
-        "Leave Balance Adjustment HRO",
+        "Leave Balance Adjustment",
         {"employee": rohan, "reason": "Demo opening balance correction."},
         {
             "employee": rohan,
             "leave_type": rohan_setup["casual"],
-            "allocation": frappe.db.get_value(
-                "Leave Allocation HRO",
+            "allocation": employee_gateway.get_value(
+                "Leave Allocation",
                 {
                     "employee": rohan,
                     "leave_type": rohan_setup["casual"],
@@ -1155,7 +1156,7 @@ def _create_payroll_demo(companies, employees):
             is_statutory=1,
         )
         period = _ensure_doc(
-            "Payroll Period HRO",
+            "Payroll Cycle",
             {"company": company, "period_name": f"{company} Payroll FY {fy_start_year}-{fy_start_year + 1}"},
             {
                 "period_name": f"{company} Payroll FY {fy_start_year}-{fy_start_year + 1}",
@@ -1166,7 +1167,7 @@ def _create_payroll_demo(companies, employees):
             },
         )
         structure = _ensure_doc(
-            "Salary Structure HRO",
+            "Salary Structure",
             {"company": company, "structure_name": "Standard Monthly Salary"},
             {
                 "structure_name": "Standard Monthly Salary",
@@ -1232,7 +1233,7 @@ def _create_payroll_demo(companies, employees):
     profiles = []
     for employee_key, company_key in employee_companies.items():
         employee = employees[employee_key]
-        employee_dates = frappe.db.get_value(
+        employee_dates = employee_gateway.get_value(
             "Employee HRO",
             employee.name,
             ["current_company_joining_date", "original_joining_date"],
@@ -1241,7 +1242,7 @@ def _create_payroll_demo(companies, employees):
         joining_date = employee_dates.current_company_joining_date or employee_dates.original_joining_date
         from_date = str(max(getdate(f"{fy_start_year}-04-01"), getdate(joining_date)))
         assignment = _ensure_doc(
-            "Salary Structure Assignment HRO",
+            "Salary Structure Assignment",
             {"employee": employee.name, "status": "Active"},
             {
                 "employee": employee.name,
@@ -1253,7 +1254,7 @@ def _create_payroll_demo(companies, employees):
             },
         )
         profile = _ensure_doc(
-            "Employee Payroll Profile HRO",
+            "Employee Payroll Profile",
             {"employee": employee.name, "status": "Active"},
             {
                 "employee": employee.name,
@@ -1288,7 +1289,7 @@ def _create_payroll_demo(companies, employees):
     payroll_entries = []
     for company_key, setup in setups.items():
         entry = _ensure_doc(
-            "Payroll Entry HRO",
+            "Payroll Entry",
             {
                 "company": companies[company_key],
                 "start_date": payroll_month_start,
@@ -1323,8 +1324,8 @@ def _create_payroll_demo(companies, employees):
         "leaves": leaves,
         "comp_off_request": comp_off_request,
         "payroll_entries": payroll_entries,
-        "salary_slips": frappe.get_all(
-            "Salary Slip HRO",
+        "salary_slips": employee_gateway.get_all(
+            "Salary Slip",
             filters={"payroll_entry": ["in", payroll_entries]},
             pluck="name",
             limit_page_length=0,
@@ -1341,13 +1342,13 @@ def _salary_component(company, label, component_type, abbr, **settings):
         "description": "Fictional salary component created for the SR HRMS demo.",
     }
     values.update(settings)
-    return _ensure_doc("Salary Component HRO", {"company": company, "component_name": label}, values)
+    return _ensure_doc("Salary Component", {"company": company, "component_name": label}, values)
 
 
 def _close_demo_attendance_periods(companies, start_date, end_date):
     for company in companies.values():
         period = _ensure_doc(
-            "Attendance Period HRO",
+            "Attendance Period",
             {"company": company, "from_date": start_date, "to_date": end_date},
             {
                 "period_name": f"{company} - {str(start_date)[:7]}",
@@ -1357,7 +1358,7 @@ def _close_demo_attendance_periods(companies, start_date, end_date):
             },
         )
         _ensure_doc(
-            "Attendance Processing Log HRO",
+            "Attendance Processing Log",
             {
                 "company": company,
                 "from_date": start_date,
@@ -1388,7 +1389,7 @@ def _create_demo_payroll_attendance(employees, start_date, end_date, lwp_dates, 
                 continue
             status = "Half Day" if date_text in half_day_dates else "Present"
             doc = _ensure_doc(
-                "Attendance HRO",
+                "Attendance",
                 {"employee": employee.name, "attendance_date": date_text},
                 {
                     "employee": employee.name,
@@ -1406,15 +1407,15 @@ def _create_demo_payroll_attendance(employees, start_date, end_date, lwp_dates, 
 
 def _create_payroll_leave_examples(companies, employees, lwp_date, half_day):
     acme = companies["acme"]
-    unpaid_leave = frappe.db.get_value(
-        "Leave Type HRO", {"company": acme, "leave_type_name": "Leave Without Pay"}, "name"
+    unpaid_leave = employee_gateway.get_value(
+        "Leave Type", {"company": acme, "leave_type_name": "Leave Without Pay"}, "name"
     )
-    casual_leave = frappe.db.get_value(
-        "Leave Type HRO", {"company": acme, "leave_type_name": "Casual Leave"}, "name"
+    casual_leave = employee_gateway.get_value(
+        "Leave Type", {"company": acme, "leave_type_name": "Casual Leave"}, "name"
     )
     leaves = []
     lwp = _ensure_doc(
-        "Leave Application HRO",
+        "Leave Application",
         {"employee": employees["vivek"].name, "reason": "Demo payroll unpaid leave."},
         {
             "employee": employees["vivek"].name,
@@ -1431,7 +1432,7 @@ def _create_payroll_leave_examples(companies, employees, lwp_date, half_day):
     leaves.append(lwp.name)
 
     paid = _ensure_doc(
-        "Leave Application HRO",
+        "Leave Application",
         {"employee": employees["rohan"].name, "reason": "Demo payroll half-day paid leave."},
         {
             "employee": employees["rohan"].name,
@@ -1453,7 +1454,7 @@ def _create_payroll_leave_examples(companies, employees, lwp_date, half_day):
 
 def _create_payroll_comp_off_example(employee, work_date):
     request = _ensure_doc(
-        "Comp Off Request HRO",
+        "Holiday Work Request",
         {"employee": employee, "work_date": work_date},
         {
             "employee": employee,
@@ -1470,7 +1471,7 @@ def _create_payroll_comp_off_example(employee, work_date):
 
 
 def _demo_working_dates(employee, start_date, end_date):
-    employee_dates = frappe.db.get_value(
+    employee_dates = employee_gateway.get_value(
         "Employee HRO",
         employee,
         ["current_company_joining_date", "original_joining_date"],
@@ -1512,8 +1513,8 @@ def _first_weekly_off(employee, start_date, end_date):
 
 
 def _demo_active_schedule(employee, start_date, end_date):
-    assignment = frappe.get_all(
-        "Work Schedule Assignment HRO",
+    assignment = employee_gateway.get_all(
+        "Work Schedule Assignment",
         filters={
             "employee": employee,
             "status": "Active",
@@ -1525,7 +1526,7 @@ def _demo_active_schedule(employee, start_date, end_date):
     )
     for row in assignment:
         if not row.to_date or getdate(row.to_date) >= getdate(start_date):
-            return frappe.get_doc("Work Schedule HRO", row.work_schedule)
+            return employee_gateway.get_doc("Work Schedule", row.work_schedule)
     return None
 
 
@@ -1539,7 +1540,7 @@ def _iter_dates(start_date, end_date):
 
 def _work_schedule(company, label, shift_type, holiday_list, working_days):
     return _ensure_doc(
-        "Work Schedule HRO",
+        "Work Schedule",
         {"company": company, "schedule_name": label},
         {
             "schedule_name": label,
@@ -1571,15 +1572,15 @@ def _work_schedule(company, label, shift_type, holiday_list, working_days):
 
 
 def _ensure_doc(doctype, filters, values):
-    name = frappe.db.get_value(doctype, filters, "name")
+    name = employee_gateway.get_value(doctype, filters, "name")
     if name:
-        return frappe.get_doc(doctype, name)
-    return frappe.get_doc({"doctype": doctype, **values}).insert(ignore_permissions=True)
+        return employee_gateway.get_doc(doctype, name)
+    return employee_gateway.get_doc({"doctype": doctype, **values}).insert(ignore_permissions=True)
 
 
 def _department(company, label, parent=None, is_group=0):
     return _ensure_doc(
-        "Department HRO",
+        "Department",
         {"company": company, "department_name": label},
         {
             "department_name": label,
@@ -1605,10 +1606,10 @@ def _master(doctype, company, label_field, label):
 
 def _work_location(company, label, location_type, city, state, pin_code):
     return _ensure_doc(
-        "Work Location HRO",
-        {"company": company, "location_name": label},
+        "Branch",
+        {"company": company, "branch": label},
         {
-            "location_name": label,
+            "branch": label,
             "company": company,
             "location_type": location_type,
             "address_line_1": "Demo business address",
@@ -1623,7 +1624,7 @@ def _work_location(company, label, location_type, city, state, pin_code):
 
 def _grade(company, label, rank):
     return _ensure_doc(
-        "Employee Grade HRO",
+        "Employee Grade",
         {"company": company, "grade_name": label},
         {
             "grade_name": label,
@@ -1635,8 +1636,8 @@ def _grade(company, label, rank):
 
 
 def _ensure_user(email, first_name, last_name, role):
-    if not frappe.db.exists("User", email):
-        user = frappe.get_doc(
+    if not employee_gateway.exists("User", email):
+        user = employee_gateway.get_doc(
             {
                 "doctype": "User",
                 "email": email,
@@ -1651,20 +1652,20 @@ def _ensure_user(email, first_name, last_name, role):
         )
         user.insert(ignore_permissions=True)
     elif role not in frappe.get_roles(email):
-        user = frappe.get_doc("User", email)
+        user = employee_gateway.get_doc("User", email)
         user.append("roles", {"role": role})
         user.save(ignore_permissions=True)
     return email
 
 
 def _ensure_company_permission(user, company):
-    if frappe.db.exists("User Permission", {"user": user, "allow": "Company HRO"}):
+    if employee_gateway.exists("User Permission", {"user": user, "allow": "Company"}):
         return
-    frappe.get_doc(
+    employee_gateway.get_doc(
         {
             "doctype": "User Permission",
             "user": user,
-            "allow": "Company HRO",
+            "allow": "Company",
             "for_value": company,
             "apply_to_all_doctypes": 1,
             "is_default": 1,
@@ -1673,16 +1674,16 @@ def _ensure_company_permission(user, company):
 
 
 def _employee(personal_email, values):
-    existing = frappe.db.get_value("Employee HRO", {"personal_email": personal_email}, "name")
+    existing = employee_gateway.get_value("Employee HRO", {"personal_email": personal_email}, "name")
     if existing:
-        return frappe.get_doc("Employee HRO", existing)
-    return frappe.get_doc({"doctype": "Employee HRO", "personal_email": personal_email, **values}).insert(
+        return employee_gateway.get_doc("Employee HRO", existing)
+    return employee_gateway.get_doc({"doctype": "Employee HRO", "personal_email": personal_email, **values}).insert(
         ignore_permissions=True
     )
 
 
 def _private_file(employee_name, file_name, content):
-    existing = frappe.db.get_value(
+    existing = employee_gateway.get_value(
         "File",
         {
             "attached_to_doctype": "Employee HRO",
@@ -1699,61 +1700,61 @@ def _private_file(employee_name, file_name, content):
 
 def _demo_counts():
     doctypes = (
-        "Company HRO",
-        "Department HRO",
-        "Designation HRO",
-        "Work Location HRO",
-        "Employment Type HRO",
-        "Employee Grade HRO",
+        "Company",
+        "Department",
+        "Designation",
+        "Branch",
+        "Employment Type",
+        "Employee Grade",
         "Employee HRO",
-        "Employee Address HRO",
-        "Employee Emergency Contact HRO",
-        "Employee Dependent HRO",
+        "SR Employee Address",
+        "SR Employee Emergency Contact",
+        "SR Employee Dependent",
         "Employee Education HRO",
         "Employee Previous Experience HRO",
-        "Employee Document HRO",
+        "SR Employee Document",
         "Employee Company History HRO",
-        "Employee Company Transfer HRO",
-        "Employee Profile Change Request HRO",
-        "Attendance Policy HRO",
-        "Work Schedule HRO",
-        "Work Schedule Day HRO",
-        "Work Schedule Assignment HRO",
-        "Shift Type HRO",
-        "Shift Assignment HRO",
-        "Holiday List HRO",
+        "Employee Transfer",
+        "Employee Profile Change Request",
+        "Attendance Policy",
+        "Work Schedule",
+        "Work Schedule Day",
+        "Work Schedule Assignment",
+        "Shift Type",
+        "Shift Assignment",
+        "Holiday List",
         "Holiday HRO",
-        "Employee Checkin HRO",
-        "Attendance HRO",
-        "Attendance Regularization HRO",
-        "Attendance Request HRO",
-        "Attendance Period HRO",
-        "Attendance Processing Log HRO",
-        "Attendance Processing Error HRO",
-        "Attendance Device HRO",
-        "Employee Biometric Mapping HRO",
-        "Device Sync Log HRO",
-        "Device Sync Error HRO",
-        "Leave Type HRO",
-        "Leave Policy HRO",
-        "Leave Policy Detail HRO",
-        "Leave Period HRO",
-        "Leave Policy Assignment HRO",
-        "Leave Allocation HRO",
-        "Leave Application HRO",
-        "Leave Ledger Entry HRO",
-        "Leave Balance Adjustment HRO",
-        "Salary Component HRO",
-        "Salary Structure HRO",
-        "Salary Structure Component HRO",
-        "Salary Structure Assignment HRO",
-        "Employee Payroll Profile HRO",
-        "Payroll Period HRO",
-        "Payroll Entry HRO",
-        "Payroll Employee Detail HRO",
-        "Salary Slip HRO",
-        "Salary Slip Component HRO",
-        "Comp Off Request HRO",
-        "Comp Off Ledger Entry HRO",
+        "Employee Checkin",
+        "Attendance",
+        "Attendance Regularization",
+        "Attendance Request",
+        "Attendance Period",
+        "Attendance Processing Log",
+        "Attendance Processing Error",
+        "Attendance Device",
+        "Employee Biometric Mapping",
+        "Device Sync Log",
+        "Device Sync Error",
+        "Leave Type",
+        "Leave Policy",
+        "Leave Policy Detail",
+        "Leave Period",
+        "Leave Policy Assignment",
+        "Leave Allocation",
+        "Leave Application",
+        "Leave Ledger Entry",
+        "Leave Balance Adjustment",
+        "Salary Component",
+        "Salary Structure",
+        "Salary Detail",
+        "Salary Structure Assignment",
+        "Employee Payroll Profile",
+        "Payroll Cycle",
+        "Payroll Entry",
+        "Payroll Employee Detail",
+        "Salary Slip",
+        "Salary Detail",
+        "Holiday Work Request",
+        "Comp Off Ledger Entry",
     )
-    return {doctype: frappe.db.count(doctype) for doctype in doctypes}
+    return {doctype: employee_gateway.count(doctype) for doctype in doctypes}

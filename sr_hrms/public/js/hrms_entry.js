@@ -6,7 +6,7 @@
     document.querySelectorAll('.desk-sidebar .sidebar-item-container').forEach(item => {
       const name = item.getAttribute("item-name");
       // Only consolidate our app's workspaces. Keep ERP modules available.
-      const otherHRMS = ["HR Setup HRO", "People Operations HRO", "Payroll Operations HRO",
+      const otherHRMS = ["HR Home HRO", "HR Setup HRO", "People Operations HRO", "Payroll Operations HRO",
         "Leave Operations HRO", "Attendance Operations HRO", "HR Reports HRO"].includes(name);
       item.hidden = otherHRMS;
       if (otherHRMS) item.style.setProperty("display", "none", "important");

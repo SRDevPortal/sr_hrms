@@ -1,0 +1,182 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "identity_section",
+  "leave_type_name",
+  "company",
+  "leave_category",
+  "disabled",
+  "rules_section",
+  "allow_half_day",
+  "requires_attachment",
+  "max_continuous_days",
+  "description",
+  "policy_help",
+  "is_leave_without_pay",
+  "paid_leave",
+  "carry_forward",
+  "encashable"
+ ],
+ "fields": [
+  {
+   "fieldname": "identity_section",
+   "fieldtype": "Section Break",
+   "label": "Leave Type HRO"
+  },
+  {
+   "description": "Select a common type or enter a custom name.",
+   "fieldname": "leave_type_name",
+   "fieldtype": "Autocomplete",
+   "ignore_validation": 1,
+   "in_list_view": 1,
+   "label": "Leave Type HRO",
+   "options": "Casual Leave\nSick Leave\nEarned Leave\nLeave Without Pay\nMaternity Leave\nPaternity Leave\nBereavement Leave\nCompensatory Off\nOptional Holiday HRO\nMarriage Leave\nParty\nDH\nNH",
+   "reqd": 1
+  },
+  {
+   "description": "The company that will use this leave type.",
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "default": "Paid Leave",
+   "description": "Paid Leave uses an employee allocation. Leave Without Pay reduces payroll payable days and needs no allocation.",
+   "fieldname": "leave_category",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Leave Category",
+   "options": "Paid Leave\nLeave Without Pay",
+   "reqd": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Disabled"
+  },
+  {
+   "description": "These rules control individual leave applications. Annual entitlement and carry-forward rules are configured in Leave Policy HRO.",
+   "fieldname": "rules_section",
+   "fieldtype": "Section Break",
+   "label": "Application Rules"
+  },
+  {
+   "default": "1",
+   "fieldname": "allow_half_day",
+   "fieldtype": "Check",
+   "label": "Allow Half Day"
+  },
+  {
+   "default": "0",
+   "description": "When enabled, the employee must attach a private document to the leave request.",
+   "fieldname": "requires_attachment",
+   "fieldtype": "Check",
+   "label": "Supporting Document Required"
+  },
+  {
+   "default": "0",
+   "description": "Enter 0 when there is no continuous-day limit.",
+   "fieldname": "max_continuous_days",
+   "fieldtype": "Float",
+   "label": "Maximum Continuous Days",
+   "precision": "1"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "HR HRO Description"
+  },
+  {
+   "fieldname": "policy_help",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\">To set annual leave days, monthly accrual, maximum balance, carry forward, or encashment, open <b>Leave Policy HRO</b> after saving this Leave Type HRO.</div>"
+  },
+  {
+   "default": "0",
+   "fieldname": "is_leave_without_pay",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Legacy Leave Without Pay"
+  },
+  {
+   "default": "1",
+   "fieldname": "paid_leave",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Legacy Paid Leave"
+  },
+  {
+   "default": "0",
+   "fieldname": "carry_forward",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Legacy Carry Forward"
+  },
+  {
+   "default": "0",
+   "fieldname": "encashable",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Legacy Encashable"
+  }
+ ],
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Leave Type",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR Manager HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "HR User HRO",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "role": "Employee HRO",
+   "select": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR HRO",
+   "select": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Admin HRO",
+   "select": 1,
+   "write": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "import": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  }
+ ],
+ "search_fields": "leave_type_name,company",
+ "show_title_field_in_link": 1,
+ "sort_field": "leave_type_name",
+ "sort_order": "ASC",
+ "title_field": "leave_type_name",
+ "track_changes": 1
+}

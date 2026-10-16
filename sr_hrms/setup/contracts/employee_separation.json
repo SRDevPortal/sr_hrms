@@ -1,0 +1,255 @@
+{
+ "doctype": "DocType",
+ "name": "Employee Separation",
+ "module": "SR HRMS",
+ "engine": "InnoDB",
+ "field_order": [
+  "employee",
+  "employee_name",
+  "company",
+  "last_working_date",
+  "reason",
+  "status",
+  "clearance_section",
+  "clearance_tasks",
+  "settlement_section",
+  "settlement_help",
+  "salary_slip",
+  "currency",
+  "salary_net_pay",
+  "salary_already_paid",
+  "salary_due",
+  "settlement_items",
+  "total_additions",
+  "total_deductions",
+  "net_payable",
+  "approved_by",
+  "approved_on",
+  "payment_reference",
+  "payment_date",
+  "completed_by",
+  "completed_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee",
+   "label": "Employee HRO",
+   "fieldtype": "Link",
+   "options": "Employee",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "label": "Employee HRO Name",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "read_only": 1,
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "last_working_date",
+   "label": "Last Working Date",
+   "fieldtype": "Date",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "reason",
+   "label": "Exit Reason",
+   "fieldtype": "Small Text",
+   "reqd": 1
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "options": "Draft\nClearance In Progress\nCleared\nSettlement Approved\nCompleted\nCancelled",
+   "default": "Draft",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "clearance_section",
+   "label": "Exit Clearance",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "clearance_tasks",
+   "label": "Clearance Checklist",
+   "fieldtype": "Table",
+   "options": "Exit Clearance Task"
+  },
+  {
+   "fieldname": "settlement_section",
+   "label": "Final Settlement",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "settlement_help",
+   "label": "Settlement Guidance",
+   "fieldtype": "HTML",
+   "options": "<p>Link the submitted salary slip for the final month. Salary already paid through payroll is excluded. Add reviewed encashment, gratuity, reimbursements, notice recovery, taxes or other adjustments with calculation evidence. Amounts here are not automatically posted to statutory returns. Complete clearance before approval.</p>"
+  },
+  {
+   "fieldname": "salary_slip",
+   "label": "Final Salary Slip HRO",
+   "fieldtype": "Link",
+   "options": "Salary Slip"
+  },
+  {
+   "fieldname": "currency",
+   "label": "Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "salary_net_pay",
+   "label": "Final Salary Net Pay",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "salary_already_paid",
+   "label": "Salary Already Paid",
+   "fieldtype": "Check",
+   "read_only": 1
+  },
+  {
+   "fieldname": "salary_due",
+   "label": "Unpaid Salary",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "settlement_items",
+   "label": "Additions and Deductions",
+   "fieldtype": "Table",
+   "options": "Exit Settlement Item"
+  },
+  {
+   "fieldname": "total_additions",
+   "label": "Additional Earnings",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_deductions",
+   "label": "Additional Deductions",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "net_payable",
+   "label": "Final Amount Payable / Recoverable",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "description": "Negative means the employee owes a recovery."
+  },
+  {
+   "fieldname": "approved_by",
+   "label": "Approved By",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_on",
+   "label": "Approved On",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payment_reference",
+   "label": "Payment / Recovery Reference",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payment_date",
+   "label": "Payment / Recovery Date",
+   "fieldtype": "Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "completed_by",
+   "label": "Completed By",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "completed_on",
+   "label": "Completed On",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  }
+ ],
+ "track_changes": 1,
+ "autoname": "format:EXIT-{YYYY}-{#####}",
+ "title_field": "employee_name",
+ "permissions": [
+  {
+   "role": "HR Manager HRO",
+   "read": 1,
+   "select": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1
+  },
+  {
+   "role": "Accounts Manager HRO",
+   "read": 1,
+   "select": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1
+  },
+  {
+   "role": "HR User HRO",
+   "read": 1,
+   "select": 1
+  },
+  {
+   "role": "Accounts User HRO",
+   "read": 1,
+   "select": 1
+  },
+  {
+   "role": "HR HRO",
+   "read": 1,
+   "select": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1
+  },
+  {
+   "role": "Admin HRO",
+   "read": 1,
+   "select": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "import": 1,
+   "email": 1,
+   "share": 1
+  }
+ ]
+}

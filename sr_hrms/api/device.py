@@ -16,29 +16,29 @@ from sr_hrms.access.policies import get_user_company
 @frappe.whitelist(methods=["POST"])
 def ingest_punches(device, punches, sync_reference=None):
     """Import an idempotent batch of biometric punches using Frappe API authentication."""
-    device_doc = frappe.get_doc("Attendance Device HRO", device, for_update=True)
+    device_doc = frappe.get_doc("Attendance Device", device, for_update=True)
     _authorize_device_request(device_doc)
     if device_doc.status != "Active":
-        frappe.throw(_("Attendance Device HRO is not active."))
+        frappe.throw(_("Attendance Device is not active."))
 
     punches = _parse_punches(punches)
     payload_hash = sha256(json.dumps(punches, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     sync_reference = (sync_reference or frappe.generate_hash(length=20)).strip()
     existing = frappe.db.get_value(
-        "Device Sync Log HRO",
+        "Device Sync Log",
         {"attendance_device": device_doc.name, "sync_reference": sync_reference},
         "name",
         for_update=True,
     )
     if existing:
-        previous = frappe.get_doc("Device Sync Log HRO", existing)
+        previous = frappe.get_doc("Device Sync Log", existing)
         if previous.payload_hash and previous.payload_hash != payload_hash:
             frappe.throw(_("Sync Reference was already used for a different payload."))
         return _sync_result(previous)
 
     sync_log = frappe.get_doc(
         {
-            "doctype": "Device Sync Log HRO",
+            "doctype": "Device Sync Log",
             "attendance_device": device_doc.name,
             "company": device_doc.company,
             "sync_reference": sync_reference,
@@ -74,7 +74,7 @@ def ingest_punches(device, punches, sync_reference=None):
     sync_log.completed_on = now_datetime()
     sync_log.save(ignore_permissions=True)
     frappe.db.set_value(
-        "Attendance Device HRO",
+        "Attendance Device",
         device_doc.name,
         {"last_sync_on": sync_log.completed_on, "last_sync_status": sync_log.status},
         update_modified=False,
@@ -138,7 +138,7 @@ def _import_punch(device, raw_punch):
     if len(legacy_record_id) > 140:
         legacy_record_id = f"{device.device_identifier}:{sha256(transaction_id.encode()).hexdigest()}"
     previous = frappe.db.get_value(
-        "Employee Checkin HRO",
+        "Employee Checkin",
         {"source": "Biometric", "company": device.company,
          "imported_record_id": ["in", [imported_record_id, legacy_record_id]]},
         ["name", "biometric_user_id", "time", "log_type"],
@@ -156,7 +156,7 @@ def _import_punch(device, raw_punch):
         frappe.throw(_("No active biometric mapping exists for this punch."))
     frappe.get_doc(
         {
-            "doctype": "Employee Checkin HRO",
+            "doctype": "Employee Checkin",
             "employee": mapping.employee,
             "time": punch_time,
             "log_type": log_type,
@@ -174,7 +174,7 @@ def _import_punch(device, raw_punch):
 
 def _mapping_for_punch(device, biometric_user_id, punch_date):
     rows = frappe.get_all(
-        "Employee Biometric Mapping HRO",
+        "Employee Biometric Mapping",
         filters={
             "attendance_device": device,
             "biometric_user_id": biometric_user_id,

@@ -7,3 +7,4 @@ import "./hr_simple_ui";
 import "./buopso_workspace";
 
 import "./employee_history";
+import "./native_salary_detail_grid";

@@ -1,0 +1,94 @@
+{
+  "Attendance": {
+    "old": "Attendance HRO",
+    "module": "hrms.hr.doctype.attendance.attendance",
+    "class": "Attendance",
+    "field_mapping": {},
+    "rules": "sr_hrms.services.transaction_rules.attendance"
+  },
+  "Attendance Request": {
+    "old": "Attendance Request HRO",
+    "module": "hrms.hr.doctype.attendance_request.attendance_request",
+    "class": "AttendanceRequest",
+    "field_mapping": {
+      "reason": "request_reason"
+    },
+    "rules": "sr_hrms.services.transaction_rules.attendance_request"
+  },
+  "Employee Separation": {
+    "old": "Employee Exit HRO",
+    "module": "hrms.hr.doctype.employee_separation.employee_separation",
+    "class": "EmployeeSeparation",
+    "field_mapping": {},
+    "rules": "sr_hrms.services.transaction_rules.employee_separation"
+  },
+  "Leave Allocation": {
+    "old": "Leave Allocation HRO",
+    "module": "hrms.hr.doctype.leave_allocation.leave_allocation",
+    "class": "LeaveAllocation",
+    "field_mapping": {
+      "notes": "allocation_notes"
+    },
+    "rules": "sr_hrms.services.transaction_rules.leave_allocation"
+  },
+  "Leave Application": {
+    "old": "Leave Application HRO",
+    "module": "hrms.hr.doctype.leave_application.leave_application",
+    "class": "LeaveApplication",
+    "field_mapping": {},
+    "rules": "sr_hrms.services.transaction_rules.leave_application"
+  },
+  "Leave Ledger Entry": {
+    "old": "Leave Ledger Entry HRO",
+    "module": "hrms.hr.doctype.leave_ledger_entry.leave_ledger_entry",
+    "class": "LeaveLedgerEntry",
+    "field_mapping": {
+      "transaction_type": "transaction_category"
+    },
+    "rules": "sr_hrms.services.transaction_rules.leave_ledger_entry"
+  },
+  "Leave Policy Assignment": {
+    "old": "Leave Policy Assignment HRO",
+    "module": "hrms.hr.doctype.leave_policy_assignment.leave_policy_assignment",
+    "class": "LeavePolicyAssignment",
+    "field_mapping": {},
+    "rules": "sr_hrms.services.transaction_rules.leave_policy_assignment"
+  },
+  "Payroll Entry": {
+    "old": "Payroll Entry HRO",
+    "module": "hrms.payroll.doctype.payroll_entry.payroll_entry",
+    "class": "PayrollEntry",
+    "field_mapping": {},
+    "rules": "sr_hrms.services.transaction_rules.payroll_entry"
+  },
+  "Additional Salary": {
+    "old": "Payroll Variable Input HRO",
+    "module": "hrms.payroll.doctype.additional_salary.additional_salary",
+    "class": "AdditionalSalary",
+    "field_mapping": {},
+    "rules": "sr_hrms.services.transaction_rules.additional_salary"
+  },
+  "Salary Structure Assignment": {
+    "old": "Salary Structure Assignment HRO",
+    "module": "hrms.payroll.doctype.salary_structure_assignment.salary_structure_assignment",
+    "class": "SalaryStructureAssignment",
+    "field_mapping": {},
+    "rules": "sr_hrms.services.transaction_rules.salary_structure_assignment"
+  },
+  "Salary Structure": {
+    "old": "Salary Structure HRO",
+    "module": "hrms.payroll.doctype.salary_structure.salary_structure",
+    "class": "SalaryStructure",
+    "field_mapping": {
+      "is_active": "custom_sr_is_active"
+    },
+    "rules": "sr_hrms.services.transaction_rules.salary_structure"
+  },
+  "Salary Slip": {
+    "old": "Salary Slip HRO",
+    "module": "hrms.payroll.doctype.salary_slip.salary_slip",
+    "class": "SalarySlip",
+    "field_mapping": {},
+    "rules": "sr_hrms.services.transaction_rules.salary_slip"
+  }
+}

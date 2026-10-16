@@ -16,84 +16,84 @@
    "role": "Admin HRO"
   }
  ],
- "content": "[{\"id\": \"shortcut-0\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee HRO\", \"col\": 4}}, {\"id\": \"shortcut-1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Work Schedule Assignment HRO\", \"col\": 4}}, {\"id\": \"shortcut-2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Shift Assignment HRO\", \"col\": 4}}, {\"id\": \"shortcut-3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Policy Assignment HRO\", \"col\": 4}}, {\"id\": \"shortcut-4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee Profile Change Request HRO\", \"col\": 4}}, {\"id\": \"shortcut-5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee Exit HRO\", \"col\": 4}}]",
+ "content": "[{\"id\": \"shortcut-0\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee\", \"col\": 4}}, {\"id\": \"shortcut-1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Work Schedule Assignment\", \"col\": 4}}, {\"id\": \"shortcut-2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Shift Assignment\", \"col\": 4}}, {\"id\": \"shortcut-3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Policy Assignment\", \"col\": 4}}, {\"id\": \"shortcut-4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee Profile Change Request\", \"col\": 4}}, {\"id\": \"shortcut-5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee Separation\", \"col\": 4}}]",
  "links": [
   {
    "type": "Card Break",
-   "label": "People Operations HRO",
+   "label": "People Operations",
    "link_count": 6
   },
   {
    "type": "Link",
-   "label": "Employee HRO",
+   "label": "Employee",
    "link_type": "DocType",
-   "link_to": "Employee HRO"
+   "link_to": "Employee"
   },
   {
    "type": "Link",
-   "label": "Work Schedule Assignment HRO",
+   "label": "Work Schedule Assignment",
    "link_type": "DocType",
-   "link_to": "Work Schedule Assignment HRO"
+   "link_to": "Work Schedule Assignment"
   },
   {
    "type": "Link",
-   "label": "Shift Assignment HRO",
+   "label": "Shift Assignment",
    "link_type": "DocType",
-   "link_to": "Shift Assignment HRO"
+   "link_to": "Shift Assignment"
   },
   {
    "type": "Link",
-   "label": "Leave Policy Assignment HRO",
+   "label": "Leave Policy Assignment",
    "link_type": "DocType",
-   "link_to": "Leave Policy Assignment HRO"
+   "link_to": "Leave Policy Assignment"
   },
   {
    "type": "Link",
-   "label": "Employee Profile Change Request HRO",
+   "label": "Employee Profile Change Request",
    "link_type": "DocType",
-   "link_to": "Employee Profile Change Request HRO"
+   "link_to": "Employee Profile Change Request"
   },
   {
    "type": "Link",
-   "label": "Employee Exit HRO",
+   "label": "Employee Separation",
    "link_type": "DocType",
-   "link_to": "Employee Exit HRO"
+   "link_to": "Employee Separation"
   }
  ],
  "shortcuts": [
   {
-   "label": "Employee HRO",
-   "link_to": "Employee HRO",
+   "label": "Employee",
+   "link_to": "Employee",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Work Schedule Assignment HRO",
-   "link_to": "Work Schedule Assignment HRO",
+   "label": "Work Schedule Assignment",
+   "link_to": "Work Schedule Assignment",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Shift Assignment HRO",
-   "link_to": "Shift Assignment HRO",
+   "label": "Shift Assignment",
+   "link_to": "Shift Assignment",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Leave Policy Assignment HRO",
-   "link_to": "Leave Policy Assignment HRO",
+   "label": "Leave Policy Assignment",
+   "link_to": "Leave Policy Assignment",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Employee Profile Change Request HRO",
-   "link_to": "Employee Profile Change Request HRO",
+   "label": "Employee Profile Change Request",
+   "link_to": "Employee Profile Change Request",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Employee Exit HRO",
-   "link_to": "Employee Exit HRO",
+   "label": "Employee Separation",
+   "link_to": "Employee Separation",
    "type": "DocType",
    "color": "Blue"
   }

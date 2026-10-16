@@ -1,9 +1,10 @@
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe.desk.desktop import get_workspace_sidebar_items
 from sr_hrms.tests.shared.base import FrappeTestCase
 from frappe.utils import add_days, now_datetime, today
 
-from sr_hrms.sr_hrms.doctype.employee_checkin_hro.employee_checkin_hro import create_web_punch
+from sr_hrms.services.checkin_rules import create_web_punch
 from sr_hrms.services.attendance.rules import get_employee_request_defaults
 from sr_hrms.tests.shared.factories import (
     assign_company,
@@ -38,8 +39,8 @@ class TestRoleExperience(FrappeTestCase):
 
     def test_workspace_visibility_matches_role(self):
         frappe.set_user(self.employee_user.name)
-        self.assertEqual(self._hr_workspaces(), {"HR Home HRO"})
-        expected = {"HR Home HRO", "People Operations HRO", "Attendance Operations HRO", "Leave Operations HRO", "Payroll Operations HRO", "HR Reports HRO", "HR Setup HRO"}
+        self.assertEqual(self._hr_workspaces(), {"HRMS"})
+        expected = {"HRMS", "People Operations HRO", "Attendance Operations HRO", "Leave Operations HRO", "Payroll Operations HRO", "HR Reports HRO", "HR Setup HRO"}
         for role in ("HR HRO", "Admin HRO"):
             frappe.set_user("Administrator")
             user = create_user(role)
@@ -58,36 +59,36 @@ class TestRoleExperience(FrappeTestCase):
 
     def test_employee_sees_only_own_company_leave_types(self):
         frappe.set_user("Administrator")
-        own_leave_type = frappe.get_doc(
+        own_leave_type = employee_gateway.get_doc(
             {
-                "doctype": "Leave Type HRO",
+                "doctype": "Leave Type",
                 "leave_type_name": f"Own Leave {frappe.generate_hash(length=5)}",
                 "company": self.company.name,
             }
         ).insert()
         other_company = create_company("Other Role Experience")
-        other_leave_type = frappe.get_doc(
+        other_leave_type = employee_gateway.get_doc(
             {
-                "doctype": "Leave Type HRO",
+                "doctype": "Leave Type",
                 "leave_type_name": f"Other Leave {frappe.generate_hash(length=5)}",
                 "company": other_company.name,
             }
         ).insert()
 
         frappe.set_user(self.employee_user.name)
-        visible = frappe.get_list("Leave Type HRO", pluck="name", limit_page_length=0)
+        visible = employee_gateway.get_list("Leave Type", pluck="name", limit_page_length=0)
 
         self.assertIn(own_leave_type.name, visible)
         self.assertNotIn(other_leave_type.name, visible)
-        self.assertTrue(frappe.has_permission("Leave Type HRO", "read", own_leave_type))
-        self.assertFalse(frappe.has_permission("Leave Type HRO", "read", other_leave_type))
+        self.assertTrue(employee_gateway.has_permission("Leave Type", "read", own_leave_type))
+        self.assertFalse(employee_gateway.has_permission("Leave Type", "read", other_leave_type))
 
     def test_employee_web_checkin_uses_server_identity_and_time(self):
         frappe.set_user(self.employee_user.name)
         before_save = now_datetime()
-        checkin = frappe.get_doc(
+        checkin = employee_gateway.get_doc(
             {
-                "doctype": "Employee Checkin HRO",
+                "doctype": "Employee Checkin",
                 "employee": self.employee.name,
                 "time": add_days(today(), -5),
                 "log_type": "IN",
@@ -106,9 +107,9 @@ class TestRoleExperience(FrappeTestCase):
         self.assertIsNone(checkin.biometric_user_id)
         self.assertIsNone(checkin.imported_record_id)
 
-        other_checkin = frappe.get_doc(
+        other_checkin = employee_gateway.get_doc(
             {
-                "doctype": "Employee Checkin HRO",
+                "doctype": "Employee Checkin",
                 "employee": self.other_employee.name,
                 "time": now_datetime(),
                 "log_type": "IN",
@@ -126,8 +127,8 @@ class TestRoleExperience(FrappeTestCase):
         punch_out = create_web_punch("OUT")
 
         rows = [
-            frappe.get_doc("Employee Checkin HRO", punch_in["name"]),
-            frappe.get_doc("Employee Checkin HRO", punch_out["name"]),
+            employee_gateway.get_doc("Employee Checkin", punch_in["name"]),
+            employee_gateway.get_doc("Employee Checkin", punch_out["name"]),
         ]
         self.assertEqual([row.log_type for row in rows], ["IN", "OUT"])
         self.assertTrue(all(row.employee == self.employee.name for row in rows))
@@ -150,13 +151,13 @@ class TestRoleExperience(FrappeTestCase):
         frappe.set_user(self.employee_user.name)
         create_web_punch("IN")
         with self.assertRaises(frappe.ValidationError):
-            frappe.get_doc({"doctype": "Employee Checkin HRO", "employee": self.employee.name,
+            employee_gateway.get_doc({"doctype": "Employee Checkin", "employee": self.employee.name,
                             "log_type": "IN"}).insert()
         frappe.set_user("Administrator")
-        frappe.db.set_value("Employee HRO", self.employee.name, "status", "Suspended")
+        employee_gateway.set_value("Employee HRO", self.employee.name, "status", "Suspended")
         frappe.set_user(self.employee_user.name)
         with self.assertRaises(frappe.ValidationError):
-            frappe.get_doc({"doctype": "Employee Checkin HRO", "employee": self.employee.name,
+            employee_gateway.get_doc({"doctype": "Employee Checkin", "employee": self.employee.name,
                             "log_type": "OUT"}).insert()
 
     def test_other_company_manager_cannot_submit_employee_requests(self):
@@ -170,11 +171,11 @@ class TestRoleExperience(FrappeTestCase):
 
     def test_non_manager_cannot_run_payroll_workflow_actions(self):
         frappe.set_user(self.hr_user.name)
-        payroll_entry = frappe.get_doc(
-            {"doctype": "Payroll Entry HRO", "company": self.company.name, "status": "Draft"}
+        payroll_entry = employee_gateway.get_doc(
+            {"doctype": "Payroll Entry", "company": self.company.name, "status": "Draft"}
         )
-        salary_slip = frappe.get_doc(
-            {"doctype": "Salary Slip HRO", "company": self.company.name, "status": "Draft"}
+        salary_slip = employee_gateway.get_doc(
+            {"doctype": "Salary Slip", "company": self.company.name, "status": "Draft"}
         )
 
         with self.assertRaises(frappe.PermissionError):
@@ -182,15 +183,15 @@ class TestRoleExperience(FrappeTestCase):
         with self.assertRaises(frappe.PermissionError):
             salary_slip.submit_slip()
 
-        self.assertEqual(frappe.get_meta("Payroll Entry HRO").get_field("status").read_only, 1)
-        self.assertEqual(frappe.get_meta("Salary Slip HRO").get_field("status").read_only, 1)
+        self.assertEqual(employee_gateway.get_meta("Payroll Entry").get_field("status").read_only, 1)
+        self.assertEqual(employee_gateway.get_meta("Salary Slip").get_field("status").read_only, 1)
         self.assertFalse(
-            frappe.has_permission("Attendance Processing Log HRO", "create", user=self.hr_manager.name)
+            employee_gateway.has_permission("Attendance Processing Log", "create", user=self.hr_manager.name)
         )
         self.assertFalse(
-            frappe.has_permission("Comp Off Ledger Entry HRO", "create", user=self.hr_manager.name)
+            employee_gateway.has_permission("Comp Off Ledger Entry", "create", user=self.hr_manager.name)
         )
-        self.assertFalse(frappe.has_permission("Comp Off Ledger Entry HRO", "create", user=self.hr_user.name))
+        self.assertFalse(employee_gateway.has_permission("Comp Off Ledger Entry", "create", user=self.hr_user.name))
 
     @staticmethod
     def _hr_workspaces():

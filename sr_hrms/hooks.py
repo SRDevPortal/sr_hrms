@@ -4,10 +4,23 @@ app_publisher = "Buopso"
 app_description = "sr_hrms employee, attendance, leave, and payroll management"
 app_email = "support@example.com"
 app_license = "MIT"
+required_apps = ["erpnext", "hrms"]
 
 # Optional Raven integration: a missing avatar must not abort employee sync.
 override_doctype_class = {
+    "Leave Policy": "sr_hrms.services.native_leave_policy.NativeLeavePolicy",
+    "Shift Assignment": "sr_hrms.services.native_shift_assignment.NativeShiftAssignment",
+    "Leave Type": "sr_hrms.services.native_policy_masters.NativeLeaveType",
+    "Salary Component": "sr_hrms.services.native_policy_masters.NativeSalaryComponent",
+    "Employee Checkin": "sr_hrms.services.native_checkin.NativeCheckin",
+    "Holiday List": "sr_hrms.services.native_calendar.NativeHolidayList",
+    "Leave Period": "sr_hrms.services.native_calendar.NativeLeavePeriod",
+    "Branch": "sr_hrms.services.native_master_controllers.NativeBranch",
+    "Designation": "sr_hrms.services.native_master_controllers.NativeDesignation",
+    "Employment Type": "sr_hrms.services.native_master_controllers.NativeEmploymentType",
+    "Company": "sr_hrms.services.native_company.NativeCompany",
     "Raven User": "sr_hrms.services.raven_user.HRORavenUser",
+    "Employee": "sr_hrms.services.native_employee_controller.NativeEmployee",
 }
 
 from hashlib import sha256
@@ -17,121 +30,135 @@ _hrms_css_version = sha256((Path(__file__).parent / "public/css/hrms.css").read_
 _workspace_css_version = sha256((Path(__file__).parent / "public/css/workspace.css").read_bytes()).hexdigest()[:12]
 app_include_css = [f"/assets/sr_hrms/css/hrms.css?v={_hrms_css_version}",
                    f"/assets/sr_hrms/css/workspace.css?v={_workspace_css_version}"]
-app_include_js = ["sr_hrms.bundle.js", "/assets/sr_hrms/js/single_company.js"]
-doctype_list_js = {"User": "public/js/user_list.js", "Employee HRO": "public/js/employee_hro_list.js"}
+_route_compat_version = sha256((Path(__file__).parent / "public/js/attendance_route_compat.js").read_bytes()).hexdigest()[:12]
+app_include_js = ["sr_hrms.bundle.js", "/assets/sr_hrms/js/single_company.js",
+                  f"/assets/sr_hrms/js/attendance_route_compat.js?v={_route_compat_version}"]
+doctype_list_js = {"User": "public/js/user_list.js", "Employee": "public/js/native_employee_list.js"}
+doctype_js = {"Employee": "public/js/native_employee_form.js"}
+doctype_js["Leave Type"] = "public/js/native_leave_type_form.js"
+doctype_js["Leave Policy"] = "public/js/native_leave_policy_form.js"
+doctype_js["Shift Assignment"] = "public/js/native_shift_assignment_form.js"
+doctype_js["Employee Checkin"] = "public/js/native_checkin_form.js"
+doctype_js["Leave Period"] = "public/js/native_leave_period_form.js"
+
+doctype_js["Department"] = "public/js/native_department_form.js"
+doctype_js['Salary Structure'] = 'public/js/native_salary_structure_form.js'
 
 before_install = "sr_hrms.install.before_install"
-after_install = ["sr_hrms.install.after_install", "sr_hrms.setup.hrms_navigation.install"]
-after_migrate = ["sr_hrms.install.after_migrate", "sr_hrms.setup.hrms_navigation.install"]
+before_migrate = "sr_hrms.setup.deployment_migration.before_migrate"
+after_install = ["sr_hrms.install.after_install", "sr_hrms.setup.hrms_navigation.install", "sr_hrms.setup.admin_salary_permissions.install"]
+after_migrate = ["sr_hrms.install.after_migrate", "sr_hrms.setup.hrms_navigation.install", "sr_hrms.setup.admin_salary_permissions.install", "sr_hrms.setup.deployment_migration.verify"]
 before_tests = "sr_hrms.single_company.prepare_legacy_regression_tests"
 boot_session = "sr_hrms.single_company.boot_session"
+override_whitelisted_methods = {"frappe.apps.get_apps": "sr_hrms.app_launcher.get_apps"}
+update_website_context = "sr_hrms.app_launcher.update_website_context"
 
 permission_query_conditions = {
-    "HR Policy Settings HRO": "sr_hrms.access.policies.company_scoped_query",
-    "Leave Monthly Settlement HRO": "sr_hrms.access.policies.company_scoped_query",
-    "Company HRO": "sr_hrms.access.policies.company_query",
-    "Department HRO": "sr_hrms.access.policies.department_query",
-    "Designation HRO": "sr_hrms.access.policies.designation_query",
-    "Work Location HRO": "sr_hrms.access.policies.company_scoped_query",
-    "Employment Type HRO": "sr_hrms.access.policies.company_scoped_query",
-    "Employee Grade HRO": "sr_hrms.access.policies.company_scoped_query",
-    "Employee HRO": "sr_hrms.access.policies.employee_query",
-    "Employee Company Transfer HRO": "sr_hrms.access.policies.transfer_query",
-    "Employee Profile Change Request HRO": "sr_hrms.access.policies.profile_request_query",
-    "Attendance Policy HRO": "sr_hrms.access.policies.company_scoped_query",
-    "Work Schedule HRO": "sr_hrms.access.policies.work_schedule_query",
-    "Work Schedule Assignment HRO": "sr_hrms.access.policies.work_schedule_assignment_query",
-    "Shift Type HRO": "sr_hrms.access.policies.shift_type_query",
-    "Shift Assignment HRO": "sr_hrms.access.policies.shift_assignment_query",
-    "Holiday List HRO": "sr_hrms.access.policies.company_scoped_query",
-    "Leave Accrual HRO": "sr_hrms.access.policies.company_scoped_query",
-    "Employee Exit HRO": "sr_hrms.access.policies.employee_exit_query",
-    "Employee Checkin HRO": "sr_hrms.access.policies.employee_checkin_query",
-    "Attendance HRO": "sr_hrms.access.policies.attendance_query",
-    "Attendance Regularization HRO": "sr_hrms.access.policies.attendance_regularization_query",
-    "Attendance Request HRO": "sr_hrms.access.policies.attendance_request_query",
-    "Attendance Period HRO": "sr_hrms.access.policies.company_scoped_query",
-    "Attendance Processing Log HRO": "sr_hrms.access.policies.company_scoped_query",
-    "Attendance Device HRO": "sr_hrms.access.policies.attendance_device_query",
-    "Employee Biometric Mapping HRO": "sr_hrms.access.policies.company_scoped_query",
-    "Device Sync Log HRO": "sr_hrms.access.policies.device_sync_log_query",
-    "Leave Type HRO": "sr_hrms.access.policies.leave_type_query",
-    "Leave Policy HRO": "sr_hrms.access.policies.company_scoped_query",
-    "Leave Period HRO": "sr_hrms.access.policies.company_scoped_query",
-    "Leave Policy Assignment HRO": "sr_hrms.access.policies.leave_policy_assignment_query",
-    "Leave Allocation HRO": "sr_hrms.access.policies.leave_allocation_query",
-    "Leave Application HRO": "sr_hrms.access.policies.leave_application_query",
-    "Leave Ledger Entry HRO": "sr_hrms.access.policies.leave_ledger_entry_query",
-    "Leave Balance Adjustment HRO": "sr_hrms.access.policies.leave_balance_adjustment_query",
-    "Salary Component HRO": "sr_hrms.access.policies.salary_component_query",
-    "Salary Structure HRO": "sr_hrms.access.policies.salary_structure_query",
-    "Salary Structure Assignment HRO": "sr_hrms.access.policies.salary_structure_assignment_query",
-    "Employee Payroll Profile HRO": "sr_hrms.access.policies.employee_payroll_profile_query",
-    "Company Payroll Settings HRO": "sr_hrms.access.policies.company_payroll_settings_query",
-    "Payroll Rule HRO": "sr_hrms.access.policies.payroll_rule_query",
-    "Payroll Variable Input HRO": "sr_hrms.access.policies.payroll_variable_input_query",
-    "Payroll Tax Declaration HRO": "sr_hrms.access.policies.payroll_tax_declaration_query",
-    "Payroll Period HRO": "sr_hrms.access.policies.payroll_period_query",
-    "Payroll Entry HRO": "sr_hrms.access.policies.payroll_entry_query",
-    "Salary Slip HRO": "sr_hrms.access.policies.salary_slip_query",
-    "Comp Off Request HRO": "sr_hrms.access.policies.comp_off_request_query",
-    "Comp Off Ledger Entry HRO": "sr_hrms.access.policies.comp_off_ledger_entry_query",
+    "HR Policy Settings": "sr_hrms.access.policies.company_scoped_query",
+    "Leave Monthly Settlement": "sr_hrms.access.policies.company_scoped_query",
+    "Company": "sr_hrms.access.policies.company_query",
+    "Department": "sr_hrms.access.policies.department_query",
+    "Designation": "sr_hrms.access.policies.designation_query",
+    "Branch": "sr_hrms.access.policies.company_scoped_query",
+    "Employment Type": "sr_hrms.access.policies.company_scoped_query",
+    "Employee Grade": "sr_hrms.access.policies.company_scoped_query",
+    "Employee": "sr_hrms.access.policies.employee_query",
+    "Employee Transfer": "sr_hrms.access.policies.transfer_query",
+    "Employee Profile Change Request": "sr_hrms.access.policies.profile_request_query",
+    "Attendance Policy": "sr_hrms.access.policies.company_scoped_query",
+    "Work Schedule": "sr_hrms.access.policies.work_schedule_query",
+    "Work Schedule Assignment": "sr_hrms.access.policies.work_schedule_assignment_query",
+    "Shift Type": "sr_hrms.access.policies.shift_type_query",
+    "Shift Assignment": "sr_hrms.access.policies.shift_assignment_query",
+    "Holiday List": "sr_hrms.access.policies.company_scoped_query",
+    "Leave Accrual": "sr_hrms.access.policies.company_scoped_query",
+    "Employee Separation": "sr_hrms.access.policies.employee_exit_query",
+    "Employee Checkin": "sr_hrms.access.policies.employee_checkin_query",
+    "Attendance": "sr_hrms.access.policies.attendance_query",
+    "Attendance Regularization": "sr_hrms.access.policies.attendance_regularization_query",
+    "Attendance Request": "sr_hrms.access.policies.attendance_request_query",
+    "Attendance Period": "sr_hrms.access.policies.company_scoped_query",
+    "Attendance Processing Log": "sr_hrms.access.policies.company_scoped_query",
+    "Attendance Device": "sr_hrms.access.policies.attendance_device_query",
+    "Employee Biometric Mapping": "sr_hrms.access.policies.company_scoped_query",
+    "Device Sync Log": "sr_hrms.access.policies.device_sync_log_query",
+    "Leave Type": "sr_hrms.access.policies.leave_type_query",
+    "Leave Policy": "sr_hrms.access.policies.company_scoped_query",
+    "Leave Period": "sr_hrms.access.policies.company_scoped_query",
+    "Leave Policy Assignment": "sr_hrms.access.policies.leave_policy_assignment_query",
+    "Leave Allocation": "sr_hrms.access.policies.leave_allocation_query",
+    "Leave Application": "sr_hrms.access.policies.leave_application_query",
+    "Leave Ledger Entry": "sr_hrms.access.policies.leave_ledger_entry_query",
+    "Leave Balance Adjustment": "sr_hrms.access.policies.leave_balance_adjustment_query",
+    "Salary Component": "sr_hrms.access.policies.salary_component_query",
+    "Salary Structure": "sr_hrms.access.policies.salary_structure_query",
+    "Salary Structure Assignment": "sr_hrms.access.policies.salary_structure_assignment_query",
+    "Employee Payroll Profile": "sr_hrms.access.policies.employee_payroll_profile_query",
+    "Company Payroll Settings": "sr_hrms.access.policies.company_payroll_settings_query",
+    "Payroll Rule": "sr_hrms.access.policies.payroll_rule_query",
+    "Additional Salary": "sr_hrms.access.policies.payroll_variable_input_query",
+    "Payroll Tax Declaration": "sr_hrms.access.policies.payroll_tax_declaration_query",
+    "Payroll Cycle": "sr_hrms.access.policies.payroll_period_query",
+    "Payroll Entry": "sr_hrms.access.policies.payroll_entry_query",
+    "Salary Slip": "sr_hrms.access.policies.salary_slip_query",
+    "Holiday Work Request": "sr_hrms.access.policies.comp_off_request_query",
+    "Comp Off Ledger Entry": "sr_hrms.access.policies.comp_off_ledger_entry_query",
 }
 
 has_permission = {
-    "HR Policy Settings HRO": "sr_hrms.access.policies.company_scoped_has_permission",
-    "Leave Monthly Settlement HRO": "sr_hrms.access.policies.company_scoped_has_permission",
-    "Company HRO": "sr_hrms.access.policies.company_has_permission",
-    "Department HRO": "sr_hrms.access.policies.department_has_permission",
-    "Designation HRO": "sr_hrms.access.policies.designation_has_permission",
-    "Work Location HRO": "sr_hrms.access.policies.company_scoped_has_permission",
-    "Employment Type HRO": "sr_hrms.access.policies.company_scoped_has_permission",
-    "Employee Grade HRO": "sr_hrms.access.policies.company_scoped_has_permission",
-    "Employee HRO": "sr_hrms.access.policies.employee_has_permission",
-    "Employee Company Transfer HRO": "sr_hrms.access.policies.transfer_has_permission",
-    "Employee Profile Change Request HRO": "sr_hrms.access.policies.profile_request_has_permission",
-    "Attendance Policy HRO": "sr_hrms.access.policies.company_scoped_has_permission",
-    "Work Schedule HRO": "sr_hrms.access.policies.work_schedule_has_permission",
-    "Work Schedule Assignment HRO": "sr_hrms.access.policies.work_schedule_assignment_has_permission",
-    "Shift Type HRO": "sr_hrms.access.policies.shift_type_has_permission",
-    "Shift Assignment HRO": "sr_hrms.access.policies.shift_assignment_has_permission",
-    "Holiday List HRO": "sr_hrms.access.policies.company_scoped_has_permission",
-    "Leave Accrual HRO": "sr_hrms.access.policies.company_scoped_has_permission",
-    "Employee Exit HRO": "sr_hrms.access.policies.payroll_company_scoped_has_permission",
-    "Employee Checkin HRO": "sr_hrms.access.policies.employee_checkin_has_permission",
-    "Attendance HRO": "sr_hrms.access.policies.attendance_has_permission",
-    "Attendance Regularization HRO": (
+    "HR Policy Settings": "sr_hrms.access.policies.company_scoped_has_permission",
+    "Leave Monthly Settlement": "sr_hrms.access.policies.company_scoped_has_permission",
+    "Company": "sr_hrms.access.policies.company_has_permission",
+    "Department": "sr_hrms.access.policies.department_has_permission",
+    "Designation": "sr_hrms.access.policies.designation_has_permission",
+    "Branch": "sr_hrms.access.policies.company_scoped_has_permission",
+    "Employment Type": "sr_hrms.access.policies.company_scoped_has_permission",
+    "Employee Grade": "sr_hrms.access.policies.company_scoped_has_permission",
+    "Employee": "sr_hrms.access.policies.employee_has_permission",
+    "Employee Transfer": "sr_hrms.access.policies.transfer_has_permission",
+    "Employee Profile Change Request": "sr_hrms.access.policies.profile_request_has_permission",
+    "Attendance Policy": "sr_hrms.access.policies.company_scoped_has_permission",
+    "Work Schedule": "sr_hrms.access.policies.work_schedule_has_permission",
+    "Work Schedule Assignment": "sr_hrms.access.policies.work_schedule_assignment_has_permission",
+    "Shift Type": "sr_hrms.access.policies.shift_type_has_permission",
+    "Shift Assignment": "sr_hrms.access.policies.shift_assignment_has_permission",
+    "Holiday List": "sr_hrms.access.policies.company_scoped_has_permission",
+    "Leave Accrual": "sr_hrms.access.policies.company_scoped_has_permission",
+    "Employee Separation": "sr_hrms.access.policies.payroll_company_scoped_has_permission",
+    "Employee Checkin": "sr_hrms.access.policies.employee_checkin_has_permission",
+    "Attendance": "sr_hrms.access.policies.attendance_has_permission",
+    "Attendance Regularization": (
         "sr_hrms.access.policies.attendance_regularization_has_permission"
     ),
-    "Attendance Request HRO": "sr_hrms.access.policies.attendance_request_has_permission",
-    "Attendance Period HRO": "sr_hrms.access.policies.company_scoped_has_permission",
-    "Attendance Processing Log HRO": "sr_hrms.access.policies.company_scoped_has_permission",
-    "Attendance Device HRO": "sr_hrms.access.policies.company_scoped_has_permission",
-    "Employee Biometric Mapping HRO": "sr_hrms.access.policies.company_scoped_has_permission",
-    "Device Sync Log HRO": "sr_hrms.access.policies.company_scoped_has_permission",
-    "Leave Type HRO": "sr_hrms.access.policies.leave_type_has_permission",
-    "Leave Policy HRO": "sr_hrms.access.policies.company_scoped_has_permission",
-    "Leave Period HRO": "sr_hrms.access.policies.company_scoped_has_permission",
-    "Leave Policy Assignment HRO": "sr_hrms.access.policies.leave_policy_assignment_has_permission",
-    "Leave Allocation HRO": "sr_hrms.access.policies.leave_allocation_has_permission",
-    "Leave Application HRO": "sr_hrms.access.policies.leave_application_has_permission",
-    "Leave Ledger Entry HRO": "sr_hrms.access.policies.leave_ledger_entry_has_permission",
-    "Leave Balance Adjustment HRO": "sr_hrms.access.policies.leave_balance_adjustment_has_permission",
-    "Salary Component HRO": "sr_hrms.access.policies.salary_component_has_permission",
-    "Salary Structure HRO": "sr_hrms.access.policies.salary_structure_has_permission",
-    "Salary Structure Assignment HRO": (
+    "Attendance Request": "sr_hrms.access.policies.attendance_request_has_permission",
+    "Attendance Period": "sr_hrms.access.policies.company_scoped_has_permission",
+    "Attendance Processing Log": "sr_hrms.access.policies.company_scoped_has_permission",
+    "Attendance Device": "sr_hrms.access.policies.company_scoped_has_permission",
+    "Employee Biometric Mapping": "sr_hrms.access.policies.company_scoped_has_permission",
+    "Device Sync Log": "sr_hrms.access.policies.company_scoped_has_permission",
+    "Leave Type": "sr_hrms.access.policies.leave_type_has_permission",
+    "Leave Policy": "sr_hrms.access.policies.company_scoped_has_permission",
+    "Leave Period": "sr_hrms.access.policies.company_scoped_has_permission",
+    "Leave Policy Assignment": "sr_hrms.access.policies.leave_policy_assignment_has_permission",
+    "Leave Allocation": "sr_hrms.access.policies.leave_allocation_has_permission",
+    "Leave Application": "sr_hrms.access.policies.leave_application_has_permission",
+    "Leave Ledger Entry": "sr_hrms.access.policies.leave_ledger_entry_has_permission",
+    "Leave Balance Adjustment": "sr_hrms.access.policies.leave_balance_adjustment_has_permission",
+    "Salary Component": "sr_hrms.access.policies.salary_component_has_permission",
+    "Salary Structure": "sr_hrms.access.policies.salary_structure_has_permission",
+    "Salary Structure Assignment": (
         "sr_hrms.access.policies.salary_structure_assignment_has_permission"
     ),
-    "Employee Payroll Profile HRO": "sr_hrms.access.policies.employee_payroll_profile_has_permission",
-    "Company Payroll Settings HRO": "sr_hrms.access.policies.payroll_company_scoped_has_permission",
-    "Payroll Rule HRO": "sr_hrms.access.policies.payroll_company_scoped_has_permission",
-    "Payroll Variable Input HRO": "sr_hrms.access.policies.payroll_company_scoped_has_permission",
-    "Payroll Tax Declaration HRO": "sr_hrms.access.policies.payroll_company_scoped_has_permission",
-    "Payroll Period HRO": "sr_hrms.access.policies.payroll_company_scoped_has_permission",
-    "Payroll Entry HRO": "sr_hrms.access.policies.payroll_company_scoped_has_permission",
-    "Salary Slip HRO": "sr_hrms.access.policies.salary_slip_has_permission",
-    "Comp Off Request HRO": "sr_hrms.access.policies.comp_off_request_has_permission",
-    "Comp Off Ledger Entry HRO": "sr_hrms.access.policies.comp_off_ledger_entry_has_permission",
+    "Employee Payroll Profile": "sr_hrms.access.policies.employee_payroll_profile_has_permission",
+    "Company Payroll Settings": "sr_hrms.access.policies.payroll_company_scoped_has_permission",
+    "Payroll Rule": "sr_hrms.access.policies.payroll_company_scoped_has_permission",
+    "Additional Salary": "sr_hrms.access.policies.payroll_company_scoped_has_permission",
+    "Payroll Tax Declaration": "sr_hrms.access.policies.payroll_company_scoped_has_permission",
+    "Payroll Cycle": "sr_hrms.access.policies.payroll_company_scoped_has_permission",
+    "Payroll Entry": "sr_hrms.access.policies.payroll_company_scoped_has_permission",
+    "Salary Slip": "sr_hrms.access.policies.salary_slip_has_permission",
+    "Holiday Work Request": "sr_hrms.access.policies.comp_off_request_has_permission",
+    "Comp Off Ledger Entry": "sr_hrms.access.policies.comp_off_ledger_entry_has_permission",
 }
 
 doc_events = {
@@ -145,6 +172,7 @@ doc_events = {
         "before_validate": "sr_hrms.single_company.validate_user",
         "validate": "sr_hrms.single_company.validate_user",
     },
+    "Employee Transfer": {"before_insert": "sr_hrms.single_company.validate_document"},
     "User Permission": {
         "validate": "sr_hrms.access.policies.validate_company_user_permission",
     },
@@ -152,14 +180,23 @@ doc_events = {
 }
 
 scheduler_events = {
+    "daily_long": ["sr_hrms.services.native_leave_scheduler.process_expired_native_allocations"],
     "hourly": ["sr_hrms.services.attendance.processor.process_recent_attendance"],
     "daily": [
         "sr_hrms.services.leave_accrual.credit_monthly_leave",
         "sr_hrms.services.leave_settlement.settle_completed_months",
-        "sr_hrms.services.transfer.process_scheduled_transfers",
         "sr_hrms.services.payroll.expire_comp_off_entries",
     ],
 }
+
+before_uninstall = 'sr_hrms.services.native_leave_scheduler.restore_before_uninstall'
+
+for _master in ("Department", "Designation", "Employment Type", "Employee Grade", "Shift Type", "Branch", "Holiday List", "Leave Period"):
+    doc_events[_master] = {
+        "before_naming": "sr_hrms.services.native_masters.before_naming",
+        "validate": "sr_hrms.services.native_masters.validate",
+        "on_trash": "sr_hrms.services.native_masters.on_trash",
+    }
 
 fixtures = [
     {
@@ -172,14 +209,14 @@ fixtures = [
 
 # People operations: role-safe events and transactional request notifications.
 permission_query_conditions.update({
-    "People Event HRO": "sr_hrms.services.people_events.event_query",
-    "HR Message HRO": "sr_hrms.services.people_notifications.message_query",
+    "People Event": "sr_hrms.services.people_events.event_query",
+    "HR Message": "sr_hrms.services.people_notifications.message_query",
 })
 has_permission.update({
-    "People Event HRO": "sr_hrms.services.people_events.event_permission",
-    "HR Message HRO": "sr_hrms.services.people_notifications.message_permission",
+    "People Event": "sr_hrms.services.people_events.event_permission",
+    "HR Message": "sr_hrms.services.people_notifications.message_permission",
 })
-for _request_type in ("Leave Application HRO", "Comp Off Request HRO", "Attendance Request HRO"):
+for _request_type in ("Leave Application", "Holiday Work Request", "Attendance Request"):
     doc_events.setdefault(_request_type, {})["on_update"] = "sr_hrms.services.people_notifications.request_changed"
 scheduler_events["daily"].append("sr_hrms.services.people_notifications.daily_reminders")
 
@@ -192,6 +229,33 @@ add_to_apps_screen = [{
     "route": "/hro",
     "has_permission": "sr_hrms.app_launcher.has_app_permission",
 }]
+
+# Native storage, retaining the established application forms and workflows.
+doc_events['Holiday List']['before_validate'] = 'sr_hrms.services.native_leave_ledger.validate_calendar'
+override_doctype_class['Attendance'] = "sr_hrms.services.native_transactions.NativeAttendance"
+doctype_js['Attendance'] = 'public/js/native_attendance_form.js'
+override_doctype_class['Attendance Request'] = "sr_hrms.services.native_transactions.NativeAttendanceRequest"
+doctype_js['Attendance Request'] = 'public/js/native_attendance_request_form.js'
+override_doctype_class['Employee Separation'] = "sr_hrms.services.native_transactions.NativeEmployeeSeparation"
+doctype_js['Employee Separation'] = 'public/js/native_employee_separation_form.js'
+override_doctype_class['Leave Allocation'] = "sr_hrms.services.native_transactions.NativeLeaveAllocation"
+override_doctype_class['Leave Application'] = "sr_hrms.services.native_transactions.NativeLeaveApplication"
+doctype_js['Leave Application'] = 'public/js/native_leave_application_form.js'
+override_doctype_class['Leave Ledger Entry'] = "sr_hrms.services.native_transactions.NativeLeaveLedgerEntry"
+override_doctype_class['Leave Policy Assignment'] = "sr_hrms.services.native_transactions.NativeLeavePolicyAssignment"
+override_doctype_class['Payroll Entry'] = "sr_hrms.services.native_transactions.NativePayrollEntry"
+doctype_js['Payroll Entry'] = 'public/js/native_payroll_entry_form.js'
+override_doctype_class['Additional Salary'] = "sr_hrms.services.native_transactions.NativeAdditionalSalary"
+doctype_js['Additional Salary'] = 'public/js/native_additional_salary_form.js'
+override_doctype_class['Salary Structure Assignment'] = "sr_hrms.services.native_transactions.NativeSalaryStructureAssignment"
+doctype_js['Salary Structure Assignment'] = 'public/js/native_salary_structure_assignment_form.js'
+override_doctype_class['Salary Structure'] = "sr_hrms.services.native_transactions.NativeSalaryStructure"
+override_doctype_class['Salary Slip'] = "sr_hrms.services.native_transactions.NativeSalarySlip"
+doctype_js['Salary Slip'] = 'public/js/native_salary_slip_form.js'
+
+doc_events.setdefault('Company', {})['on_update'] = 'sr_hrms.setup.single_company.company_saved'
+
+doctype_js['Company'] = 'public/js/native_company_form.js'
 
 # Keep the single HRMS launcher fresh without rebuilding unrelated assets.
 _hrms_entry_version = sha256((Path(__file__).parent / "public/js/hrms_entry.js").read_bytes()).hexdigest()[:12]

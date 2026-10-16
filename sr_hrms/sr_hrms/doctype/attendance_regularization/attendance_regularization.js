@@ -1,0 +1,62 @@
+frappe.ui.form.on("Attendance Regularization", {
+  setup(frm) {
+    frm.set_query("existing_attendance", () => ({
+      filters: {
+        employee: frm.doc.employee || "",
+        attendance_date: frm.doc.attendance_date || "",
+      },
+    }));
+  },
+
+  employee(frm) {
+    if (frm.doc.existing_attendance && (!frm.doc.status || frm.doc.status === "Draft")) {
+      frm.set_value("existing_attendance", null);
+    }
+  },
+
+  attendance_date(frm) {
+    if (frm.doc.existing_attendance && (!frm.doc.status || frm.doc.status === "Draft")) {
+      frm.set_value("existing_attendance", null);
+    }
+  },
+
+  onload(frm) {
+    set_regularization_employee_defaults(frm);
+  },
+
+  refresh(frm) {
+    set_regularization_employee_read_only(frm);
+    sr_hrms.update_request_guidance(frm);
+    if (frm.is_new() || frm.is_dirty()) return;
+    const is_requester = frm.doc.requested_by === frappe.session.user;
+    const is_manager = (frappe.user.has_role("HR HRO") || frappe.user.has_role("Admin HRO") || frappe.user.has_role("HR Manager HRO"));
+    if (frm.doc.status === "Draft" && (is_requester || is_manager)) {
+      frm.add_custom_button(__("Submit for Approval"), () => sr_hrms.run_request_action(frm, "submit_for_approval"));
+    }
+    if (frm.doc.status === "Pending Approval" && is_manager) {
+      frm.add_custom_button(__("Approve"), () => sr_hrms.run_request_action(frm, "approve"), __("Review"));
+      frm.add_custom_button(__("Reject"), () => {
+        frappe.prompt(
+          [{ fieldname: "review_notes", fieldtype: "Small Text", label: __("Review Notes"), reqd: 1 }],
+          (values) => sr_hrms.run_request_action(frm, "reject", values),
+          __("Reject Attendance Regularization"),
+        );
+      }, __("Review"));
+    }
+  },
+});
+
+function set_regularization_employee_defaults(frm) {
+  if (!frm.is_new() || frm.doc.employee) return;
+  frappe.call({ method: "sr_hrms.services.attendance.rules.get_employee_request_defaults" })
+    .then(({ message }) => {
+      if (message?.employee && !frm.doc.employee) frm.set_value(message);
+    });
+}
+
+function set_regularization_employee_read_only(frm) {
+  const self_service = frappe.user.has_role("Employee HRO")
+    && !(frappe.user.has_role("HR HRO") || frappe.user.has_role("Admin HRO") || frappe.user.has_role("HR Manager HRO"))
+    && !frappe.user.has_role("HR User HRO");
+  frm.set_df_property("employee", "read_only", self_service ? 1 : 0);
+}

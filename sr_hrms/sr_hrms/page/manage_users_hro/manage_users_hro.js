@@ -19,9 +19,9 @@ frappe.pages["manage-users-hro"].on_page_load = function (wrapper) {
     };
     async function load() {
         const result = await frappe.call({method:"sr_hrms.single_company.get_users"});
-        body.html(`<p>${__("Employee HRO: own records. HR HRO: people, attendance, leave and payroll. Admin HRO: all HR HRO operations, company settings and user access.")}</p><p class="text-muted">${__("New users automatically get Employee HRO access and a linked employee profile. To grant HR HRO access, edit the user and change Access role to HR HRO.")}</p><div class="table-responsive"><table class="table table-bordered"><thead><tr><th>${__("Name")}</th><th>${__("Login email")}</th><th>${__("User type")}</th><th>${__("Access")}</th><th>${__("Action")}</th></tr></thead><tbody></tbody></table></div>`);
+        body.html(`<p>${__("Employee: own records. HR: people, attendance, leave and payroll. Admin: all HR operations, company settings and user access.")}</p><p class="text-muted">${__("New users automatically get Employee access and a linked employee profile. To grant HR access, edit the user and change Access role to HR.")}</p><div class="table-responsive"><table class="table table-bordered"><thead><tr><th>${__("Name")}</th><th>${__("Login email")}</th><th>${__("User type")}</th><th>${__("Access")}</th><th>${__("Action")}</th></tr></thead><tbody></tbody></table></div>`);
         result.message.forEach(user => {
-            const row = $(`<tr><td>${escape(user.full_name)}</td><td>${escape(user.name)}</td><td>${escape(user.hro_role || __("Not enrolled in HRMS"))}</td><td>${user.enabled ? __("Enabled") : __("Disabled")}</td><td><button class="btn btn-default btn-sm">${__("Edit")}</button></td></tr>`).appendTo(body.find("tbody"));
+            const row = $(`<tr><td>${escape(user.full_name)}</td><td>${escape(user.name)}</td><td>${escape(__(user.hro_role) || __("Not enrolled in HRMS"))}</td><td>${user.enabled ? __("Enabled") : __("Disabled")}</td><td><button class="btn btn-default btn-sm">${__("Edit")}</button></td></tr>`).appendTo(body.find("tbody"));
             row.find("button").on("click", () => edit(user));
         });
     }
@@ -45,7 +45,7 @@ frappe.pages["manage-users-hro"].on_page_load = function (wrapper) {
         const dialog = new frappe.ui.Dialog({
             title: __("Sync Existing Users"), size: "large",
             fields: [
-                {fieldtype: "HTML", fieldname: "help", options: `<p>${__("Select employee accounts to sync. New profiles will be Pending Onboarding. HR HRO/Admin HRO and disabled accounts are excluded.")}</p>${preview.users.length > 100 ? `<p>${__("You can sync up to 100 users at a time.")}</p>` : ""}<p>${__("Already linked")}: ${Number(preview.already_linked)}</p>`},
+                {fieldtype: "HTML", fieldname: "help", options: `<p>${__("Select employee accounts to sync. New profiles will be Pending Onboarding. HR/Admin and disabled accounts are excluded.")}</p>${preview.users.length > 100 ? `<p>${__("You can sync up to 100 users at a time.")}</p>` : ""}<p>${__("Already linked")}: ${Number(preview.already_linked)}</p>`},
                 {fieldtype: "HTML", fieldname: "selection_count"},
                 {fieldtype: "MultiCheck", fieldname: "users", label: __("Eligible users"),
                     select_all: true, on_change: updateSelection,
@@ -89,7 +89,7 @@ frappe.pages["manage-users-hro"].on_page_load = function (wrapper) {
         dialog.show();
         updateSelection();
     });
-    page.add_inner_button(__("Company HRO Settings"), () => frappe.set_route("Form", "Company HRO", frappe.boot.hro_company));
+    page.add_inner_button(__("Company Settings"), () => frappe.set_route("Form", "Company", frappe.boot.hro_company));
     page.add_inner_button(__("Refresh"), load);
     load();
 };

@@ -1,5 +1,6 @@
 """Salary form snapshots payment settings; activate them with the salary revision."""
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe.utils import getdate, add_days, cint, flt
 from sr_hrms.services.payroll import require_company_payroll_manager
 
@@ -9,20 +10,20 @@ FIELDS = ('payment_mode', 'pf_applicable', 'pf_calculation_method', 'pf_fixed_am
 
 @frappe.whitelist()
 def defaults(employee, from_date):
-    company = frappe.db.get_value('Employee HRO', employee, 'company')
+    company = employee_gateway.get_value('Employee HRO', employee, 'company')
     require_company_payroll_manager(company)
-    rows = frappe.get_all('Employee Payroll Profile HRO', filters={'employee': employee, 'status': 'Active',
+    rows = employee_gateway.get_all('Employee Payroll Profile', filters={'employee': employee, 'status': 'Active',
         'effective_from': ['<=', from_date]}, fields=['name', 'effective_to'], order_by='effective_from desc')
     for row in rows:
         if not row.effective_to or getdate(row.effective_to) >= getdate(from_date):
-            doc = frappe.get_doc('Employee Payroll Profile HRO', row.name)
+            doc = employee_gateway.get_doc('Employee Payroll Profile', row.name)
             doc.check_permission('read')
             return {field: doc.get(field) for field in FIELDS}
-    empty = frappe.new_doc("Employee Payroll Profile HRO")
+    empty = frappe.new_doc("Employee Payroll Profile")
     return {field: empty.get(field) for field in FIELDS}
 
 def profile_document(assignment):
-    doc = frappe.new_doc('Employee Payroll Profile HRO')
+    doc = frappe.new_doc('Employee Payroll Profile')
     doc.update({field: assignment.get('payroll_' + field) for field in FIELDS})
     doc.pf_calculation_method = 'Percentage'
     doc.pf_fixed_amount = 0
@@ -63,24 +64,25 @@ def sync_profile(assignment):
     if not cint(assignment.get('manage_payroll_profile')) or assignment.status not in ('Active','Approved'):
         return
     require_company_payroll_manager(assignment.company)
-    frappe.db.sql('select name from `tabEmployee HRO` where name=%s for update', assignment.employee)
+    table = 'Employee' if employee_gateway.enabled() else 'Employee HRO'
+    frappe.db.sql(f'select name from `tab{table}` where name=%s for update', assignment.employee)
     start = getdate(assignment.from_date)
     end = getdate(assignment.to_date or '9999-12-31')
-    rows = frappe.get_all('Employee Payroll Profile HRO', filters={'employee': assignment.employee, 'status':'Active'}, fields=['name','effective_from','effective_to'])
+    rows = employee_gateway.get_all('Employee Payroll Profile', filters={'employee': assignment.employee, 'status':'Active'}, fields=['name','effective_from','effective_to'])
     overlaps = [r for r in rows if getdate(r.effective_from) <= end and getdate(r.effective_to or '9999-12-31') >= start]
     desired = profile_document(assignment)
     desired.before_validate()
     if len(overlaps) == 1:
-        current = frappe.get_doc('Employee Payroll Profile HRO', overlaps[0].name)
+        current = employee_gateway.get_doc('Employee Payroll Profile', overlaps[0].name)
         # Unchanged settings already covering this salary need no mutation or extra revision.
         if getdate(current.effective_from) <= start and getdate(current.effective_to or '9999-12-31') >= end and same_settings(current, desired):
             return
-    if frappe.db.exists('Salary Slip HRO', {'employee': assignment.employee,'docstatus':['!=',2], 'start_date':['<=',str(end)], 'end_date':['>=',str(start)]}):
+    if employee_gateway.exists('Salary Slip', {'employee': assignment.employee,'docstatus':['!=',2], 'start_date':['<=',str(end)], 'end_date':['>=',str(start)]}):
         frappe.throw('Salary slips already exist for these dates. Use a future salary start date or resolve those slips before changing deduction settings.')
     if any(getdate(r.effective_from) > start or (end < getdate('9999-12-31') and getdate(r.effective_to or '9999-12-31') > end) for r in overlaps):
         frappe.throw('These dates overlap another scheduled payroll profile. Resolve its dates before approving this salary.')
     for row in overlaps:
-        current = frappe.get_doc('Employee Payroll Profile HRO', row.name)
+        current = employee_gateway.get_doc('Employee Payroll Profile', row.name)
         if getdate(current.effective_from) == start:
             current.status = 'Inactive'
         else:

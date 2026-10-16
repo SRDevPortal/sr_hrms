@@ -4,6 +4,7 @@ The company key is deployment-owned, never selected from a request. Historical
 multi-company fixtures run separately from tests of these deployment guards.
 """
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe import _
 from contextvars import ContextVar
 
@@ -11,6 +12,7 @@ from contextvars import ContextVar
 # A request cannot opt into it using document fields or flags.
 _employee_onboarding_user = ContextVar('employee_onboarding_user', default=None)
 _employee_sync_user = ContextVar('employee_sync_user', default=None)
+_native_employee_login = ContextVar('native_employee_login', default=None)
 
 USER_TYPES = ("Employee HRO", "HR HRO", "Admin HRO")
 LEGACY_ROLES = ("HR Manager HRO", "HR User HRO", "Accounts Manager HRO", "Accounts User HRO")
@@ -47,29 +49,33 @@ def resolve_company(requested=None):
 
 def reject_transfer():
     if company():
-        frappe.throw(_("Company HRO transfers are unavailable in this single-company SR HRMS."), frappe.PermissionError)
+        frappe.throw(_("Company transfers are unavailable in this single-company SR HRMS."), frappe.PermissionError)
 
 
 def validate_document(doc, method=None):
     configured = company()
-    if not configured or doc.meta.module != "SR HRMS":
+    native_masters = {'Attendance', 'Attendance Request', 'Employee Separation', 'Leave Allocation', 'Leave Application', 'Leave Ledger Entry', 'Leave Policy Assignment', 'Payroll Entry', 'Additional Salary', 'Salary Structure Assignment', 'Salary Structure', 'Salary Slip', "Leave Policy", "Employee Transfer", "Shift Assignment", "Leave Type", "Salary Component", "Employee Checkin", "Employee", "Company", "Department", "Designation", "Employment Type", "Employee Grade", "Shift Type", "Branch", "Holiday List", "Leave Period"}
+    if not configured or (doc.meta.module != "SR HRMS" and doc.doctype not in native_masters):
         return
-    if doc.doctype == "Employee Company Transfer HRO":
+    if doc.doctype == "Employee Transfer":
         reject_transfer()
-    if doc.doctype == "Company HRO":
+    if doc.doctype == "Company":
         require_admin()
-        if (doc.is_new() and doc.company_name != configured) or (not doc.is_new() and doc.name != configured):
+        if doc.is_new() or doc.name != configured:
             frappe.throw(_("Only the configured company {0} is allowed.").format(configured))
+        if doc.get("parent_company") or doc.get("is_group"):
+            frappe.throw(_("Company groups and parent companies are unavailable in this single-company application."))
         if doc.disabled:
             frappe.throw(_("The single company cannot be disabled."))
+        return  # Parent/existing Company links are accounting fields, not tenant defaults.
     for field in doc.meta.fields:
-        if field.fieldtype == "Link" and field.options == "Company HRO":
+        if field.fieldtype == "Link" and field.options == "Company":
             resolve_company(doc.get(field.fieldname))
             doc.set(field.fieldname, configured)
 
 
 def protect_delete(doc, method=None):
-    if company() and doc.doctype == "Company HRO":
+    if company() and doc.doctype == "Company":
         frappe.throw(_("The company profile cannot be deleted."))
 
 
@@ -119,9 +125,11 @@ def validate_user(doc, method=None):
 
 
 def boot_session(bootinfo):
+    from sr_hrms.services.display_labels import add_boot_labels
+    add_boot_labels(bootinfo)
     if company() and (is_admin() or set(frappe.get_roles()) & set(USER_TYPES)):
         bootinfo.hro_company = company()
-        bootinfo.hro_company_name = frappe.db.get_value('Company HRO', company(), 'company_name') or company()
+        bootinfo.hro_company_name = employee_gateway.get_value('Company', company(), 'company_name') or company()
         bootinfo.hro_user_type = "Admin HRO" if is_admin() else ("HR HRO" if "HR HRO" in frappe.get_roles() else "Employee HRO")
 
 
@@ -145,7 +153,7 @@ def save_user(email, full_name, user_type=None, enabled=1, password=None):
         frappe.throw(_("System accounts cannot be changed here."))
     if not (full_name or "").strip():
         frappe.throw(_("Full name is required."))
-    user = frappe.get_doc("User", email) if frappe.db.exists("User", email) else frappe.new_doc("User")
+    user = employee_gateway.get_doc("User", email) if employee_gateway.exists("User", email) else frappe.new_doc("User")
     if (not user.is_new() and not user.get("hro_role")
             and frappe.session.user != "Administrator" and "System Manager" not in frappe.get_roles()):
         frappe.throw(_("Ask the site Administrator or an Admin HRO with System Manager access to enroll this existing account in HRO."), frappe.PermissionError)
@@ -168,8 +176,8 @@ def save_user(email, full_name, user_type=None, enabled=1, password=None):
     # Frappe 15.79 saves Notification Settings without inheriting User's
     # ignore_permissions flag. Synchronize only this account's enabled flag
     # within this already-authorized Admin HRO operation and the same transaction.
-    if not user.is_new() and frappe.db.exists('Notification Settings', user.name):
-        notifications = frappe.get_doc('Notification Settings', user.name)
+    if not user.is_new() and employee_gateway.exists('Notification Settings', user.name):
+        notifications = employee_gateway.get_doc('Notification Settings', user.name)
         if notifications.enabled != user.enabled:
             notifications.enabled = user.enabled
             notifications.save(ignore_permissions=True)

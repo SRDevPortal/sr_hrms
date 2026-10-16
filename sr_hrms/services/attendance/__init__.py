@@ -1,1 +1,1 @@
-"""Attendance HRO validation and automatic processing services."""
+"""Attendance validation and automatic processing services."""

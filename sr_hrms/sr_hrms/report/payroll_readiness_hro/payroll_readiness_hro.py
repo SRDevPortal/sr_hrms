@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import frappe
+from sr_hrms.services import employee_gateway
 from sr_hrms.single_company import effective_roles
 from frappe import _
 from frappe.utils import getdate
@@ -18,30 +19,33 @@ def execute(filters=None):
         company_condition = "and e.company = %(company)s"
         values["company"] = company
 
+    table = 'Employee' if employee_gateway.enabled() else 'Employee HRO'
+    name_field = 'employee_name' if employee_gateway.enabled() else 'full_name'
+    status_field = 'custom_sr_status' if employee_gateway.enabled() else 'status'
     data = frappe.db.sql(
         f"""
 		select
 			e.name as employee,
-			e.full_name as employee_name,
+			e.{name_field} as employee_name,
 			e.company,
 			e.department,
 			e.designation,
 			case when exists (
-				select 1 from `tabSalary Structure Assignment HRO` ssa
+				select 1 from `tabSalary Structure Assignment` ssa
 				where ssa.employee = e.name and ssa.company = e.company
 				and ssa.status in ('Active', 'Approved')
 				and ssa.from_date <= %(as_on_date)s
 				and (ssa.to_date is null or ssa.to_date >= %(as_on_date)s)
 			) then 1 else 0 end as has_salary_structure,
 			case when exists (
-				select 1 from `tabEmployee Payroll Profile HRO` epp
+				select 1 from `tabEmployee Payroll Profile` epp
 				where epp.employee = e.name and epp.company = e.company and epp.status = 'Active'
 				and epp.effective_from <= %(as_on_date)s
 				and (epp.effective_to is null or epp.effective_to >= %(as_on_date)s)
 			) then 1 else 0 end as has_payroll_profile
-		from `tabEmployee HRO` e
-		where e.status in ('Active', 'On Leave') {company_condition}
-		order by e.full_name asc
+		from `tab{table}` e
+		where e.{status_field} in ('Active', 'On Leave') {company_condition}
+		order by e.{name_field} asc
 		""",
         values=values,
         as_dict=True,
@@ -50,7 +54,7 @@ def execute(filters=None):
     for row in data:
         missing = []
         if not row.has_salary_structure:
-            missing.append(_("Salary Structure Assignment HRO"))
+            missing.append(_("Salary Structure Assignment"))
         if not row.has_payroll_profile:
             missing.append(_("Payroll Profile"))
         row.status = _("Ready") if not missing else _("Not Ready")
@@ -73,7 +77,7 @@ def _allowed_company(requested_company):
 
     company = get_payroll_user_company()
     if not company:
-        frappe.throw(_("Assign exactly one Company HRO User Permission before opening this report."))
+        frappe.throw(_("Assign exactly one Company User Permission before opening this report."))
     if requested_company and requested_company != company:
         frappe.throw(
             _("You can only view payroll readiness for {0}.").format(company), frappe.PermissionError
@@ -87,33 +91,33 @@ def get_columns():
             "label": _("Employee HRO"),
             "fieldname": "employee",
             "fieldtype": "Link",
-            "options": "Employee HRO",
+            "options": "Employee",
             "width": 130,
         },
         {"label": _("Employee HRO Name"), "fieldname": "employee_name", "fieldtype": "Data", "width": 180},
         {
-            "label": _("Company HRO"),
+            "label": _("Company"),
             "fieldname": "company",
             "fieldtype": "Link",
-            "options": "Company HRO",
+            "options": "Company",
             "width": 150,
         },
         {
-            "label": _("Department HRO"),
+            "label": _("Department"),
             "fieldname": "department",
             "fieldtype": "Link",
-            "options": "Department HRO",
+            "options": "Department",
             "width": 130,
         },
         {
-            "label": _("Designation HRO"),
+            "label": _("Designation"),
             "fieldname": "designation",
             "fieldtype": "Link",
-            "options": "Designation HRO",
+            "options": "Designation",
             "width": 130,
         },
         {
-            "label": _("Salary Structure HRO"),
+            "label": _("Salary Structure"),
             "fieldname": "has_salary_structure",
             "fieldtype": "Check",
             "width": 115,

@@ -1,4 +1,5 @@
 import frappe
+from sr_hrms.services import employee_gateway
 from sr_hrms.tests.shared.base import FrappeTestCase
 from frappe.utils import add_days, today
 
@@ -11,9 +12,9 @@ from sr_hrms.tests.shared.factories import create_company, create_company_master
 
 class TestCompOffBalance(FrappeTestCase):
     def application(self, start, end):
-        leave_type = frappe.get_doc({"doctype": "Leave Type HRO", "company": self.company.name,
+        leave_type = employee_gateway.get_doc({"doctype": "Leave Type", "company": self.company.name,
             "leave_type_name": "Comp off " + frappe.generate_hash(length=5)}).insert()
-        return frappe.get_doc({"doctype": "Leave Application HRO", "employee": self.employee.name,
+        return employee_gateway.get_doc({"doctype": "Leave Application", "employee": self.employee.name,
             "leave_type": leave_type.name, "from_date": start, "to_date": end,
             "reason": "Use comp off", "use_comp_off": 1}).insert()
 
@@ -95,17 +96,17 @@ class TestCompOffBalance(FrappeTestCase):
         self.assertEqual(summary.balance, 0)
 
     def test_comp_off_leave_cancellation_preserves_paid_leave_balance(self):
-        leave_type = frappe.get_doc({"doctype": "Leave Type HRO", "company": self.company.name,
+        leave_type = employee_gateway.get_doc({"doctype": "Leave Type", "company": self.company.name,
                                     "leave_type_name": "Comp off test"}).insert()
-        period = frappe.get_doc({"doctype": "Leave Period HRO", "company": self.company.name,
+        period = employee_gateway.get_doc({"doctype": "Leave Period", "company": self.company.name,
                                 "period_name": "Test", "from_date": add_days(today(), -30),
                                 "to_date": add_days(today(), 30)}).insert()
-        allocation = frappe.get_doc({"doctype": "Leave Allocation HRO", "employee": self.employee.name,
+        allocation = employee_gateway.get_doc({"doctype": "Leave Allocation", "employee": self.employee.name,
                                     "leave_type": leave_type.name, "leave_period": period.name,
                                     "from_date": period.from_date, "to_date": period.to_date,
                                     "allocated_leaves": 12}).insert()
         self.credit(today(), add_days(today(), 20))
-        application = frappe.get_doc({"doctype": "Leave Application HRO", "employee": self.employee.name,
+        application = employee_gateway.get_doc({"doctype": "Leave Application", "employee": self.employee.name,
                                       "leave_type": leave_type.name, "from_date": today(), "to_date": today(),
                                       "reason": "Use earned comp off", "use_comp_off": 1}).insert()
         application.submit_for_approval()

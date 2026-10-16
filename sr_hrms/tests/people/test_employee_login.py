@@ -2,6 +2,7 @@ import json
 from unittest.mock import patch
 
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils.password import check_password
 
@@ -50,13 +51,13 @@ class TestEmployeeLogin(FrappeTestCase):
         self.assertTrue({selected, unselected}.issubset(eligible))
         self.assertNotIn(self.users['Employee HRO'], eligible)
         self.assertNotIn(self.users['HR HRO'], eligible)
-        self.assertFalse(frappe.db.exists('Employee HRO', {'user_id': selected}))
+        self.assertFalse(employee_gateway.exists('Employee HRO', {'user_id': selected}))
         result = sync([selected, selected])
         self.assertEqual(result['counts']['created'], 1)
-        self.assertFalse(frappe.db.exists('Employee HRO', {'user_id': unselected}))
-        self.assertEqual(frappe.db.get_value('Employee HRO', {'user_id': selected}, 'status'), 'Pending Onboarding')
+        self.assertFalse(employee_gateway.exists('Employee HRO', {'user_id': unselected}))
+        self.assertEqual(employee_gateway.get_value('Employee HRO', {'user_id': selected}, 'status'), 'Pending Onboarding')
         self.assertEqual(sync([selected])['counts']['skipped'], 1)
-        self.assertEqual(frappe.db.count('Employee HRO', {'user_id': selected}), 1)
+        self.assertEqual(employee_gateway.count('Employee HRO', {'user_id': selected}), 1)
         save_user(unselected, 'Legacy employee', enabled=0)
         self.assertEqual(sync([unselected, self.users['HR HRO'], 'Guest'])['counts']['skipped'], 3)
 
@@ -75,7 +76,7 @@ class TestEmployeeLogin(FrappeTestCase):
         frappe.set_user('Administrator')
         frappe.db.set_single_value('Raven Settings', 'auto_add_system_users', 0)
         email = self.legacy_user()
-        frappe.db.set_value('User', email, {'hro_role': '', 'user_image': photo})
+        employee_gateway.set_value('User', email, {'hro_role': '', 'user_image': photo})
         frappe.db.set_single_value('Raven Settings', 'auto_add_system_users', 1)
         frappe.set_user(self.users['Admin HRO'])
         return email
@@ -91,13 +92,13 @@ class TestEmployeeLogin(FrappeTestCase):
                     result = sync([email])
                 self.assertEqual(result['counts']['created'], 1, '\n'.join(errors))
                 self.assertIn('source file is missing', result['results'][0]['reason'])
-                self.assertEqual(frappe.db.get_value('User', email, 'user_image'), source)
-                self.assertEqual(frappe.db.get_value('User', email, 'hro_role'), 'Employee HRO')
-                raven = frappe.get_doc('Raven User', email)
+                self.assertEqual(employee_gateway.get_value('User', email, 'user_image'), source)
+                self.assertEqual(employee_gateway.get_value('User', email, 'hro_role'), 'Employee HRO')
+                raven = employee_gateway.get_doc('Raven User', email)
                 self.assertFalse(raven.user_image)
-                self.assertFalse(frappe.db.exists('File', {'attached_to_doctype': 'Raven User', 'attached_to_name': email}))
+                self.assertFalse(employee_gateway.exists('File', {'attached_to_doctype': 'Raven User', 'attached_to_name': email}))
                 self.assertEqual(sync([email])['counts']['skipped'], 1)
-                self.assertEqual(frappe.db.count('Employee HRO', {'user_id': email}), 1)
+                self.assertEqual(employee_gateway.count('Employee HRO', {'user_id': email}), 1)
 
     def test_sync_no_photo_succeeds_without_warning(self):
         from sr_hrms.api.user_employee_sync import sync
@@ -105,7 +106,7 @@ class TestEmployeeLogin(FrappeTestCase):
         result = sync([email])
         self.assertEqual(result['counts']['created'], 1)
         self.assertNotIn('reason', result['results'][0])
-        self.assertTrue(frappe.db.exists('Raven User', email))
+        self.assertTrue(employee_gateway.exists('Raven User', email))
 
     def test_sync_does_not_swallow_unrelated_file_or_permission_errors(self):
         if 'raven' not in frappe.get_installed_apps():
@@ -117,9 +118,9 @@ class TestEmployeeLogin(FrappeTestCase):
             email = self.raven_sync_candidate('/files/missing-avatar.png')
             with patch.object(RavenUser, 'update_photo_from_user', side_effect=failure):
                 self.assertEqual(sync([email])['counts']['failed'], 1)
-            self.assertFalse(frappe.db.get_value('User', email, 'hro_role'))
-            self.assertFalse(frappe.db.exists('Employee HRO', {'user_id': email}))
-            self.assertFalse(frappe.db.exists('Raven User', email))
+            self.assertFalse(employee_gateway.get_value('User', email, 'hro_role'))
+            self.assertFalse(employee_gateway.exists('Employee HRO', {'user_id': email}))
+            self.assertFalse(employee_gateway.exists('Raven User', email))
 
     def test_missing_photo_handling_is_scoped_to_sync(self):
         if 'raven' not in frappe.get_installed_apps():
@@ -143,7 +144,7 @@ class TestEmployeeLogin(FrappeTestCase):
         copy.assert_called_once()
         self.assertEqual(result['counts']['created'], 1)
         self.assertNotIn('reason', result['results'][0])
-        self.assertEqual(frappe.db.get_value('Raven User', email, 'user_image'), '/private/files/copied-avatar.png')
+        self.assertEqual(employee_gateway.get_value('Raven User', email, 'user_image'), '/private/files/copied-avatar.png')
 
     def test_blank_role_users_appear_in_both_previews_and_manage_users(self):
         from sr_hrms.api.user_employee_sync import preview, sync
@@ -152,13 +153,13 @@ class TestEmployeeLogin(FrappeTestCase):
         frappe.set_user(self.users['Admin HRO'])
         blank, null, disabled, privileged = [self.legacy_user() for _ in range(4)]
         for email, role in ((blank, ''), (null, None), (disabled, ''), (privileged, '')):
-            frappe.db.set_value('User', email, 'hro_role', role)
-        frappe.db.set_value('User', disabled, 'enabled', 0)
+            employee_gateway.set_value('User', email, 'hro_role', role)
+        employee_gateway.set_value('User', disabled, 'enabled', 0)
         frappe.set_user('Administrator')
-        privileged_user = frappe.get_doc('User', privileged)
+        privileged_user = employee_gateway.get_doc('User', privileged)
         privileged_user.hro_role = 'HR HRO'
         privileged_user.save()
-        frappe.db.set_value('User', privileged, 'hro_role', '')
+        employee_gateway.set_value('User', privileged, 'hro_role', '')
         frappe.set_user(self.users['Admin HRO'])
         visible = {row.name for row in get_users()}
         interactive = {row.name for row in preview()['users']}
@@ -172,20 +173,20 @@ class TestEmployeeLogin(FrappeTestCase):
     def test_existing_account_enrollment_requires_admin_and_system_manager(self):
         frappe.set_user(self.users['Admin HRO'])
         email = self.legacy_user()
-        frappe.db.set_value('User', email, 'hro_role', '')
+        employee_gateway.set_value('User', email, 'hro_role', '')
         with self.assertRaises(frappe.PermissionError):
             save_user(email, 'Existing user', 'HR HRO')
         frappe.set_user('Administrator')
-        admin = frappe.get_doc('User', self.users['Admin HRO'])
+        admin = employee_gateway.get_doc('User', self.users['Admin HRO'])
         admin.add_roles('System Manager')
-        target = frappe.get_doc('User', email)
+        target = employee_gateway.get_doc('User', email)
         target.add_roles('System Manager')
-        frappe.db.set_value('User', email, 'hro_role', '')
+        employee_gateway.set_value('User', email, 'hro_role', '')
         frappe.set_user(admin.name)
         with self.assertRaises(frappe.ValidationError):
             save_user(email, 'Existing user')
         save_user(email, 'Existing user', 'HR HRO')
-        updated = frappe.get_doc('User', email)
+        updated = employee_gateway.get_doc('User', email)
         self.assertEqual(updated.hro_role, 'HR HRO')
         self.assertIn('System Manager', {row.role for row in updated.roles})
 
@@ -194,18 +195,18 @@ class TestEmployeeLogin(FrappeTestCase):
         frappe.set_user(self.users['Admin HRO'])
         selected, unselected = self.legacy_user(), self.legacy_user()
         frappe.set_user('Administrator')
-        frappe.get_doc('User', selected).add_roles('System Manager')
+        employee_gateway.get_doc('User', selected).add_roles('System Manager')
         for email in (selected, unselected):
-            frappe.db.set_value('User', email, 'hro_role', '')
+            employee_gateway.set_value('User', email, 'hro_role', '')
         frappe.set_user(self.users['Admin HRO'])
         self.assertIn(selected, {row.name for row in preview()['users']})
-        self.assertFalse(frappe.db.get_value('User', selected, 'hro_role'))
+        self.assertFalse(employee_gateway.get_value('User', selected, 'hro_role'))
         self.assertEqual(sync([selected])['counts']['created'], 1)
-        updated = frappe.get_doc('User', selected)
+        updated = employee_gateway.get_doc('User', selected)
         self.assertEqual(updated.hro_role, 'Employee HRO')
         self.assertIn('System Manager', {row.role for row in updated.roles})
-        self.assertFalse(frappe.db.get_value('User', unselected, 'hro_role'))
-        self.assertFalse(frappe.db.exists('Employee HRO', {'user_id': unselected}))
+        self.assertFalse(employee_gateway.get_value('User', unselected, 'hro_role'))
+        self.assertFalse(employee_gateway.exists('Employee HRO', {'user_id': unselected}))
 
     def test_sync_rejects_invalid_selection_before_creating_profiles(self):
         from sr_hrms.api.user_employee_sync import sync
@@ -215,18 +216,18 @@ class TestEmployeeLogin(FrappeTestCase):
             with self.subTest(selection_type=type(selection).__name__):
                 with self.assertRaises(frappe.ValidationError):
                     sync(selection)
-        self.assertFalse(frappe.db.exists('Employee HRO', {'user_id': email}))
+        self.assertFalse(employee_gateway.exists('Employee HRO', {'user_id': email}))
 
     def test_system_manager_without_admin_hro_cannot_assign_hro_roles(self):
         frappe.set_user(self.users['Admin HRO'])
         target = self.legacy_user()
         frappe.set_user('Administrator')
-        manager = frappe.get_doc('User', self.users['Employee HRO'])
+        manager = employee_gateway.get_doc('User', self.users['Employee HRO'])
         manager.add_roles('System Manager')
         frappe.set_user(manager.name)
         with self.assertRaises(frappe.PermissionError):
             save_user(target, 'Unauthorized promotion', 'Admin HRO')
-        self.assertEqual(frappe.db.get_value('User', target, 'hro_role'), 'Employee HRO')
+        self.assertEqual(employee_gateway.get_value('User', target, 'hro_role'), 'Employee HRO')
 
     def test_existing_user_sync_rolls_back_failed_row_and_continues(self):
         from sr_hrms.api.user_employee_sync import sync
@@ -242,8 +243,8 @@ class TestEmployeeLogin(FrappeTestCase):
             result = sync([failed, succeeded])
         self.assertEqual(result['counts']['created'], 1)
         self.assertEqual(result['counts']['failed'], 1)
-        self.assertFalse(frappe.db.exists('Employee HRO', {'user_id': failed}))
-        self.assertTrue(frappe.db.exists('Employee HRO', {'user_id': succeeded}))
+        self.assertFalse(employee_gateway.exists('Employee HRO', {'user_id': failed}))
+        self.assertTrue(employee_gateway.exists('Employee HRO', {'user_id': succeeded}))
 
     def create(self, **values):
         return create_employee(self.company, self.masters, **values)
@@ -252,21 +253,21 @@ class TestEmployeeLogin(FrappeTestCase):
         from sr_hrms.api.user_employee_sync import sync
         frappe.set_user(self.users['Admin HRO'])
         email = self.legacy_user()
-        frappe.db.set_value('User', email, 'hro_role', '')
+        employee_gateway.set_value('User', email, 'hro_role', '')
         frappe.set_user(self.users['HR HRO'])
         self.assertEqual(sync([email])['counts']['created'], 1)
-        self.assertEqual(frappe.db.get_value('User', email, 'hro_role'), 'Employee HRO')
+        self.assertEqual(employee_gateway.get_value('User', email, 'hro_role'), 'Employee HRO')
         self.assertEqual(sync([email, email])['counts']['skipped'], 1)
-        self.assertEqual(frappe.db.count('Employee HRO', {'user_id': email}), 1)
+        self.assertEqual(employee_gateway.count('Employee HRO', {'user_id': email}), 1)
         self.assertNotIn('Admin HRO', frappe.get_roles(email))
 
     def test_hr_sync_reuses_unlinked_email_match(self):
         from sr_hrms.api.user_employee_sync import sync
         email = self.users['Employee HRO']
-        name = frappe.db.get_value('Employee HRO', {'user_id': email})
-        frappe.db.set_value('Employee HRO', name, 'user_id', None)
+        name = employee_gateway.get_value('Employee HRO', {'user_id': email})
+        employee_gateway.set_value('Employee HRO', name, 'user_id', None)
         self.assertEqual(sync([email])['counts']['linked'], 1)
-        self.assertEqual(frappe.db.get_value('Employee HRO', {'user_id': email}), name)
+        self.assertEqual(employee_gateway.get_value('Employee HRO', {'user_id': email}), name)
 
     def test_bulk_sync_processes_more_than_one_thousand_in_batches(self):
         from sr_hrms.api import bulk_employee_sync as bulk
@@ -295,12 +296,12 @@ class TestEmployeeLogin(FrappeTestCase):
         from sr_hrms.api.user_employee_sync import sync
         frappe.set_user(self.users['Admin HRO'])
         email = self.legacy_user()
-        existing = frappe.db.get_value('Employee HRO', {'user_id': self.users['Employee HRO']})
-        frappe.db.set_value('Employee HRO', existing, 'login_email', email)
+        existing = employee_gateway.get_value('Employee HRO', {'user_id': self.users['Employee HRO']})
+        employee_gateway.set_value('Employee HRO', existing, 'login_email', email)
         frappe.set_user(self.users['HR HRO'])
         self.assertEqual(sync([email])['counts']['failed'], 1)
-        self.assertFalse(frappe.db.exists('Employee HRO', {'user_id': email}))
-        self.assertEqual(frappe.db.count('Employee HRO', {'login_email': email}), 1)
+        self.assertFalse(employee_gateway.exists('Employee HRO', {'user_id': email}))
+        self.assertEqual(employee_gateway.count('Employee HRO', {'login_email': email}), 1)
 
     def test_hr_save_creates_employee_only_login_without_sending_email(self):
         email = self.email()
@@ -309,7 +310,7 @@ class TestEmployeeLogin(FrappeTestCase):
         sendmail.assert_not_called()
         self.assertEqual(employee.user_id, email)
         self.assertEqual(employee.login_email, email)
-        user = frappe.get_doc('User', email)
+        user = employee_gateway.get_doc('User', email)
         self.assertEqual(user.hro_role, 'Employee HRO')
         self.assertEqual({r.role for r in user.roles}, {'Employee HRO'})
         self.assertEqual(user.send_welcome_email, 0)
@@ -322,13 +323,13 @@ class TestEmployeeLogin(FrappeTestCase):
         employee.reload()
         employee.first_name = 'Updated'
         employee.save()
-        self.assertEqual(frappe.db.count('User', {'name':email}), 1)
-        fresh = frappe.get_doc('Employee HRO', employee.name)
+        self.assertEqual(employee_gateway.count('User', {'name':email}), 1)
+        fresh = employee_gateway.get_doc('Employee HRO', employee.name)
         fresh.onload()
         self.assertFalse(fresh.get_onload())
 
     def test_existing_employee_account_links_without_password_reset(self):
-        employee = frappe.get_doc('Employee HRO', {'user_id': self.users['Employee HRO']})
+        employee = employee_gateway.get_doc('Employee HRO', {'user_id': self.users['Employee HRO']})
         self.assertEqual(employee.status, 'Pending Onboarding')
         self.assertEqual(employee.user_id,self.users['Employee HRO'])
         self.assertFalse(employee.flags.get('created_employee_login'))
@@ -337,34 +338,34 @@ class TestEmployeeLogin(FrappeTestCase):
     def test_user_first_creates_one_incomplete_employee_and_resave_is_idempotent(self):
         from sr_hrms.services.employee_login import provision_user_employee
         frappe.set_user(self.users['Admin HRO'])
-        user = frappe.get_doc('User', self.users['Employee HRO'])
-        employee = frappe.get_doc('Employee HRO', {'user_id': user.name})
+        user = employee_gateway.get_doc('User', self.users['Employee HRO'])
+        employee = employee_gateway.get_doc('Employee HRO', {'user_id': user.name})
         self.assertEqual(employee.company, self.company.name)
         for field in ('date_of_birth', 'department', 'designation', 'current_company_joining_date'):
             self.assertFalse(employee.get(field))
         save_user(user.name, user.first_name, 'Employee HRO')
         self.assertEqual(provision_user_employee(user), employee.name)
-        self.assertEqual(frappe.db.count('Employee HRO', {'user_id': user.name}), 1)
+        self.assertEqual(employee_gateway.count('Employee HRO', {'user_id': user.name}), 1)
         employee.status = 'Active'
         with self.assertRaises(frappe.MandatoryError):
             employee.save()
 
     def test_administrative_users_do_not_create_staff_records(self):
         for role in ('HR HRO', 'Admin HRO'):
-            self.assertFalse(frappe.db.exists('Employee HRO', {'user_id': self.users[role]}))
+            self.assertFalse(employee_gateway.exists('Employee HRO', {'user_id': self.users[role]}))
 
     def test_name_email_password_defaults_to_employee_and_admin_can_promote_to_hr(self):
         frappe.set_user(self.users['Admin HRO'])
         email = self.email()
         result = save_user(email, 'Default employee', password='TestDefault@2026!')
         self.assertEqual(result['user_type'], 'Employee HRO')
-        employee = frappe.db.get_value('Employee HRO', {'user_id': email}, 'name')
+        employee = employee_gateway.get_value('Employee HRO', {'user_id': email}, 'name')
         self.assertTrue(employee)
         save_user(email, 'Default employee', user_type='HR HRO')
         result = save_user(email, 'Updated name')
         self.assertEqual(result['user_type'], 'HR HRO')
-        self.assertEqual(frappe.db.get_value('Employee HRO', {'user_id': email}, 'name'), employee)
-        self.assertEqual(frappe.db.count('Employee HRO', {'user_id': email}), 1)
+        self.assertEqual(employee_gateway.get_value('Employee HRO', {'user_id': email}, 'name'), employee)
+        self.assertEqual(employee_gateway.count('Employee HRO', {'user_id': email}), 1)
 
     def test_hr_cannot_create_users_through_simplified_admin_endpoint(self):
         with self.assertRaises(frappe.PermissionError):
@@ -374,29 +375,29 @@ class TestEmployeeLogin(FrappeTestCase):
         frappe.set_user(self.users['Admin HRO'])
         email = self.email()
         save_user(email, 'Disabled account', 'Employee HRO', enabled=0, password='DisabledTest@2026!')
-        self.assertFalse(frappe.db.exists('Employee HRO', {'user_id': email}))
+        self.assertFalse(employee_gateway.exists('Employee HRO', {'user_id': email}))
 
     def test_pending_employee_can_be_completed_by_hr(self):
-        employee = frappe.get_doc('Employee HRO', {'user_id': self.users['Employee HRO']})
+        employee = employee_gateway.get_doc('Employee HRO', {'user_id': self.users['Employee HRO']})
         employee.update(dict(status='Active', date_of_birth='1995-01-01', gender='Prefer not to say',
                              department=self.masters.department.name, designation=self.masters.designation.name,
                              employment_type=self.masters.employment_type.name,
                              current_company_joining_date='2026-10-01'))
         employee.save()
         self.assertEqual(employee.status, 'Active')
-        self.assertEqual(frappe.db.count('Employee HRO', {'user_id': employee.user_id}), 1)
+        self.assertEqual(employee_gateway.count('Employee HRO', {'user_id': employee.user_id}), 1)
 
     def test_pending_employee_is_excluded_from_payroll(self):
         from sr_hrms.services.payroll import calculate_salary_slip
-        employee = frappe.db.get_value('Employee HRO', {'user_id': self.users['Employee HRO']}, 'name')
-        entry = frappe.get_doc(dict(doctype='Payroll Entry HRO', company=self.company.name,
+        employee = employee_gateway.get_value('Employee HRO', {'user_id': self.users['Employee HRO']}, 'name')
+        entry = employee_gateway.get_doc(dict(doctype='Payroll Entry', company=self.company.name,
                                      start_date='2026-10-01', end_date='2026-10-31'))
         self.assertNotIn(employee, [row.name for row in entry._employees_for_payroll()])
         entry.employee = employee
         with self.assertRaises(frappe.ValidationError):
             entry._employees_for_payroll()
         with self.assertRaises(frappe.ValidationError):
-            calculate_salary_slip(frappe.get_doc(dict(doctype='Salary Slip HRO', employee=employee)))
+            calculate_salary_slip(employee_gateway.get_doc(dict(doctype='Salary Slip', employee=employee)))
 
     def test_duplicate_and_privileged_accounts_are_rejected_for_hr(self):
         email = self.email()
@@ -413,13 +414,13 @@ class TestEmployeeLogin(FrappeTestCase):
         frappe.set_user(self.users['HR HRO'])
         with self.assertRaises(frappe.ValidationError):
             self.create(login_email=self.users['Employee HRO'])
-        self.assertEqual(frappe.db.get_value('User',self.users['Employee HRO'],'enabled'),0)
+        self.assertEqual(employee_gateway.get_value('User',self.users['Employee HRO'],'enabled'),0)
 
     def test_invalid_employee_does_not_create_an_orphan_login(self):
         email = self.email()
         with self.assertRaises(frappe.ValidationError):
             self.create(login_email=email, date_of_birth='2999-01-01')
-        self.assertFalse(frappe.db.exists('User',email))
+        self.assertFalse(employee_gateway.exists('User',email))
         for invalid_email in ('', 'invalid-email', 'a@example.com,b@example.com'):
             with self.assertRaises(frappe.ValidationError):
                 self.create(login_email=invalid_email)
@@ -441,8 +442,8 @@ class TestEmployeeLogin(FrappeTestCase):
             with self.assertRaises(frappe.ValidationError):
                 self.create(login_email=email)
         frappe.db.rollback(save_point='employee_login_failure')
-        self.assertFalse(frappe.db.exists('User',email))
-        self.assertFalse(frappe.db.exists('Employee HRO',{'login_email':email}))
+        self.assertFalse(employee_gateway.exists('User',email))
+        self.assertFalse(employee_gateway.exists('Employee HRO',{'login_email':email}))
         # The narrowly scoped account-creation exception must be cleared on failure.
         with self.assertRaises(frappe.PermissionError):
             save_user(self.email(), 'Forbidden', 'Employee HRO', password='TestPassword@2026!')
@@ -451,7 +452,7 @@ class TestEmployeeLogin(FrappeTestCase):
         frappe.set_user(self.users['Admin HRO'])
         employee = self.create(login_email=self.users['HR HRO'])
         self.assertEqual(employee.user_id,self.users['HR HRO'])
-        self.assertEqual(frappe.get_doc('User',self.users['HR HRO']).hro_role,'HR HRO')
+        self.assertEqual(employee_gateway.get_doc('User',self.users['HR HRO']).hro_role,'HR HRO')
 
     def test_single_joining_date_controls_both_stored_dates(self):
         employee = self.create(login_email=self.email(), original_joining_date=None,
@@ -464,8 +465,9 @@ class TestEmployeeLogin(FrappeTestCase):
         employee.reload()
         self.assertEqual(employee.original_joining_date,employee.current_company_joining_date)
         self.assertEqual(str(employee.original_joining_date),'2025-09-01')
-        self.assertEqual(frappe.get_meta('Employee HRO').get_field('current_company_joining_date').label,'Joining Date')
-        self.assertTrue(frappe.get_meta('Employee HRO').get_field('original_joining_date').hidden)
+        from sr_hrms.services.employee_repository import fieldname
+        self.assertEqual(frappe.get_meta('Employee').get_field(fieldname('current_company_joining_date')).label,'Joining Date')
+        self.assertTrue(frappe.get_meta('Employee').get_field(fieldname('original_joining_date')).hidden)
 
     def test_address_dates_are_not_required_or_used_for_validation(self):
         employee = self.create(login_email=self.email(), addresses=[{
@@ -473,6 +475,6 @@ class TestEmployeeLogin(FrappeTestCase):
             'state':'Delhi', 'country':'India', 'valid_from':'2026-10-01', 'valid_to':'2020-01-01'}])
         self.assertEqual(len(employee.addresses),1)
         for name in ('valid_from','valid_to'):
-            field = frappe.get_meta('Employee Address HRO').get_field(name)
+            field = employee_gateway.get_meta('SR Employee Address').get_field(name)
             self.assertTrue(field.hidden)
             self.assertFalse(field.reqd)

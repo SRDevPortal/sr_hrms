@@ -1,16 +1,16 @@
 {
-  "doctype": "Page",
-  "name": "employee-attendance-summary-hro",
-  "page_name": "employee-attendance-summary-hro",
-  "title": "Employee HRO attendance & leave",
-  "module": "SR HRMS",
-  "standard": "Yes",
-  "roles": [
-    {
-      "role": "HR HRO"
-    },
-    {
-      "role": "Admin HRO"
-    }
-  ]
+ "doctype": "Page",
+ "name": "employee-attendance-summary-hro",
+ "page_name": "employee-attendance-summary-hro",
+ "title": "Employee attendance & leave",
+ "module": "SR HRMS",
+ "standard": "Yes",
+ "roles": [
+  {
+   "role": "HR HRO"
+  },
+  {
+   "role": "Admin HRO"
+  }
+ ]
 }

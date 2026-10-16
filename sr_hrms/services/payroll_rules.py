@@ -8,6 +8,7 @@ from datetime import date
 from decimal import ROUND_DOWN, ROUND_HALF_EVEN, ROUND_HALF_UP, ROUND_UP, Decimal
 
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe import _
 from frappe.utils import add_days, date_diff, flt, getdate
 
@@ -65,11 +66,11 @@ class RuleResult:
 
 
 def company_payroll_settings(company):
-    if frappe.db.exists("Company Payroll Settings HRO", company):
-        return frappe.get_doc("Company Payroll Settings HRO", company)
+    if employee_gateway.exists("Company Payroll Settings", company):
+        return employee_gateway.get_doc("Company Payroll Settings", company)
     return frappe._dict(
         company=company,
-        currency=frappe.db.get_value("Company HRO", company, "default_currency") or "INR",
+        currency=employee_gateway.get_value("Company", company, "default_currency") or "INR",
         salary_basis="Monthly Gross",
         proration_basis="Calendar Days",
         fixed_month_days=30,
@@ -86,8 +87,8 @@ def allowed_names_for_rule(rule):
     names.update(row.parameter_name for row in rule.parameters if row.parameter_name)
     names.update(
         (abbr or "").lower()
-        for abbr in frappe.get_all(
-            "Salary Component HRO", filters={"company": rule.company}, pluck="abbr", limit_page_length=0
+        for abbr in employee_gateway.get_all(
+            "Salary Component", filters={"company": rule.company}, pluck="abbr", limit_page_length=0
         )
         if abbr
     )
@@ -146,9 +147,9 @@ def _validate_slabs(rule):
         if start < 0 or (end is not None and end <= start):
             frappe.throw(_("Each slab must have a valid increasing range."))
         if end is None and index != len(ordered) - 1:
-            frappe.throw(_("Only the final Payroll Rule HRO slab can have no upper limit."))
+            frappe.throw(_("Only the final Payroll Rule slab can have no upper limit."))
         if previous_to is not None and start < previous_to:
-            frappe.throw(_("Payroll Rule HRO slabs cannot overlap."))
+            frappe.throw(_("Payroll Rule slabs cannot overlap."))
         if flt(slab.rate) < 0 or flt(slab.fixed_amount) < 0:
             frappe.throw(_("Slab Rate and Fixed Amount cannot be negative."))
         previous_to = end
@@ -180,8 +181,8 @@ def expression_names(*expressions):
 def validate_rule_dependencies(candidate):
     """Reject dependency cycles when a rule version is approved."""
     on_date = candidate.effective_from
-    active = frappe.get_all(
-        "Payroll Rule HRO",
+    active = employee_gateway.get_all(
+        "Payroll Rule",
         filters={
             "company": candidate.company,
             "status": "Approved",
@@ -193,7 +194,7 @@ def validate_rule_dependencies(candidate):
     rules = {}
     for row in active:
         if not row.effective_to or getdate(row.effective_to) >= getdate(on_date):
-            rules[row.salary_component] = frappe.get_doc("Payroll Rule HRO", row.name)
+            rules[row.salary_component] = employee_gateway.get_doc("Payroll Rule", row.name)
     rules[candidate.salary_component] = candidate
     _dependency_order(rules)
 
@@ -217,7 +218,7 @@ def ordered_rule_rows(rows, company, on_date):
 
 def _dependency_order(rules):
     abbreviations = {
-        (frappe.db.get_value("Salary Component HRO", component, "abbr") or "").lower(): component
+        (employee_gateway.get_value("Salary Component", component, "abbr") or "").lower(): component
         for component in rules
     }
     graph = {}
@@ -233,7 +234,7 @@ def _dependency_order(rules):
             for name in names
             if name in abbreviations and abbreviations[name] != component
         }
-        own_abbr = (frappe.db.get_value("Salary Component HRO", component, "abbr") or "").lower()
+        own_abbr = (employee_gateway.get_value("Salary Component", component, "abbr") or "").lower()
         if own_abbr and own_abbr in names:
             graph[component].add(component)
 
@@ -243,7 +244,7 @@ def _dependency_order(rules):
 
     def visit(component):
         if component in visiting:
-            frappe.throw(_("Circular Payroll Rule HRO dependency detected at {0}.").format(component))
+            frappe.throw(_("Circular Payroll Rule dependency detected at {0}.").format(component))
         if component in visited:
             return
         visiting.add(component)
@@ -336,7 +337,7 @@ def _eval_node(node, context):
         }
         return operations[type(node.op)]()
     if isinstance(node, ast.BoolOp):
-        values = [_eval_node(value, context) for value in node.values]
+        values = (_eval_node(value, context) for value in node.values)
         return all(values) if isinstance(node.op, ast.And) else any(values)
     if isinstance(node, ast.Compare):
         left = _eval_node(node.left, context)
@@ -357,6 +358,11 @@ def _eval_node(node, context):
     if isinstance(node, ast.IfExp):
         return _eval_node(node.body if _eval_node(node.test, context) else node.orelse, context)
     if isinstance(node, ast.Call):
+        if isinstance(node.func, ast.Name) and node.func.id == "if_":
+            if len(node.args) != 3:
+                frappe.throw(_("if() requires condition, true value, and false value."))
+            branch = node.args[1] if _eval_node(node.args[0], context) else node.args[2]
+            return _eval_node(branch, context)
         args = [_eval_node(arg, context) for arg in node.args]
         if node.func.id == "min":
             return min(args)
@@ -364,16 +370,12 @@ def _eval_node(node, context):
             return max(args)
         if node.func.id == "round":
             return round(*args)
-        if node.func.id == "if_":
-            if len(args) != 3:
-                frappe.throw(_("if() requires condition, true value, and false value."))
-            return args[1] if args[0] else args[2]
     frappe.throw(_("Unsupported payroll expression."))
 
 
 def approved_rule(company, salary_component, on_date):
-    rows = frappe.get_all(
-        "Payroll Rule HRO",
+    rows = employee_gateway.get_all(
+        "Payroll Rule",
         filters={
             "company": company,
             "salary_component": salary_component,
@@ -386,16 +388,16 @@ def approved_rule(company, salary_component, on_date):
     )
     matching = [row for row in rows if not row.effective_to or getdate(row.effective_to) >= getdate(on_date)]
     if not matching:
-        frappe.throw(_("No approved Payroll Rule HRO covers {0} for {1}.").format(salary_component, on_date))
+        frappe.throw(_("No approved Payroll Rule covers {0} for {1}.").format(salary_component, on_date))
     if len(matching) > 1:
         frappe.throw(_("Multiple approved Payroll Rules cover {0} on {1}.").format(salary_component, on_date))
-    return frappe.get_doc("Payroll Rule HRO", matching[0].name)
+    return employee_gateway.get_doc("Payroll Rule", matching[0].name)
 
 
 def approved_rule_segments(company, salary_component, start_date, end_date):
     start_date, end_date = getdate(start_date), getdate(end_date)
-    rows = frappe.get_all(
-        "Payroll Rule HRO",
+    rows = employee_gateway.get_all(
+        "Payroll Rule",
         filters={
             "company": company,
             "salary_component": salary_component,
@@ -416,21 +418,21 @@ def approved_rule_segments(company, salary_component, start_date, end_date):
         segment_end = min(end_date, rule_end)
         if segment_start > cursor:
             frappe.throw(
-                _("No approved Payroll Rule HRO covers {0} from {1} to {2}.").format(
+                _("No approved Payroll Rule covers {0} from {1} to {2}.").format(
                     salary_component, cursor, add_days(segment_start, -1)
                 )
             )
         if segment_start < cursor:
             frappe.throw(_("Approved Payroll Rules overlap for {0}.").format(salary_component))
         segments.append(
-            frappe._dict(rule=frappe.get_doc("Payroll Rule HRO", row.name), start=segment_start, end=segment_end)
+            frappe._dict(rule=employee_gateway.get_doc("Payroll Rule", row.name), start=segment_start, end=segment_end)
         )
         cursor = add_days(segment_end, 1)
         if cursor > end_date:
             break
     if cursor <= end_date:
         frappe.throw(
-            _("No approved Payroll Rule HRO covers {0} from {1} to {2}.").format(
+            _("No approved Payroll Rule covers {0} from {1} to {2}.").format(
                 salary_component, cursor, end_date
             )
         )
@@ -454,7 +456,7 @@ def calculate_effective_rule(
     snapshots = []
     categories = {segment.rule.category for segment in segments}
     if len(categories) != 1:
-        frappe.throw(_("Payroll Rule HRO category cannot change inside one payroll period."))
+        frappe.throw(_("Payroll Rule category cannot change inside one payroll period."))
     for segment in segments:
         segment_context = frappe._dict(context.copy())
         segment_context.salary_proration_factor = 1
@@ -475,7 +477,7 @@ def calculate_effective_rule(
             amount += result.amount
         else:
             monthly_amount += result.monthly_amount * weight
-            if segment.rule.proration_method == "Attendance HRO":
+            if segment.rule.proration_method == "Attendance":
                 amount += result.monthly_amount * weight * flt(context.salary_proration_factor, 6)
             elif segment.rule.proration_method == "Calendar":
                 amount += result.monthly_amount * segment_days / flt(context.payroll_month_days, 6)
@@ -585,7 +587,7 @@ def calculate_rule(rule, context, assignment, employee, start_date, end_date, se
             )
             detail = f"Approved quantity/rate inputs: {len(inputs)}"
     else:
-        frappe.throw(_("Unsupported Payroll Rule HRO calculation method: {0}").format(method))
+        frappe.throw(_("Unsupported Payroll Rule calculation method: {0}").format(method))
 
     monthly = flt(monthly, 6)
     local_context.calculated_amount = monthly
@@ -599,7 +601,7 @@ def calculate_rule(rule, context, assignment, employee, start_date, end_date, se
         monthly = min(monthly, flt(rule.maximum_amount, 6))
 
     factor = 1
-    if rule.proration_method == "Attendance HRO":
+    if rule.proration_method == "Attendance":
         factor = flt(local_context.salary_proration_factor, 6)
     elif rule.proration_method == "Calendar":
         factor = flt(local_context.calendar_proration_factor or 1, 6)
@@ -664,7 +666,7 @@ def employee_statutory_override(rule, assignment, context, settings):
     else:
         return None
 
-    if rule.proration_method == "Attendance HRO":
+    if rule.proration_method == "Attendance":
         factor = flt(context.salary_proration_factor, 6)
     elif rule.proration_method == "Calendar":
         factor = flt(context.calendar_proration_factor or 1, 6)
@@ -699,8 +701,8 @@ def _calculate_slabs(value, slabs, mode):
 
 
 def approved_variable_inputs(employee, salary_component, start_date, end_date):
-    return frappe.get_all(
-        "Payroll Variable Input HRO",
+    return employee_gateway.get_all(
+        "Additional Salary",
         filters={
             "employee": employee,
             "salary_component": salary_component,
@@ -717,8 +719,8 @@ def employee_tax_context(employee, company, on_date):
     start_year = on_date.year if on_date.month >= 4 else on_date.year - 1
     financial_year_start = date(start_year, 4, 1)
     financial_year_end = date(start_year + 1, 3, 31)
-    names = frappe.get_all(
-        "Payroll Tax Declaration HRO",
+    names = employee_gateway.get_all(
+        "Payroll Tax Declaration",
         filters={
             "employee": employee,
             "company": company,
@@ -731,11 +733,11 @@ def employee_tax_context(employee, company, on_date):
     )
     if len(names) > 1:
         frappe.throw(_("Multiple approved tax declarations cover {0}.").format(on_date))
-    declaration = frappe.get_doc("Payroll Tax Declaration HRO", names[0]) if names else frappe._dict()
+    declaration = employee_gateway.get_doc("Payroll Tax Declaration", names[0]) if names else frappe._dict()
     tds_deducted_ytd = frappe.db.sql(
         """
         select coalesce(sum(tds_amount), 0)
-        from `tabSalary Slip HRO`
+        from `tabSalary Slip`
         where employee = %(employee)s
           and company = %(company)s
           and status = 'Submitted'

@@ -9,7 +9,7 @@ from sr_hrms.tests.shared.factories import (
     create_employee,
     create_user,
 )
-from sr_hrms.sr_hrms.doctype.leave_type_hro.leave_type_hro import get_leave_type_form_defaults
+from sr_hrms.services.leave_type_rules import get_leave_type_form_defaults
 
 
 class TestLeave(FrappeTestCase):
@@ -20,7 +20,7 @@ class TestLeave(FrappeTestCase):
         self.employee = create_employee(self.company, self.masters)
         self.leave_type = frappe.get_doc(
             {
-                "doctype": "Leave Type HRO",
+                "doctype": "Leave Type",
                 "leave_type_name": "Casual Leave",
                 "company": self.company.name,
                 "allow_half_day": 1,
@@ -28,7 +28,7 @@ class TestLeave(FrappeTestCase):
         ).insert(ignore_permissions=True)
         self.period = frappe.get_doc(
             {
-                "doctype": "Leave Period HRO",
+                "doctype": "Leave Period",
                 "period_name": "Current Leave Year",
                 "company": self.company.name,
                 "from_date": add_years(today(), -1),
@@ -37,7 +37,7 @@ class TestLeave(FrappeTestCase):
         ).insert(ignore_permissions=True)
         self.allocation = frappe.get_doc(
             {
-                "doctype": "Leave Allocation HRO",
+                "doctype": "Leave Allocation",
                 "employee": self.employee.name,
                 "leave_type": self.leave_type.name,
                 "leave_period": self.period.name,
@@ -51,7 +51,7 @@ class TestLeave(FrappeTestCase):
         with self.assertRaises(frappe.ValidationError):
             frappe.get_doc(
                 {
-                    "doctype": "Leave Allocation HRO",
+                    "doctype": "Leave Allocation",
                     "employee": self.employee.name,
                     "leave_type": self.leave_type.name,
                     "leave_period": self.period.name,
@@ -65,7 +65,7 @@ class TestLeave(FrappeTestCase):
         other_company = create_company("Other Leave")
         other_leave_type = frappe.get_doc(
             {
-                "doctype": "Leave Type HRO",
+                "doctype": "Leave Type",
                 "leave_type_name": "Other Casual Leave",
                 "company": other_company.name,
             }
@@ -73,7 +73,7 @@ class TestLeave(FrappeTestCase):
         with self.assertRaises(frappe.ValidationError):
             frappe.get_doc(
                 {
-                    "doctype": "Leave Application HRO",
+                    "doctype": "Leave Application",
                     "employee": self.employee.name,
                     "leave_type": other_leave_type.name,
                     "from_date": today(),
@@ -85,7 +85,7 @@ class TestLeave(FrappeTestCase):
     def test_approved_paid_leave_consumes_balance_and_posts_ledger(self):
         application = frappe.get_doc(
             {
-                "doctype": "Leave Application HRO",
+                "doctype": "Leave Application",
                 "employee": self.employee.name,
                 "leave_type": self.leave_type.name,
                 "from_date": today(),
@@ -100,11 +100,11 @@ class TestLeave(FrappeTestCase):
         self.assertEqual(self.allocation.balance_leaves, 10)
         self.assertTrue(
             frappe.db.exists(
-                "Leave Ledger Entry HRO",
+                "Leave Ledger Entry",
                 {
-                    "reference_doctype": "Leave Application HRO",
+                    "reference_doctype": "Leave Application",
                     "reference_name": application.name,
-                    "transaction_type": "Application",
+                    "transaction_category": "Application",
                     "leaves": -2,
                 },
             )
@@ -113,7 +113,7 @@ class TestLeave(FrappeTestCase):
     def test_leave_without_pay_does_not_require_allocation(self):
         leave_type = frappe.get_doc(
             {
-                "doctype": "Leave Type HRO",
+                "doctype": "Leave Type",
                 "leave_type_name": "Leave Without Pay",
                 "company": self.company.name,
                 "is_leave_without_pay": 1,
@@ -121,7 +121,7 @@ class TestLeave(FrappeTestCase):
         ).insert(ignore_permissions=True)
         application = frappe.get_doc(
             {
-                "doctype": "Leave Application HRO",
+                "doctype": "Leave Application",
                 "employee": self.employee.name,
                 "leave_type": leave_type.name,
                 "from_date": add_days(today(), 3),
@@ -136,7 +136,7 @@ class TestLeave(FrappeTestCase):
     def test_leave_category_normalizes_legacy_flags(self):
         leave_type = frappe.get_doc(
             {
-                "doctype": "Leave Type HRO",
+                "doctype": "Leave Type",
                 "leave_type_name": "Unpaid Category Leave",
                 "company": self.company.name,
                 "leave_category": "Leave Without Pay",
@@ -166,7 +166,7 @@ class TestLeave(FrappeTestCase):
     def test_cancelling_approved_leave_restores_balance(self):
         application = frappe.get_doc(
             {
-                "doctype": "Leave Application HRO",
+                "doctype": "Leave Application",
                 "employee": self.employee.name,
                 "leave_type": self.leave_type.name,
                 "from_date": add_days(today(), 2),
@@ -184,10 +184,10 @@ class TestLeave(FrappeTestCase):
         self.assertEqual(self.allocation.balance_leaves, 12)
         self.assertTrue(
             frappe.db.exists(
-                "Leave Ledger Entry HRO",
+                "Leave Ledger Entry",
                 {
                     "reference_name": application.name,
-                    "transaction_type": "Cancellation",
+                    "transaction_category": "Cancellation",
                     "leaves": 1,
                 },
             )
@@ -200,7 +200,7 @@ class TestLeave(FrappeTestCase):
         assign_company(hr_manager, self.company)
         application = frappe.get_doc(
             {
-                "doctype": "Leave Application HRO",
+                "doctype": "Leave Application",
                 "employee": self.employee.name,
                 "leave_type": self.leave_type.name,
                 "from_date": today(),
@@ -225,7 +225,7 @@ class TestLeave(FrappeTestCase):
     def test_rejected_leave_requires_notes_and_keeps_balance(self):
         application = frappe.get_doc(
             {
-                "doctype": "Leave Application HRO",
+                "doctype": "Leave Application",
                 "employee": self.employee.name,
                 "leave_type": self.leave_type.name,
                 "from_date": add_days(today(), 3),
@@ -245,7 +245,7 @@ class TestLeave(FrappeTestCase):
     def test_half_day_and_required_attachment_rules(self):
         full_day_only = frappe.get_doc(
             {
-                "doctype": "Leave Type HRO",
+                "doctype": "Leave Type",
                 "leave_type_name": "Full Day Only",
                 "company": self.company.name,
                 "allow_half_day": 0,
@@ -254,7 +254,7 @@ class TestLeave(FrappeTestCase):
         with self.assertRaises(frappe.ValidationError):
             frappe.get_doc(
                 {
-                    "doctype": "Leave Application HRO",
+                    "doctype": "Leave Application",
                     "employee": self.employee.name,
                     "leave_type": full_day_only.name,
                     "from_date": today(),
@@ -267,7 +267,7 @@ class TestLeave(FrappeTestCase):
 
         proof_required = frappe.get_doc(
             {
-                "doctype": "Leave Type HRO",
+                "doctype": "Leave Type",
                 "leave_type_name": "Proof Required",
                 "company": self.company.name,
                 "requires_attachment": 1,
@@ -276,7 +276,7 @@ class TestLeave(FrappeTestCase):
         with self.assertRaises(frappe.ValidationError):
             frappe.get_doc(
                 {
-                    "doctype": "Leave Application HRO",
+                    "doctype": "Leave Application",
                     "employee": self.employee.name,
                     "leave_type": proof_required.name,
                     "from_date": today(),
@@ -288,7 +288,7 @@ class TestLeave(FrappeTestCase):
     def test_balance_adjustment_and_negative_balance_protection(self):
         adjustment = frappe.get_doc(
             {
-                "doctype": "Leave Balance Adjustment HRO",
+                "doctype": "Leave Balance Adjustment",
                 "employee": self.employee.name,
                 "leave_type": self.leave_type.name,
                 "allocation": self.allocation.name,
@@ -305,7 +305,7 @@ class TestLeave(FrappeTestCase):
         with self.assertRaises(frappe.ValidationError):
             frappe.get_doc(
                 {
-                    "doctype": "Leave Balance Adjustment HRO",
+                    "doctype": "Leave Balance Adjustment",
                     "employee": self.employee.name,
                     "leave_type": self.leave_type.name,
                     "allocation": self.allocation.name,
@@ -321,7 +321,7 @@ class TestLeave(FrappeTestCase):
         with self.assertRaises(frappe.ValidationError):
             frappe.get_doc(
                 {
-                    "doctype": "Leave Application HRO",
+                    "doctype": "Leave Application",
                     "employee": self.employee.name,
                     "leave_type": self.leave_type.name,
                     "from_date": today(),

@@ -1,6 +1,7 @@
 import json
 
 import frappe
+from sr_hrms.services import employee_gateway
 from sr_hrms.tests.shared.base import FrappeTestCase
 from frappe.utils import add_days, add_months, get_first_day, get_last_day, getdate, today
 
@@ -18,12 +19,12 @@ class TestLeaveAutomation(FrappeTestCase):
         self.company = self.fixture.company
         self.company.db_set("leave_counting_basis", "Working Days")
         self.employee = create_employee(self.company, self.fixture.masters)
-        frappe.get_doc({"doctype": "Work Schedule Assignment HRO", "employee": self.employee.name,
+        employee_gateway.get_doc({"doctype": "Work Schedule Assignment", "employee": self.employee.name,
             "work_schedule": self.fixture.schedule.name, "from_date": self.employee.current_company_joining_date,
             "status": "Active"}).insert(ignore_permissions=True)
         self.start = get_first_day(add_months(today(), -1))
         self.end = get_last_day(self.start)
-        self.leave_type = frappe.get_doc({"doctype": "Leave Type HRO", "company": self.company.name,
+        self.leave_type = employee_gateway.get_doc({"doctype": "Leave Type", "company": self.company.name,
             "leave_type_name": "Earned Leave", "allow_half_day": 1}).insert(ignore_permissions=True)
 
     def tearDown(self):
@@ -36,9 +37,9 @@ class TestLeaveAutomation(FrappeTestCase):
         self.assertEqual(sum(days.values()), 2)
         half = calculate_chargeable_dates(self.employee.name, self.company.name, friday, monday, True, friday)
         self.assertEqual(sum(half.values()), 1.5)
-        holiday = frappe.get_doc({"doctype": "Holiday List HRO", "company": self.company.name,
+        holiday = employee_gateway.get_doc({"doctype": "Holiday List", "company": self.company.name,
             "holiday_list_name": "Leave Calendar", "from_date": self.start, "to_date": add_days(self.end, 7),
-            "holidays": [{"holiday_date": monday, "description": "Company HRO Holiday HRO", "holiday_type": "Public"}]}).insert()
+            "holidays": [{"holiday_date": monday, "description": "Company Holiday HRO", "holiday_type": "Public"}]}).insert()
         self.fixture.schedule.db_set("holiday_list", holiday.name)
         self.assertEqual(sum(calculate_chargeable_dates(self.employee.name, self.company.name, friday, monday).values()), 1)
         holiday.holidays[0].holiday_type = "Optional"
@@ -50,16 +51,16 @@ class TestLeaveAutomation(FrappeTestCase):
         self.assertEqual(sum(calculate_chargeable_dates(self.employee.name, self.company.name, friday, monday).values()), 4)
 
     def make_allocation(self, rate=1, cap=0, assignment_start=None, opening=5, entitlement=18):
-        period = frappe.get_doc({"doctype": "Leave Period HRO", "company": self.company.name,
+        period = employee_gateway.get_doc({"doctype": "Leave Period", "company": self.company.name,
             "period_name": "Accrual period", "from_date": self.start, "to_date": get_last_day(add_months(self.start, 3))}).insert()
-        allocation = frappe.get_doc({"doctype": "Leave Allocation HRO", "employee": self.employee.name,
+        allocation = employee_gateway.get_doc({"doctype": "Leave Allocation", "employee": self.employee.name,
             "leave_type": self.leave_type.name, "leave_period": period.name, "from_date": period.from_date,
             "to_date": period.to_date, "allocated_leaves": opening}).insert()
-        policy = frappe.get_doc({"doctype": "Leave Policy HRO", "company": self.company.name, "policy_name": "Monthly",
+        policy = employee_gateway.get_doc({"doctype": "Leave Policy", "company": self.company.name, "policy_name": "Monthly",
             "enable_monthly_accrual": 1, "accrual_start_date": self.start,
             "leave_policy_details": [{"leave_type": self.leave_type.name, "annual_allocation": entitlement,
                 "monthly_earned_leave": rate, "max_balance": cap}]}).insert()
-        frappe.get_doc({"doctype": "Leave Policy Assignment HRO", "employee": self.employee.name,
+        employee_gateway.get_doc({"doctype": "Leave Policy Assignment", "employee": self.employee.name,
             "leave_policy": policy.name, "from_date": assignment_start or self.start, "status": "Active"}).insert()
         return allocation, policy
 
@@ -69,8 +70,8 @@ class TestLeaveAutomation(FrappeTestCase):
         self.assertEqual(accrue_policy(policy.name)["days_credited"], 0)
         allocation.reload()
         self.assertEqual(allocation.balance_leaves, 1.25)
-        self.assertEqual(frappe.db.count("Leave Accrual HRO", {"allocation": allocation.name}), 1)
-        self.assertEqual(frappe.db.count("Leave Ledger Entry HRO", {"allocation": allocation.name, "transaction_type": "Accrual"}), 1)
+        self.assertEqual(employee_gateway.count("Leave Accrual", {"allocation": allocation.name}), 1)
+        self.assertEqual(employee_gateway.count("Leave Ledger Entry", {"allocation": allocation.name, "transaction_category": "Accrual"}), 1)
 
     def test_zero_opening_allocation_earns_first_month(self):
         allocation, policy = self.make_allocation(opening=0)
@@ -160,7 +161,7 @@ class TestLeaveAutomation(FrappeTestCase):
     def test_submitted_snapshot_survives_policy_change_and_cancel(self):
         allocation, _ = self.make_allocation()
         friday = next(add_days(self.start, n) for n in range(7) if getdate(add_days(self.start, n)).weekday() == 4)
-        doc = frappe.get_doc({"doctype": "Leave Application HRO", "employee": self.employee.name,
+        doc = employee_gateway.get_doc({"doctype": "Leave Application", "employee": self.employee.name,
             "leave_type": self.leave_type.name, "from_date": friday, "to_date": add_days(friday, 3), "reason": "Test"}).insert()
         doc.submit_for_approval()
         self.company.db_set("leave_counting_basis", "Calendar Days")
@@ -179,3 +180,88 @@ class TestLeaveAutomation(FrappeTestCase):
         frappe.set_user(user.name)
         with self.assertRaises(frappe.PermissionError):
             preview_leave_days(self.employee.name, self.start, self.end)
+
+    def test_native_balance_matches_monthly_credit_approval_and_cancellation(self):
+        from hrms.hr.doctype.leave_application.leave_application import get_leave_balance_on
+        allocation, policy = self.make_allocation(opening=0, rate=1.5)
+        policy.credit_at_month_start = 1
+        policy.save()
+        self.assertEqual(accrue_policy(policy.name, as_of=self.start)['days_credited'], 1.5)
+        native_balance = lambda: get_leave_balance_on(self.employee.name,self.leave_type.name,self.end,to_date=self.end)
+        self.assertEqual(native_balance(),1.5)
+        day = next(add_days(self.start,n) for n in range(7) if getdate(add_days(self.start,n)).weekday()==4)
+        request = employee_gateway.get_doc(dict(doctype='Leave Application',employee=self.employee.name,
+            leave_type=self.leave_type.name,from_date=day,to_date=day,half_day=1,half_day_date=day,
+            reason='Native balance parity')).insert()
+        request.submit_for_approval();request.approve()
+        self.assertEqual(request.docstatus,1)
+        self.assertEqual(native_balance(),1.0)
+        request.cancel_application('Parity cancellation')
+        self.assertEqual(request.docstatus,2)
+        self.assertEqual(native_balance(),1.5)
+        allocation.reload()
+        self.assertEqual(allocation.total_leaves_allocated,1.5)
+        self.assertEqual(allocation.balance_leaves,1.5)
+
+    def test_native_scheduler_handoff_keeps_one_monthly_credit_engine(self):
+        from hrms.hr.utils import allocate_earned_leaves
+        from sr_hrms.patches.v1_0.native_earned_leave_ownership import execute
+        allocation, policy = self.make_allocation(opening=0, rate=1.5)
+        # Reproduce a pre-cutover native monthly policy without posting credit.
+        frappe.db.set_value('Leave Allocation', allocation.name, 'leave_policy', policy.name)
+        frappe.db.set_value('Leave Type', self.leave_type.name, dict(is_earned_leave=1,
+            earned_leave_frequency='Monthly', allocate_on_day='First Day'))
+        self.assertIn(policy.name, execute())
+        self.assertEqual(execute(), [])
+        policy.reload()
+        self.assertEqual(policy.credit_at_month_start, 1)
+        before = frappe.flags.current_date
+        try:
+            frappe.flags.current_date = getdate(self.start)
+            self.assertEqual(accrue_policy(policy.name, as_of=self.start)['days_credited'], 1.5)
+            allocate_earned_leaves()
+            self.assertEqual(accrue_policy(policy.name, as_of=self.start)['days_credited'], 0)
+        finally:
+            frappe.flags.current_date = before
+        allocation.reload()
+        self.assertEqual(allocation.total_leaves_allocated, 1.5)
+        self.assertEqual(allocation.balance_leaves, 1.5)
+        self.leave_type.reload()
+        self.leave_type.is_earned_leave = 1
+        with self.assertRaisesRegex(frappe.ValidationError, 'must remain disabled'):
+            self.leave_type.save()
+
+    def test_handoff_preserves_existing_credit_and_posts_only_next_installment(self):
+        from unittest.mock import patch
+        from sr_hrms.patches.v1_0.native_earned_leave_ownership import execute
+        allocation, policy = self.make_allocation(opening=3, rate=1.5)
+        frappe.db.set_value('Leave Allocation', allocation.name, 'leave_policy', policy.name)
+        frappe.db.set_value('Leave Type', self.leave_type.name, dict(is_earned_leave=1,
+            earned_leave_frequency='Monthly', allocate_on_day='First Day'))
+        execute()
+        self.assertEqual(accrue_policy(policy.name)['days_credited'], 0)
+        allocation.reload()
+        self.assertEqual(allocation.total_leaves_allocated, 3)
+        next_month = get_first_day(add_months(today(), 1))
+        with patch('sr_hrms.services.leave_accrual.today', return_value=str(next_month)):
+            self.assertEqual(accrue_policy(policy.name, as_of=next_month)['days_credited'], 1.5)
+            self.assertEqual(accrue_policy(policy.name, as_of=next_month)['days_credited'], 0)
+        allocation.reload()
+        self.assertEqual(allocation.total_leaves_allocated, 4.5)
+
+    def test_native_expiry_selector_excludes_managed_settlement_allocations(self):
+        from unittest.mock import patch
+        from sr_hrms.services.native_leave_scheduler import process_expired_native_allocations
+        self.start = get_first_day(add_months(today(), -5))
+        allocation, _ = self.make_allocation(opening=5)
+        # Verify the actual SQL selector. Upstream expiry remains delegated and
+        # must never receive this managed allocation, even after its end date.
+        with patch('hrms.hr.doctype.leave_ledger_entry.leave_ledger_entry.create_expiry_ledger_entry') as expire:
+            process_expired_native_allocations()
+            selected = [row.name for call in expire.call_args_list for row in call.args[0]]
+            self.assertNotIn(allocation.name, selected)
+            frappe.db.set_value('Leave Allocation', allocation.name, 'custom_sr_managed', 0)
+            expire.reset_mock()
+            process_expired_native_allocations()
+            selected = [row.name for call in expire.call_args_list for row in call.args[0]]
+            self.assertIn(allocation.name, selected)

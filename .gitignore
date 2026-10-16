@@ -26,3 +26,4 @@ sr_hrms/public/dist/
 .ruff_cache/
 .coverage
 htmlcov/
+/sr_hrms/migration_reports/

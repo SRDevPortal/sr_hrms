@@ -8,6 +8,6 @@ frappe.pages['monthly-leave-closing-hro'].on_page_load=function(wrapper){
   if(!r.rows.length&&!r.errors.length)body.append('<p>No active leave allocations for this month.</p>');
   if(!post&&r.rows.length&&!r.errors.length)$('<button class="btn btn-primary" style="margin-top:16px">Confirm & close month</button>').appendTo(body).on('click',()=>frappe.confirm("Post this month's settlements? Leave balances will be updated.",()=>preview(1)));
  }finally{busy=false;}}
- page.set_primary_action('Preview month',()=>preview());page.add_inner_button('Settlement history',()=>frappe.set_route('List','Leave Monthly Settlement HRO'));
+ page.set_primary_action('Preview month',()=>preview());page.add_inner_button('Settlement history',()=>frappe.set_route('List','Leave Monthly Settlement'));
  body.html('<div class="ma-intro"><h3>Close leave balances with a review</h3><p>Select a completed month and click Preview month. Nothing is saved until you confirm. Close months in order.</p><p>Daily automation also processes completed months after an HR HRO policy is activated.</p></div>');
 };

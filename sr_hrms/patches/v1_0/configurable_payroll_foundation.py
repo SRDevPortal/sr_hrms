@@ -3,7 +3,9 @@ import frappe
 
 def execute():
     """Backfill new payroll fields without changing historical Salary Slips."""
-    if frappe.db.table_exists("Salary Component HRO"):
+    if frappe.db.exists("DocType", "Salary Component HRO"):
+        _columns("Salary Component HRO", {"payroll_category":("Data",None),
+            "affects_gross":("Int",1), "affects_net_pay":("Int",1), "affects_ctc":("Int",1)})
         frappe.db.sql(
             """
             update `tabSalary Component HRO`
@@ -22,7 +24,8 @@ def execute():
             """
         )
 
-    if frappe.db.table_exists("Salary Structure Component HRO"):
+    if frappe.db.exists("DocType", "Salary Structure Component HRO"):
+        _columns("Salary Structure Component HRO", {"rule_mode":("Data",None)})
         frappe.db.sql(
             """
             update `tabSalary Structure Component HRO`
@@ -31,7 +34,9 @@ def execute():
             """
         )
 
-    if frappe.db.table_exists("Salary Structure Assignment HRO"):
+    if frappe.db.exists("DocType", "Salary Structure Assignment HRO"):
+        _columns("Salary Structure Assignment HRO", {"salary_basis":("Data",None),
+            "monthly_gross":("Currency",0), "annual_ctc":("Currency",0)})
         frappe.db.sql(
             """
             update `tabSalary Structure Assignment HRO`
@@ -41,3 +46,10 @@ def execute():
             where coalesce(monthly_gross, 0) = 0 and coalesce(base_salary, 0) > 0
             """
         )
+
+
+def _columns(doctype, fields):
+    # Retired source JSON files cannot be reloaded during pre_model_sync.
+    for field, (kind, default) in fields.items():
+        if not frappe.db.has_column(doctype,field):
+            frappe.db.add_column(doctype,field,kind,default=default)

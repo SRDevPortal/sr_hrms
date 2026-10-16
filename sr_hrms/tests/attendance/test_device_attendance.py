@@ -24,7 +24,7 @@ class TestDeviceAttendance(FrappeTestCase):
         self.attendance_date = self._previous_weekday()
         self.policy = frappe.get_doc(
             {
-                "doctype": "Attendance Policy HRO",
+                "doctype": "Attendance Policy",
                 "policy_name": "Device Test Policy",
                 "company": self.company.name,
                 "minimum_hours_present": 8,
@@ -34,7 +34,7 @@ class TestDeviceAttendance(FrappeTestCase):
         ).insert(ignore_permissions=True)
         self.shift = frappe.get_doc(
             {
-                "doctype": "Shift Type HRO",
+                "doctype": "Shift Type",
                 "shift_name": "Device Test Shift",
                 "company": self.company.name,
                 "attendance_policy": self.policy.name,
@@ -45,7 +45,7 @@ class TestDeviceAttendance(FrappeTestCase):
         self.schedule = self._schedule()
         frappe.get_doc(
             {
-                "doctype": "Work Schedule Assignment HRO",
+                "doctype": "Work Schedule Assignment",
                 "employee": self.employee.name,
                 "work_schedule": self.schedule.name,
                 "from_date": add_days(self.attendance_date, -30),
@@ -54,7 +54,7 @@ class TestDeviceAttendance(FrappeTestCase):
         ).insert(ignore_permissions=True)
         self.device = frappe.get_doc(
             {
-                "doctype": "Attendance Device HRO",
+                "doctype": "Attendance Device",
                 "device_name": "Test Entrance Device",
                 "device_identifier": f"TEST-{frappe.generate_hash(length=6)}",
                 "company": self.company.name,
@@ -65,7 +65,7 @@ class TestDeviceAttendance(FrappeTestCase):
         ).insert(ignore_permissions=True)
         frappe.get_doc(
             {
-                "doctype": "Employee Biometric Mapping HRO",
+                "doctype": "Employee Biometric Mapping",
                 "employee": self.employee.name,
                 "attendance_device": self.device.name,
                 "biometric_user_id": "BIO-001",
@@ -101,7 +101,7 @@ class TestDeviceAttendance(FrappeTestCase):
             trigger_type="Import",
         )
         attendance = frappe.get_doc(
-            "Attendance HRO",
+            "Attendance",
             {"employee": self.employee.name, "attendance_date": self.attendance_date},
         )
         self.assertEqual(attendance.attendance_status, "Present")
@@ -109,10 +109,10 @@ class TestDeviceAttendance(FrappeTestCase):
         self.assertEqual(attendance.processing_log, log_name)
 
     def test_employee_can_punch_in_and_out_on_different_company_devices(self):
-        second = frappe.get_doc(dict(doctype="Attendance Device HRO", company=self.company.name,
+        second = frappe.get_doc(dict(doctype="Attendance Device", company=self.company.name,
             device_name="Second entrance", device_identifier="SECOND-"+frappe.generate_hash(length=6),
             time_zone=self.device.time_zone, process_after_sync=0)).insert()
-        frappe.get_doc(dict(doctype="Employee Biometric Mapping HRO", employee=self.employee.name,
+        frappe.get_doc(dict(doctype="Employee Biometric Mapping", employee=self.employee.name,
             attendance_device=second.name, biometric_user_id="00042",
             valid_from=add_days(self.attendance_date, -1))).insert()
         incoming = dict(transaction_id="SAME-ID", biometric_user_id="BIO-001",
@@ -123,7 +123,7 @@ class TestDeviceAttendance(FrappeTestCase):
         self.assertEqual(ingest_punches(second.name, [outgoing], "CROSS-OUT")["imported_count"], 1)
         run_attendance_processing(self.company.name, self.attendance_date, self.attendance_date,
                                  employee=self.employee.name)
-        row = frappe.db.get_value("Attendance HRO", {"employee": self.employee.name,
+        row = frappe.db.get_value("Attendance", {"employee": self.employee.name,
             "attendance_date": self.attendance_date}, ["attendance_status", "working_hours"], as_dict=True)
         self.assertEqual(row.attendance_status, "Present")
         self.assertEqual(row.working_hours, 9)
@@ -138,7 +138,7 @@ class TestDeviceAttendance(FrappeTestCase):
         result = ingest_punches(self.device.name, [changed], "CHANGED")
         self.assertEqual(result["failed_count"], 1)
         self.assertEqual(result["duplicate_count"], 0)
-        self.assertEqual(frappe.db.count("Employee Checkin HRO", {"employee": self.employee.name}), 1)
+        self.assertEqual(frappe.db.count("Employee Checkin", {"employee": self.employee.name}), 1)
 
     def test_single_pair_reverse_download_and_extra_punches(self):
         def punch(identity, hour, kind):
@@ -150,7 +150,7 @@ class TestDeviceAttendance(FrappeTestCase):
         self.assertEqual(result['imported_count'], 2)
         result = ingest_punches(self.device.name, [punch('extra-in','19','IN'), punch('extra-out','20','OUT')], 'EXTRA')
         self.assertEqual(result['failed_count'], 2)
-        self.assertEqual(frappe.db.count('Employee Checkin HRO', {'employee':self.employee.name}), 2)
+        self.assertEqual(frappe.db.count('Employee Checkin', {'employee':self.employee.name}), 2)
 
     def test_changed_retry_payload_is_rejected(self):
         punch = {"transaction_id": "RETRY", "biometric_user_id": "BIO-001",
@@ -163,10 +163,10 @@ class TestDeviceAttendance(FrappeTestCase):
     def test_same_vendor_identifier_in_two_companies_does_not_drop_punches(self):
         company = create_company("Collision")
         employee = create_employee(company, create_company_masters(company))
-        device = frappe.get_doc({"doctype": "Attendance Device HRO", "company": company.name,
+        device = frappe.get_doc({"doctype": "Attendance Device", "company": company.name,
                                 "device_name": "Other entrance", "device_identifier": self.device.device_identifier,
                                 "time_zone": self.device.time_zone, "process_after_sync": 0}).insert()
-        frappe.get_doc({"doctype": "Employee Biometric Mapping HRO", "employee": employee.name,
+        frappe.get_doc({"doctype": "Employee Biometric Mapping", "employee": employee.name,
                         "attendance_device": device.name, "biometric_user_id": "BIO-001",
                         "valid_from": add_days(self.attendance_date, -30)}).insert()
         punch = {"transaction_id": "COLLISION", "biometric_user_id": "BIO-001",
@@ -211,7 +211,7 @@ class TestDeviceAttendance(FrappeTestCase):
             result = ingest_punches(self.device.name, punches, "SYNC-ROLLBACK")
         self.assertEqual(result["failed_count"], 2)
         self.assertEqual(result["imported_count"], 0)
-        rows = frappe.get_all("Employee Checkin HRO", filters={"employee": self.employee.name},
+        rows = frappe.get_all("Employee Checkin", filters={"employee": self.employee.name},
                               fields=["log_type"])
         self.assertEqual(rows, [])
         corrected = ingest_punches(self.device.name, punches, "SYNC-CORRECTED")
@@ -226,7 +226,7 @@ class TestDeviceAttendance(FrappeTestCase):
             "timestamp": stamp, "log_type": "IN",
         }], "SYNC-OFFSET-ERROR")
         self.assertEqual(result["failed_count"], 1)
-        log = frappe.get_doc("Device Sync Log HRO", result["sync_log"])
+        log = frappe.get_doc("Device Sync Log", result["sync_log"])
         self.assertEqual(log.sync_errors[0].punch_time, _normalize_punch_time(stamp, self.device.time_zone))
 
     def test_hr_can_filter_problem_logs_when_device_title_is_joined(self):
@@ -248,11 +248,11 @@ class TestDeviceAttendance(FrappeTestCase):
         frappe.set_user(hr_manager.name)
 
         rows = frappe.get_list(
-            "Device Sync Log HRO",
+            "Device Sync Log",
             filters={"status": ["in", ["Failed", "Completed with Errors"]]},
             fields=[
-                "`tabDevice Sync Log HRO`.`name`",
-                "`tabDevice Sync Log HRO`.`company`",
+                "`tabDevice Sync Log`.`name`",
+                "`tabDevice Sync Log`.`company`",
                 "attendance_device.device_name as attendance_device_device_name",
             ],
             limit_page_length=0,
@@ -309,7 +309,7 @@ class TestDeviceAttendance(FrappeTestCase):
         with self.assertRaises(frappe.ValidationError):
             frappe.get_doc(
                 {
-                    "doctype": "Employee Biometric Mapping HRO",
+                    "doctype": "Employee Biometric Mapping",
                     "employee": self.employee.name,
                     "attendance_device": self.device.name,
                     "biometric_user_id": "BIO-001",
@@ -348,10 +348,10 @@ class TestDeviceAttendance(FrappeTestCase):
             trigger_type="Import",
         )
         attendance_name = frappe.db.get_value(
-            "Attendance HRO",
+            "Attendance",
             {"employee": self.employee.name, "attendance_date": self.attendance_date},
         )
-        attendance = frappe.get_doc("Attendance HRO", attendance_name)
+        attendance = frappe.get_doc("Attendance", attendance_name)
         self.assertEqual(attendance.attendance_status, "Present")
         self.assertEqual(attendance.working_hours, 8)
 
@@ -359,7 +359,7 @@ class TestDeviceAttendance(FrappeTestCase):
         day = frappe.utils.getdate(self.attendance_date)
         while day.strftime("%A") != "Sunday":
             day = frappe.utils.getdate(add_days(day, -1))
-        request = frappe.get_doc(dict(doctype="Attendance Regularization HRO",
+        request = frappe.get_doc(dict(doctype="Attendance Regularization",
             employee=self.employee.name, attendance_date=day, request_type="Missing OUT",
             requested_in_time=f"{day} 09:00:00", requested_out_time=f"{day} 18:00:00",
             reason="Regression: off-day worked hours")).insert(ignore_permissions=True)
@@ -368,7 +368,7 @@ class TestDeviceAttendance(FrappeTestCase):
             request.approve()
         run_attendance_processing(self.company.name, day, day, employee=self.employee.name,
                                   trigger_type="Recalculation")
-        row = frappe.get_doc("Attendance HRO", {"employee": self.employee.name, "attendance_date": day})
+        row = frappe.get_doc("Attendance", {"employee": self.employee.name, "attendance_date": day})
         request.reload()
         self.assertEqual(row.attendance_status, "Weekly Off")
         self.assertEqual(row.working_hours, 9)
@@ -385,7 +385,7 @@ class TestDeviceAttendance(FrappeTestCase):
         weekdays = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday"}
         return frappe.get_doc(
             {
-                "doctype": "Work Schedule HRO",
+                "doctype": "Work Schedule",
                 "schedule_name": "Device Test Five-Day Schedule",
                 "company": self.company.name,
                 "schedule_type": "Weekly",

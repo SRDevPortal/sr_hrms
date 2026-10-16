@@ -1,6 +1,7 @@
 """HR HRO events and annual birthdays; do not expose birth years or ages."""
 import calendar
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe.utils import getdate, get_datetime, today, add_days
 from sr_hrms.single_company import company
 
@@ -8,9 +9,9 @@ from sr_hrms.single_company import company
 def event_query(user=None):
     user = user or frappe.session.user
     if user == 'Administrator': return ''
-    scope = '`tabPeople Event HRO`.company = ' + frappe.db.escape(company())
+    scope = '`tabPeople Event`.company = ' + frappe.db.escape(company())
     if 'HR HRO' not in frappe.get_roles(user) and 'Admin HRO' not in frappe.get_roles(user):
-        scope += " AND `tabPeople Event HRO`.audience = 'Everyone'"
+        scope += " AND `tabPeople Event`.audience = 'Everyone'"
     return scope
 
 
@@ -19,6 +20,7 @@ def event_permission(doc, user=None, ptype=None, **kwargs):
     if user == 'Administrator': return True
     roles = frappe.get_roles(user)
     if doc.company != company(): return False
+    if 'Admin HRO' in roles: return True
     if ptype in {'read','select'}: return doc.audience == 'Everyone' or bool({'HR HRO','Admin HRO'} & set(roles))
     return 'HR HRO' in roles and ptype in {'create','write'}
 
@@ -30,11 +32,11 @@ def upcoming():
         frappe.throw('Not permitted.', frappe.PermissionError)
     start, end = getdate(today()), getdate(add_days(today(),30))
     events = []
-    for row in frappe.get_list('People Event HRO', filters={'company':company(),'cancelled':0,
+    for row in employee_gateway.get_list('People Event', filters={'company':company(),'cancelled':0,
             'starts_on':['between',[str(start)+' 00:00:00',str(end)+' 23:59:59']]},
             fields=['name','title','starts_on','details'],order_by='starts_on asc',limit_page_length=0):
         events.append(dict(kind='Event',name=row.name,title=row.title,date=str(getdate(row.starts_on)),details=row.details))
-    people = frappe.get_all('Employee HRO', filters={'company':company(),'status':['in',['Active','On Leave']]},
+    people = employee_gateway.get_all('Employee HRO', filters={'company':company(),'status':['in',['Active','On Leave']]},
         fields=['full_name','date_of_birth','current_company_joining_date','last_working_date'])
     for person in people:
         if not person.date_of_birth: continue

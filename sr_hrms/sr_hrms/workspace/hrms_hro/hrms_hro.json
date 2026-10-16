@@ -1,18 +1,18 @@
 {
  "app": "sr_hrms",
  "charts": [],
- "content": "[{\"id\": \"buopso-title\", \"type\": \"header\", \"data\": {\"text\": \"<b>sr_hrms</b>\", \"col\": 12}}, {\"id\": \"buopso-help\", \"type\": \"paragraph\", \"data\": {\"text\": \"Your workplace in one place. Open a shortcut to view your records or manage your daily work.\", \"col\": 12}}, {\"id\": \"buopso-0\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"My Profile\", \"col\": 3}}, {\"id\": \"buopso-1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Punch In / Out\", \"col\": 3}}, {\"id\": \"buopso-2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Attendance HRO\", \"col\": 3}}, {\"id\": \"buopso-3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Requests\", \"col\": 3}}, {\"id\": \"buopso-4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Balance\", \"col\": 3}}, {\"id\": \"buopso-5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payslips\", \"col\": 3}}, {\"id\": \"buopso-6\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Holiday HRO Calendar\", \"col\": 3}}, {\"id\": \"buopso-7\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Today's Attendance HRO\", \"col\": 3}}, {\"id\": \"buopso-9\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payroll\", \"col\": 3}}, {\"id\": \"buopso-10\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee HRO Exits\", \"col\": 3}}, {\"id\": \"buopso-11\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Manage Users\", \"col\": 3}}]",
+ "content": "[{\"id\": \"buopso-title\", \"type\": \"header\", \"data\": {\"text\": \"<b>sr_hrms</b>\", \"col\": 12}}, {\"id\": \"buopso-help\", \"type\": \"paragraph\", \"data\": {\"text\": \"Your workplace in one place. Open a shortcut to view your records or manage your daily work.\", \"col\": 12}}, {\"id\": \"buopso-0\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"My Profile\", \"col\": 3}}, {\"id\": \"buopso-1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Punch In / Out\", \"col\": 3}}, {\"id\": \"buopso-2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Attendance\", \"col\": 3}}, {\"id\": \"buopso-3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Requests\", \"col\": 3}}, {\"id\": \"buopso-4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Balance\", \"col\": 3}}, {\"id\": \"buopso-5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payslips\", \"col\": 3}}, {\"id\": \"buopso-6\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Holiday Calendar\", \"col\": 3}}, {\"id\": \"buopso-7\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Today's Attendance\", \"col\": 3}}, {\"id\": \"buopso-9\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payroll\", \"col\": 3}}, {\"id\": \"buopso-10\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee Exits\", \"col\": 3}}, {\"id\": \"buopso-11\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Manage Users\", \"col\": 3}}]",
  "custom_blocks": [],
  "docstatus": 0,
  "doctype": "Workspace",
  "for_user": "",
  "hide_custom": 0,
- "icon": "home",
+ "icon": "organization",
  "is_hidden": 0,
- "label": "HR Home HRO",
+ "label": "HRMS",
  "links": [],
  "module": "SR HRMS",
- "name": "HR Home HRO",
+ "name": "HRMS",
  "number_cards": [],
  "parent_page": "",
  "public": 1,
@@ -33,55 +33,55 @@
  "shortcuts": [
   {
    "label": "My Profile",
-   "link_to": "Employee HRO",
+   "link_to": "Employee",
    "type": "DocType",
    "doc_view": "List",
    "color": "Blue"
   },
   {
    "label": "Punch In / Out",
-   "link_to": "Employee Checkin HRO",
+   "link_to": "Employee Checkin",
    "type": "DocType",
    "doc_view": "List",
    "color": "Blue"
   },
   {
-   "label": "Attendance HRO",
-   "link_to": "Attendance HRO",
+   "label": "Attendance",
+   "link_to": "Attendance",
    "type": "DocType",
    "doc_view": "List",
    "color": "Blue"
   },
   {
    "label": "Leave Requests",
-   "link_to": "Leave Application HRO",
+   "link_to": "Leave Application",
    "type": "DocType",
    "doc_view": "List",
    "color": "Blue"
   },
   {
    "label": "Leave Balance",
-   "link_to": "Leave Allocation HRO",
+   "link_to": "Leave Allocation",
    "type": "DocType",
    "doc_view": "List",
    "color": "Blue"
   },
   {
    "label": "Payslips",
-   "link_to": "Salary Slip HRO",
+   "link_to": "Salary Slip",
    "type": "DocType",
    "doc_view": "List",
    "color": "Blue"
   },
   {
-   "label": "Holiday HRO Calendar",
+   "label": "Holiday Calendar",
    "link_to": "holiday-calendar-hro",
    "type": "Page",
    "doc_view": "List",
    "color": "Blue"
   },
   {
-   "label": "Today's Attendance HRO",
+   "label": "Today's Attendance",
    "link_to": "todays-attendance-hro",
    "type": "Page",
    "doc_view": "List",
@@ -89,14 +89,14 @@
   },
   {
    "label": "Payroll",
-   "link_to": "Payroll Entry HRO",
+   "link_to": "Payroll Entry",
    "type": "DocType",
    "doc_view": "List",
    "color": "Blue"
   },
   {
-   "label": "Employee HRO Exits",
-   "link_to": "Employee Exit HRO",
+   "label": "Employee Exits",
+   "link_to": "Employee Separation",
    "type": "DocType",
    "doc_view": "List",
    "color": "Blue"
@@ -109,5 +109,5 @@
    "color": "Blue"
   }
  ],
- "title": "HR Home HRO"
+ "title": "HRMS"
 }

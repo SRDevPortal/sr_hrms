@@ -9,7 +9,7 @@ def review_month(month, post=0):
     company = allowed_company()
     require_company_hr_manager(company)
     start, end = get_first_day(month), get_last_day(month)
-    allocations = frappe.get_all("Leave Allocation HRO", filters={"company": company, "status": "Active",
+    allocations = frappe.get_all("Leave Allocation", filters={"company": company, "status": "Active",
         "from_date": ["<=", end], "to_date": [">=", start]}, fields=["name", "employee"], order_by="employee asc, name asc")
     rows, errors = [], []
     frappe.db.savepoint("monthly_review")
@@ -17,7 +17,7 @@ def review_month(month, post=0):
         frappe.db.savepoint("review_employee")
         try:
             name = close_month(allocation.name, month)
-            row = frappe.get_doc("Leave Monthly Settlement HRO", name)
+            row = frappe.get_doc("Leave Monthly Settlement", name)
             rows.append({key: row.get(key) for key in ["name", "employee", "employee_name", "leave_type", "month", "opening", "earned", "used", "encashed_days", "amount", "carry_forward_days", "expired_days", "closing", "calculation"]})
         except frappe.ValidationError as error:
             frappe.db.rollback(save_point="review_employee")

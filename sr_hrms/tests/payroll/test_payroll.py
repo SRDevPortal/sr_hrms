@@ -1,6 +1,7 @@
 import json
 
 import frappe
+from sr_hrms.services import employee_gateway
 from sr_hrms.tests.shared.base import FrappeTestCase
 from frappe.utils import add_days, add_months, date_diff, get_first_day, get_last_day, today
 
@@ -14,26 +15,50 @@ from sr_hrms.tests.shared.factories import (
 
 
 class TestPayroll(FrappeTestCase):
+    def test_monthly_period_fills_dates_and_preserves_explicit_payment_date(self):
+        period = employee_gateway.get_doc(dict(doctype="Payroll Cycle", company=self.company.name,
+            period_name="Monthly autofill", from_date=self.period_start, to_date=self.period_end)).insert()
+        entry = employee_gateway.get_doc(dict(doctype="Payroll Entry", company=self.company.name,
+            payroll_period=period.name, payment_date=today())).insert()
+        self.assertEqual(str(entry.start_date), str(self.period_start))
+        self.assertEqual(str(entry.end_date), str(self.period_end))
+        self.assertEqual(str(entry.payment_date), today())
+        self.assertEqual(str(entry.posting_date), today())
+
+    def test_annual_period_does_not_guess_payroll_month(self):
+        period = employee_gateway.get_doc(dict(doctype="Payroll Cycle", company=self.company.name,
+            period_name="Annual", from_date="2025-01-01", to_date="2025-12-31")).insert()
+        entry = employee_gateway.get_doc(dict(doctype="Payroll Entry", company=self.company.name,
+            payroll_period=period.name))
+        with self.assertRaises(frappe.ValidationError):
+            entry.insert()
+
+    def test_empty_payroll_cannot_be_generated(self):
+        entry = self._payroll_entry()
+        with self.assertRaisesRegex(frappe.ValidationError, "No eligible employees"):
+            entry.generate_salary_slips()
+        self.assertEqual(employee_gateway.get_value("Payroll Entry", entry.name, "status"), "Draft")
+
     def test_fixed_pf_salary_saves_without_percentage_and_reaches_payslip(self):
         employee = self._employee_with_payroll()
-        assignment = frappe.get_doc('Salary Structure Assignment HRO',
-            frappe.db.get_value('Salary Structure Assignment HRO', {'employee': employee.name}, 'name'))
+        assignment = employee_gateway.get_doc('Salary Structure Assignment',
+            employee_gateway.get_value('Salary Structure Assignment', {'employee': employee.name}, 'name'))
         assignment.update(dict(manage_payroll_profile=1, payroll_payment_mode='Bank Transfer',
             payroll_pf_applicable=1, payroll_pf_percent=0, payroll_pf_wage_limit=0,
             payroll_pf_wage_limit_applicable=1, pf_override_method='Fixed Employee Contribution',
             pf_override_amount=1800))
         assignment.save()
-        profile = frappe.get_doc('Employee Payroll Profile HRO', {'employee': employee.name, 'status': 'Active'})
+        profile = employee_gateway.get_doc('Employee Payroll Profile', {'employee': employee.name, 'status': 'Active'})
         self.assertEqual(profile.pf_calculation_method, 'Fixed Amount')
         self.assertEqual(profile.pf_fixed_amount, 1800)
         self.assertEqual(profile.pf_percent, 0)
         self.assertEqual(profile.pf_wage_limit_applicable, 0)
-        slip = frappe.get_doc('Salary Slip HRO', self._payroll_entry().generate_salary_slips()[0])
+        slip = employee_gateway.get_doc('Salary Slip', self._payroll_entry().generate_salary_slips()[0])
         self.assertEqual(slip.pf_employee_contribution, 1800)
         self.assertEqual(slip.pf_employer_contribution, 0)
         self.assertEqual(slip.net_pay, slip.gross_pay - 1800)
         pf_line = next(row for row in slip.deductions
-                       if frappe.db.get_value('Salary Component HRO', row.salary_component, 'is_pf'))
+                       if employee_gateway.get_value('Salary Component', row.salary_component, 'is_pf'))
         self.assertEqual(pf_line.monthly_amount, 1800)
         self.assertFalse(pf_line.formula)
         self.assertIn('Fixed monthly employee PF', pf_line.calculation_explanation)
@@ -41,7 +66,7 @@ class TestPayroll(FrappeTestCase):
     def test_fixed_pf_prorates_and_rejects_negative_amount(self):
         from sr_hrms.services.payroll import calculate_deduction_amount
         employee = self._employee_with_payroll()
-        profile = frappe.get_doc('Employee Payroll Profile HRO', {'employee': employee.name, 'status': 'Active'})
+        profile = employee_gateway.get_doc('Employee Payroll Profile', {'employee': employee.name, 'status': 'Active'})
         profile.update(dict(pf_calculation_method='Fixed Amount', pf_fixed_amount=1800, pf_percent=0))
         profile.save()
         slip = frappe._dict(salary_proration_factor=.5)
@@ -58,14 +83,14 @@ class TestPayroll(FrappeTestCase):
         from unittest.mock import patch
         from sr_hrms.api.manual_attendance import review_changes
         employee = self._employee_with_payroll()
-        record = frappe.get_doc('Attendance HRO', frappe.db.get_value('Attendance HRO',
+        record = employee_gateway.get_doc('Attendance', employee_gateway.get_value('Attendance',
             {'employee': employee.name, 'attendance_status': 'Present'}, 'name'))
         with patch('sr_hrms.api.manual_attendance.allowed_company', return_value=self.company.name):
             result = review_changes(record.attendance_date, [dict(employee=employee.name,
                 modified=str(record.modified), status='Absent', reason='HR HRO verified absence-hro')], 1)
         self.assertEqual(result['saved'], 1)
         entry = self._payroll_entry()
-        slip = frappe.get_doc('Salary Slip HRO', entry.generate_salary_slips()[0])
+        slip = employee_gateway.get_doc('Salary Slip', entry.generate_salary_slips()[0])
         self.assertEqual(slip.absent_days, 1)
         self.assertLess(slip.gross_pay, 100000)
 
@@ -75,18 +100,18 @@ class TestPayroll(FrappeTestCase):
         self.masters = create_company_masters(self.company)
         self.period_start = get_first_day(add_months(today(), -1))
         self.period_end = get_last_day(self.period_start)
-        self.policy = frappe.get_doc(
+        self.policy = employee_gateway.get_doc(
             {
-                "doctype": "Attendance Policy HRO",
-                "policy_name": "Payroll Attendance Policy HRO",
+                "doctype": "Attendance Policy",
+                "policy_name": "Payroll Attendance Policy",
                 "company": self.company.name,
                 "minimum_hours_present": 8,
                 "minimum_hours_half_day": 4,
             }
         ).insert(ignore_permissions=True)
-        self.shift = frappe.get_doc(
+        self.shift = employee_gateway.get_doc(
             {
-                "doctype": "Shift Type HRO",
+                "doctype": "Shift Type",
                 "shift_name": "Payroll General Shift",
                 "company": self.company.name,
                 "attendance_policy": self.policy.name,
@@ -98,9 +123,9 @@ class TestPayroll(FrappeTestCase):
         self.structure = self._create_structure()
 
     def _create_schedule(self, working_days):
-        return frappe.get_doc(
+        return employee_gateway.get_doc(
             {
-                "doctype": "Work Schedule HRO",
+                "doctype": "Work Schedule",
                 "schedule_name": f"Payroll Schedule {frappe.generate_hash(length=5)}",
                 "company": self.company.name,
                 "schedule_type": "Weekly",
@@ -129,23 +154,23 @@ class TestPayroll(FrappeTestCase):
 
     def _component(self, label, component_type, **values):
         data = {
-            "doctype": "Salary Component HRO",
+            "doctype": "Salary Component",
             "company": self.company.name,
             "component_name": f"{label} {frappe.generate_hash(length=5)}",
             "component_type": component_type,
             "abbr": label[:5].upper(),
         }
         data.update(values)
-        return frappe.get_doc(data).insert(ignore_permissions=True)
+        return employee_gateway.get_doc(data).insert(ignore_permissions=True)
 
     def _create_structure(self):
         basic = self._component("Basic", "Earning", depends_on_payment_days=1, is_basic=1)
         hra = self._component("HRA", "Earning", depends_on_payment_days=1)
         pf = self._component("PF", "Deduction", depends_on_payment_days=1, is_pf=1)
         tds = self._component("TDS", "Deduction", depends_on_payment_days=0, is_tds=1)
-        return frappe.get_doc(
+        return employee_gateway.get_doc(
             {
-                "doctype": "Salary Structure HRO",
+                "doctype": "Salary Structure",
                 "company": self.company.name,
                 "structure_name": f"Payroll Salary {frappe.generate_hash(length=5)}",
                 "payroll_frequency": "Monthly",
@@ -173,27 +198,27 @@ class TestPayroll(FrappeTestCase):
         tds_monthly_amount = employee_values.pop("tds_monthly_amount", 0)
         employee = create_employee(self.company, self.masters, **employee_values)
         from_date = employee.current_company_joining_date or employee.original_joining_date
-        frappe.get_doc(
+        employee_gateway.get_doc(
             {
-                "doctype": "Work Schedule Assignment HRO",
+                "doctype": "Work Schedule Assignment",
                 "employee": employee.name,
                 "work_schedule": self.schedule.name,
                 "from_date": from_date,
                 "status": "Active",
             }
         ).insert(ignore_permissions=True)
-        frappe.get_doc(
+        employee_gateway.get_doc(
             {
-                "doctype": "Salary Structure Assignment HRO",
+                "doctype": "Salary Structure Assignment",
                 "employee": employee.name,
                 "salary_structure": self.structure.name,
                 "base_salary": 100000,
                 "from_date": from_date,
             }
         ).insert(ignore_permissions=True)
-        frappe.get_doc(
+        employee_gateway.get_doc(
             {
-                "doctype": "Employee Payroll Profile HRO",
+                "doctype": "Employee Payroll Profile",
                 "employee": employee.name,
                 "effective_from": from_date,
                 "pf_applicable": 1,
@@ -218,9 +243,9 @@ class TestPayroll(FrappeTestCase):
         end = frappe.utils.getdate(self.period_end)
         while current <= end:
             if current.strftime("%A") in working_days:
-                frappe.get_doc(
+                employee_gateway.get_doc(
                     {
-                        "doctype": "Attendance HRO",
+                        "doctype": "Attendance",
                         "employee": employee.name,
                         "attendance_date": current,
                         "attendance_status": "Present",
@@ -231,18 +256,18 @@ class TestPayroll(FrappeTestCase):
             current = add_days(current, 1)
 
     def _payroll_entry(self):
-        attendance_period = frappe.get_doc(
+        attendance_period = employee_gateway.get_doc(
             {
-                "doctype": "Attendance Period HRO",
+                "doctype": "Attendance Period",
                 "company": self.company.name,
-                "period_name": f"Payroll Attendance HRO {frappe.generate_hash(length=5)}",
+                "period_name": f"Payroll Attendance {frappe.generate_hash(length=5)}",
                 "from_date": self.period_start,
                 "to_date": self.period_end,
             }
         ).insert(ignore_permissions=True)
-        frappe.get_doc(
+        employee_gateway.get_doc(
             {
-                "doctype": "Attendance Processing Log HRO",
+                "doctype": "Attendance Processing Log",
                 "company": self.company.name,
                 "from_date": self.period_start,
                 "to_date": self.period_end,
@@ -254,18 +279,18 @@ class TestPayroll(FrappeTestCase):
         ).insert(ignore_permissions=True)
         from sr_hrms.tests.shared.factories import close_attendance_period
         close_attendance_period(attendance_period)
-        period = frappe.get_doc(
+        period = employee_gateway.get_doc(
             {
-                "doctype": "Payroll Period HRO",
+                "doctype": "Payroll Cycle",
                 "company": self.company.name,
-                "period_name": f"Payroll Period HRO {frappe.generate_hash(length=5)}",
+                "period_name": f"Payroll Cycle {frappe.generate_hash(length=5)}",
                 "from_date": add_months(self.period_start, -1),
                 "to_date": add_months(self.period_end, 1),
             }
         ).insert(ignore_permissions=True)
-        return frappe.get_doc(
+        return employee_gateway.get_doc(
             {
-                "doctype": "Payroll Entry HRO",
+                "doctype": "Payroll Entry",
                 "company": self.company.name,
                 "payroll_period": period.name,
                 "start_date": self.period_start,
@@ -280,19 +305,19 @@ class TestPayroll(FrappeTestCase):
                            (self.period_start, add_months(self.period_end, 1))):
             with self.subTest(start=start, end=end):
                 with self.assertRaisesRegex(frappe.ValidationError, "complete calendar month"):
-                    frappe.get_doc({"doctype": "Payroll Entry HRO", "company": self.company.name,
+                    employee_gateway.get_doc({"doctype": "Payroll Entry", "company": self.company.name,
                                     "payroll_type": "Regular", "start_date": start,
                                     "end_date": end}).insert(ignore_permissions=True)
 
     def test_legacy_partial_payroll_blocks_overlapping_month(self):
         entry = self._payroll_entry()
         # Simulate a legacy record saved before full-month validation existed.
-        frappe.db.set_value("Payroll Entry HRO", entry.name, {
+        frappe.db.set_value("Payroll Entry", entry.name, {
             "start_date": add_days(self.period_start, 4),
             "end_date": add_days(self.period_start, 9),
         })
         with self.assertRaisesRegex(frappe.ValidationError, "already exists"):
-            frappe.get_doc({"doctype": "Payroll Entry HRO", "company": self.company.name,
+            employee_gateway.get_doc({"doctype": "Payroll Entry", "company": self.company.name,
                             "payroll_type": "Regular", "start_date": self.period_start,
                             "end_date": self.period_end}).insert(ignore_permissions=True)
 
@@ -300,33 +325,33 @@ class TestPayroll(FrappeTestCase):
         self._employee_with_payroll()
         missing = self._employee_with_payroll()
         entry = self._payroll_entry()
-        assignment = frappe.db.get_value("Salary Structure Assignment HRO", {"employee": missing.name}, "name")
-        frappe.db.set_value("Salary Structure Assignment HRO", assignment, "status", "Retired")
+        assignment = employee_gateway.get_value("Salary Structure Assignment", {"employee": missing.name}, "name")
+        frappe.db.set_value("Salary Structure Assignment", assignment, "status", "Retired")
         with self.assertRaisesRegex(frappe.ValidationError, missing.name):
             entry.calculate_salary_days()
-        self.assertEqual(frappe.db.get_value("Payroll Entry HRO", entry.name, "status"), "Draft")
+        self.assertEqual(employee_gateway.get_value("Payroll Entry", entry.name, "status"), "Draft")
 
     def test_missing_expired_or_partial_profile_blocks_payroll(self):
         employee = self._employee_with_payroll()
-        profile = frappe.db.get_value("Employee Payroll Profile HRO", {"employee": employee.name}, "name")
+        profile = employee_gateway.get_value("Employee Payroll Profile", {"employee": employee.name}, "name")
         entry = self._payroll_entry()
         for values in ({"status": "Inactive"},
                        {"status": "Active", "effective_to": add_days(self.period_start, -1)},
                        {"effective_to": add_days(self.period_start, 9)}):
-            frappe.db.set_value("Employee Payroll Profile HRO", profile, values)
+            frappe.db.set_value("Employee Payroll Profile", profile, values)
             with self.assertRaisesRegex(frappe.ValidationError, "Payroll Profile"):
                 entry.calculate_salary_days()
-        frappe.db.set_value("Employee Payroll Profile HRO", profile, "effective_to", None)
+        frappe.db.set_value("Employee Payroll Profile", profile, "effective_to", None)
         self.assertEqual(entry.calculate_salary_days(), [employee.name])
 
     def test_mid_period_profiles_block_and_explicit_zero_profile_is_valid(self):
         from sr_hrms.services.payroll import get_active_payroll_profile
         employee = self._employee_with_payroll()
-        profile = frappe.get_doc("Employee Payroll Profile HRO",
+        profile = employee_gateway.get_doc("Employee Payroll Profile",
                                 {"employee": employee.name})
         profile.effective_to = add_days(self.period_start, 9)
         profile.save()
-        second = frappe.get_doc({"doctype": "Employee Payroll Profile HRO", "employee": employee.name,
+        second = employee_gateway.get_doc({"doctype": "Employee Payroll Profile", "employee": employee.name,
                                  "effective_from": add_days(self.period_start, 10),
                                  "pf_applicable": 0, "tds_applicable": 0}).insert()
         with self.assertRaisesRegex(frappe.ValidationError, "mid-period"):
@@ -339,16 +364,16 @@ class TestPayroll(FrappeTestCase):
     def test_readiness_accepts_approved_and_rejects_foreign_company_setup(self):
         from sr_hrms.sr_hrms.report.payroll_readiness_hro.payroll_readiness_hro import execute
         employee = self._employee_with_payroll()
-        assignment = frappe.db.get_value("Salary Structure Assignment HRO", {"employee": employee.name}, "name")
-        profile = frappe.db.get_value("Employee Payroll Profile HRO", {"employee": employee.name}, "name")
-        frappe.db.set_value("Salary Structure Assignment HRO", assignment, "status", "Approved")
+        assignment = employee_gateway.get_value("Salary Structure Assignment", {"employee": employee.name}, "name")
+        profile = employee_gateway.get_value("Employee Payroll Profile", {"employee": employee.name}, "name")
+        frappe.db.set_value("Salary Structure Assignment", assignment, "status", "Approved")
         filters = {"company": self.company.name, "as_on_date": self.period_end, "show": "All Employees"}
         _, rows = execute(filters)
         self.assertEqual(next(row for row in rows if row.employee == employee.name).status, "Ready")
         foreign = create_company("Foreign Readiness")
         # Legacy foreign-company history fixture; normal validation prevents mismatched links.
-        frappe.db.set_value("Salary Structure Assignment HRO", assignment, "company", foreign.name)
-        frappe.db.set_value("Employee Payroll Profile HRO", profile, "company", foreign.name)
+        frappe.db.set_value("Salary Structure Assignment", assignment, "company", foreign.name)
+        frappe.db.set_value("Employee Payroll Profile", profile, "company", foreign.name)
         _, rows = execute(filters)
         row = next(row for row in rows if row.employee == employee.name)
         self.assertFalse(row.has_salary_structure)
@@ -360,20 +385,20 @@ class TestPayroll(FrappeTestCase):
         entry.generate_salary_slips()
         entry.submit_payroll()
         entry.cancel_payroll()
-        replacement = frappe.get_doc("Payroll Entry HRO", entry.create_replacement())
+        replacement = employee_gateway.get_doc("Payroll Entry", entry.create_replacement())
         self.assertEqual(replacement.status, "Draft")
         self.assertEqual(len(replacement.generate_salary_slips()), 1)
 
     def test_off_cycle_does_not_silently_pay_regular_salary_again(self):
         employee = self._employee_with_payroll()
         entry = self._payroll_entry()
-        off_cycle = frappe.get_doc({"doctype": "Payroll Entry HRO", "company": self.company.name,
+        off_cycle = employee_gateway.get_doc({"doctype": "Payroll Entry", "company": self.company.name,
                                     "employee": employee.name, "payroll_type": "Off-cycle",
                                     "start_date": entry.start_date, "end_date": entry.end_date,
                                     "payment_date": today()}).insert()
         with self.assertRaises(frappe.ValidationError):
             off_cycle.generate_salary_slips()
-        self.assertFalse(frappe.db.exists("Salary Slip HRO", {"payroll_entry": off_cycle.name}))
+        self.assertFalse(employee_gateway.exists("Salary Slip", {"payroll_entry": off_cycle.name}))
 
     def test_manager_can_withdraw_draft_slips(self):
         self._employee_with_payroll()
@@ -385,7 +410,7 @@ class TestPayroll(FrappeTestCase):
         try:
             entry.withdraw_for_recalculation("Correct salary inputs")
             self.assertEqual(entry.status, "Calculated")
-            self.assertFalse(frappe.db.exists("Salary Slip HRO", {"payroll_entry": entry.name}))
+            self.assertFalse(employee_gateway.exists("Salary Slip", {"payroll_entry": entry.name}))
         finally:
             frappe.set_user("Administrator")
 
@@ -394,10 +419,10 @@ class TestPayroll(FrappeTestCase):
         entry = self._payroll_entry()
         slips = entry.generate_salary_slips()
         from unittest.mock import patch
-        with patch("sr_hrms.sr_hrms.doctype.salary_slip_hro.salary_slip_hro.company_payroll_settings",
+        with patch("sr_hrms.services.transaction_rules.salary_slip.company_payroll_settings",
                    return_value=frappe._dict(maker_checker_required=True)):
             with self.assertRaises(frappe.ValidationError):
-                frappe.get_doc("Salary Slip HRO", slips[0]).submit_slip()
+                employee_gateway.get_doc("Salary Slip", slips[0]).submit_slip()
 
     def test_monthly_payroll_generates_salary_slip_after_month_end(self):
         self._employee_with_payroll()
@@ -410,17 +435,17 @@ class TestPayroll(FrappeTestCase):
         entry.reload()
         self.assertEqual(len(slips), 1)
         self.assertEqual(entry.status, "Generated")
-        slip = frappe.get_doc("Salary Slip HRO", slips[0])
+        slip = employee_gateway.get_doc("Salary Slip", slips[0])
         self.assertEqual(slip.currency, "INR")
         from frappe.model.meta import get_field_currency
         self.assertEqual(get_field_currency(slip.meta.get_field("net_pay"), slip), "INR")
         self.assertEqual(get_field_currency(slip.earnings[0].meta.get_field("amount"), slip.earnings[0]), "INR")
         entry.submit_payroll()
-        self.assertEqual(frappe.db.get_value("Salary Slip HRO", slips[0], "status"), "Submitted")
+        self.assertEqual(employee_gateway.get_value("Salary Slip", slips[0], "status"), "Submitted")
 
         # Migration fills old slips without changing finalized payroll values.
         from sr_hrms.install import backfill_salary_slip_currency
-        frappe.db.set_value("Salary Slip HRO", slip.name, "currency", None, update_modified=False)
+        frappe.db.set_value("Salary Slip", slip.name, "currency", None, update_modified=False)
         backfill_salary_slip_currency()
         backfill_salary_slip_currency()
         slip.reload()
@@ -439,27 +464,25 @@ class TestPayroll(FrappeTestCase):
         leave_day = frappe.utils.getdate(self.period_start)
         while leave_day.weekday() > 4:
             leave_day = add_days(leave_day, 1)
-        attendance_name = frappe.db.get_value("Attendance HRO", {
-            "employee": employee.name, "attendance_date": leave_day,
-        })
-        frappe.delete_doc("Attendance HRO", attendance_name, ignore_permissions=True)
-        leave_type = frappe.get_doc({
-            "doctype": "Leave Type HRO", "company": self.company.name,
+        # Native Attendance is submitted. Leave approval must reprocess the
+        # existing record rather than deleting a submitted attendance fixture.
+        leave_type = employee_gateway.get_doc({
+            "doctype": "Leave Type", "company": self.company.name,
             "leave_type_name": "Workflow unpaid leave", "is_leave_without_pay": 1,
         }).insert(ignore_permissions=True)
-        frappe.get_doc({
-            "doctype": "Leave Period HRO", "company": self.company.name,
+        employee_gateway.get_doc({
+            "doctype": "Leave Period", "company": self.company.name,
             "period_name": "Workflow leave period", "from_date": self.period_start,
             "to_date": self.period_end,
         }).insert(ignore_permissions=True)
-        frappe.get_doc({
-            "doctype": "Company Payroll Settings HRO", "company": self.company.name,
+        employee_gateway.get_doc({
+            "doctype": "Company Payroll Settings", "company": self.company.name,
             "maker_checker_required": 1, "configurable_engine_enabled": 0,
         }).insert(ignore_permissions=True)
 
         frappe.set_user(employee_user.name)
-        request = frappe.get_doc({
-            "doctype": "Leave Application HRO", "employee": employee.name,
+        request = employee_gateway.get_doc({
+            "doctype": "Leave Application", "employee": employee.name,
             "leave_type": leave_type.name, "from_date": leave_day, "to_date": leave_day,
             "reason": "End-to-end role workflow",
         }).insert()
@@ -471,10 +494,10 @@ class TestPayroll(FrappeTestCase):
         with self.assertRaises(frappe.PermissionError):
             request.approve()
         frappe.set_user(manager.name)
-        request = frappe.get_doc("Leave Application HRO", request.name)
+        request = employee_gateway.get_doc("Leave Application", request.name)
         request.approve()
         log = run_attendance_processing(self.company.name, leave_day, leave_day, employee=employee.name)
-        self.assertEqual(frappe.db.get_value("Attendance Processing Log HRO", log, "failed_count"), 0)
+        self.assertEqual(employee_gateway.get_value("Attendance Processing Log", log, "failed_count"), 0)
 
         frappe.set_user("Administrator")
         entry = self._payroll_entry()
@@ -484,11 +507,12 @@ class TestPayroll(FrappeTestCase):
         frappe.set_user(manager.name)
         slips = entry.generate_salary_slips()
         self.assertEqual(len(slips), 1)
-        slip = frappe.get_doc("Salary Slip HRO", slips[0])
+        slip = employee_gateway.get_doc("Salary Slip", slips[0])
         self.assertEqual(slip.leave_without_pay_days, 1)
+        self.assertEqual(slip.payable_days, date_diff(self.period_end, self.period_start))
         self.assertLess(slip.gross_pay, 100000)
         frappe.set_user(employee_user.name)
-        self.assertFalse(frappe.has_permission("Salary Slip HRO", "read", slip))
+        self.assertFalse(employee_gateway.has_permission("Salary Slip", "read", slip))
         frappe.set_user(manager.name)
         entry.mark_reviewed("Checked unpaid leave and salary proration.")
         entry.approve_payroll()
@@ -499,9 +523,9 @@ class TestPayroll(FrappeTestCase):
             entry.reverse_payroll("Must not reverse paid payroll")
         frappe.set_user(employee_user.name)
         slip.reload()
-        self.assertTrue(frappe.has_permission("Salary Slip HRO", "read", slip))
-        self.assertFalse(frappe.has_permission("Salary Slip HRO", "write", slip))
-        self.assertEqual(frappe.get_list("Salary Slip HRO", pluck="name"), slips)
+        self.assertTrue(employee_gateway.has_permission("Salary Slip", "read", slip))
+        self.assertFalse(employee_gateway.has_permission("Salary Slip", "write", slip))
+        self.assertEqual(employee_gateway.get_list("Salary Slip", pluck="name"), slips)
         frappe.set_user("Administrator")
 
     def test_employee_list_hides_draft_and_cancelled_slips(self):
@@ -513,20 +537,20 @@ class TestPayroll(FrappeTestCase):
         slips = entry.generate_salary_slips()
 
         frappe.set_user(employee_user.name)
-        self.assertEqual(frappe.get_list("Salary Slip HRO", pluck="name"), [])
+        self.assertEqual(employee_gateway.get_list("Salary Slip", pluck="name"), [])
         frappe.set_user(accounts_user.name)
-        self.assertEqual(frappe.get_list("Salary Slip HRO", pluck="name"), slips)
+        self.assertEqual(employee_gateway.get_list("Salary Slip", pluck="name"), slips)
         frappe.set_user("Administrator")
         entry.submit_payroll()
         frappe.set_user(employee_user.name)
-        self.assertEqual(frappe.get_list("Salary Slip HRO", pluck="name"), slips)
+        self.assertEqual(employee_gateway.get_list("Salary Slip", pluck="name"), slips)
 
         frappe.set_user("Administrator")
         entry.reverse_payroll("Regression: hide reversed payslips from self-service")
         frappe.set_user(employee_user.name)
-        self.assertEqual(frappe.get_list("Salary Slip HRO", pluck="name"), [])
+        self.assertEqual(employee_gateway.get_list("Salary Slip", pluck="name"), [])
         frappe.set_user(accounts_user.name)
-        self.assertEqual(frappe.get_list("Salary Slip HRO", pluck="name"), slips)
+        self.assertEqual(employee_gateway.get_list("Salary Slip", pluck="name"), slips)
         frappe.set_user("Administrator")
 
     def test_submitted_payroll_cancellation_cascades_to_slips(self):
@@ -537,7 +561,7 @@ class TestPayroll(FrappeTestCase):
         entry.cancel_payroll()
 
         self.assertEqual(entry.status, "Cancelled")
-        self.assertEqual(frappe.db.get_value("Salary Slip HRO", slips[0], "status"), "Cancelled")
+        self.assertEqual(employee_gateway.get_value("Salary Slip", slips[0], "status"), "Cancelled")
 
     def test_employee_can_select_only_references_printed_on_own_submitted_slip(self):
         employee_user = create_user("Employee HRO")
@@ -545,14 +569,14 @@ class TestPayroll(FrappeTestCase):
         entry = self._payroll_entry()
         slips = entry.generate_salary_slips()
         entry.submit_payroll()
-        slip = frappe.get_doc("Salary Slip HRO", slips[0])
-        referenced_component = frappe.get_doc("Salary Component HRO", slip.earnings[0].salary_component)
+        slip = employee_gateway.get_doc("Salary Slip", slips[0])
+        referenced_component = employee_gateway.get_doc("Salary Component", slip.earnings[0].salary_component)
 
         other_structure = self._create_structure()
-        other_component = frappe.get_doc("Salary Component HRO", other_structure.earnings[0].salary_component)
-        other_department = frappe.get_doc(
+        other_component = employee_gateway.get_doc("Salary Component", other_structure.earnings[0].salary_component)
+        other_department = employee_gateway.get_doc(
             {
-                "doctype": "Department HRO",
+                "doctype": "Department",
                 "department_name": f"Other Payroll {frappe.generate_hash(length=5)}",
                 "company": self.company.name,
             }
@@ -561,43 +585,43 @@ class TestPayroll(FrappeTestCase):
         frappe.clear_cache(user=employee_user.name)
         frappe.set_user(employee_user.name)
 
-        self.assertTrue(frappe.has_permission("Salary Slip HRO", "read", slip, user=employee_user.name))
+        self.assertTrue(employee_gateway.has_permission("Salary Slip", "read", slip, user=employee_user.name))
         self.assertTrue(
-            frappe.has_permission("Salary Structure HRO", "select", self.structure, user=employee_user.name)
+            employee_gateway.has_permission("Salary Structure", "select", self.structure, user=employee_user.name)
         )
         self.assertFalse(
-            frappe.has_permission("Salary Structure HRO", "read", self.structure, user=employee_user.name)
+            employee_gateway.has_permission("Salary Structure", "read", self.structure, user=employee_user.name)
         )
         self.assertFalse(
-            frappe.has_permission("Salary Structure HRO", "select", other_structure, user=employee_user.name)
-        )
-        self.assertTrue(
-            frappe.has_permission("Salary Component HRO", "select", referenced_component, user=employee_user.name)
-        )
-        self.assertFalse(
-            frappe.has_permission("Salary Component HRO", "select", other_component, user=employee_user.name)
+            employee_gateway.has_permission("Salary Structure", "select", other_structure, user=employee_user.name)
         )
         self.assertTrue(
-            frappe.has_permission("Department HRO", "select", self.masters.department, user=employee_user.name)
+            employee_gateway.has_permission("Salary Component", "select", referenced_component, user=employee_user.name)
         )
         self.assertFalse(
-            frappe.has_permission("Department HRO", "select", other_department, user=employee_user.name)
+            employee_gateway.has_permission("Salary Component", "select", other_component, user=employee_user.name)
+        )
+        self.assertTrue(
+            employee_gateway.has_permission("Department", "select", self.masters.department, user=employee_user.name)
+        )
+        self.assertFalse(
+            employee_gateway.has_permission("Department", "select", other_department, user=employee_user.name)
         )
 
     def test_calculation_requires_closed_attendance_period(self):
         self._employee_with_payroll()
-        payroll_period = frappe.get_doc(
+        payroll_period = employee_gateway.get_doc(
             {
-                "doctype": "Payroll Period HRO",
+                "doctype": "Payroll Cycle",
                 "company": self.company.name,
-                "period_name": f"Unclosed Attendance HRO {frappe.generate_hash(length=5)}",
+                "period_name": f"Unclosed Attendance {frappe.generate_hash(length=5)}",
                 "from_date": add_months(self.period_start, -1),
                 "to_date": add_months(self.period_end, 1),
             }
         ).insert(ignore_permissions=True)
-        entry = frappe.get_doc(
+        entry = employee_gateway.get_doc(
             {
-                "doctype": "Payroll Entry HRO",
+                "doctype": "Payroll Entry",
                 "company": self.company.name,
                 "payroll_period": payroll_period.name,
                 "start_date": self.period_start,
@@ -610,9 +634,9 @@ class TestPayroll(FrappeTestCase):
 
     def test_current_month_payroll_is_blocked(self):
         with self.assertRaises(frappe.ValidationError):
-            frappe.get_doc(
+            employee_gateway.get_doc(
                 {
-                    "doctype": "Payroll Entry HRO",
+                    "doctype": "Payroll Entry",
                     "company": self.company.name,
                     "start_date": get_first_day(today()),
                     "end_date": get_last_day(today()),
@@ -628,7 +652,7 @@ class TestPayroll(FrappeTestCase):
         )
         entry = self._payroll_entry()
         slips = entry.generate_salary_slips()
-        slip = frappe.get_doc("Salary Slip HRO", slips[0])
+        slip = employee_gateway.get_doc("Salary Slip", slips[0])
         # The stored display factor is rounded; calculate the expectation from
         # the actual employment dates to check money at full precision.
         expected_factor = (date_diff(self.period_end, joining_date) + 1) / (date_diff(self.period_end, self.period_start) + 1)
@@ -641,16 +665,16 @@ class TestPayroll(FrappeTestCase):
         self._employee_with_payroll(tds_applicable=1, tds_monthly_amount=5000)
         entry = self._payroll_entry()
         slips = entry.generate_salary_slips()
-        slip = frappe.get_doc("Salary Slip HRO", slips[0])
+        slip = employee_gateway.get_doc("Salary Slip", slips[0])
         self.assertEqual(slip.tds_applicable, 1)
         self.assertEqual(slip.tds_amount, 5000)
         self.assertGreater(slip.total_deduction, slip.pf_employee_contribution)
 
     def test_configurable_rules_generate_explained_salary_slip(self):
         self._employee_with_payroll()
-        frappe.get_doc(
+        employee_gateway.get_doc(
             {
-                "doctype": "Company Payroll Settings HRO",
+                "doctype": "Company Payroll Settings",
                 "company": self.company.name,
                 "maker_checker_required": 1,
                 "configurable_engine_enabled": 1,
@@ -658,36 +682,36 @@ class TestPayroll(FrappeTestCase):
         ).insert(ignore_permissions=True)
         formulas = {}
         for row in self.structure.earnings:
-            component = frappe.get_doc("Salary Component HRO", row.salary_component)
+            component = employee_gateway.get_doc("Salary Component", row.salary_component)
             formulas[component.name] = "monthly_gross * 0.5"
             row.rule_mode = "Approved Payroll Rule"
             row.formula = None
         for row in self.structure.deductions:
-            component = frappe.get_doc("Salary Component HRO", row.salary_component)
+            component = employee_gateway.get_doc("Salary Component", row.salary_component)
             row.rule_mode = "Approved Payroll Rule"
             row.formula = None
             formulas[component.name] = "basic * configurable_rate / 100" if component.is_pf else "0"
         self.structure.save(ignore_permissions=True)
 
         for component_name, formula in formulas.items():
-            component = frappe.get_doc("Salary Component HRO", component_name)
-            rule = frappe.get_doc(
+            component = employee_gateway.get_doc("Salary Component", component_name)
+            rule = employee_gateway.get_doc(
                 {
-                    "doctype": "Payroll Rule HRO",
+                    "doctype": "Payroll Rule",
                     "rule_name": f"Configurable {component.component_name}",
                     "company": self.company.name,
                     "salary_component": component.name,
                     "category": "Employee Deduction"
-                    if component.component_type == "Deduction"
+                    if component.type == "Deduction"
                     else "Earning",
                     "effective_from": self.period_start,
                     "calculation_method": "Formula",
                     "formula": formula,
-                    "proration_method": "Attendance HRO" if component.depends_on_payment_days else "None",
-                    "affects_gross": int(component.component_type == "Earning"),
-                    "affects_net_pay": int(component.component_type == "Deduction"),
-                    "affects_ctc": int(component.component_type == "Earning"),
-                    "affects_taxable_income": int(component.component_type == "Earning"),
+                    "proration_method": "Attendance" if component.depends_on_payment_days else "None",
+                    "affects_gross": int(component.type == "Earning"),
+                    "affects_net_pay": int(component.type == "Deduction"),
+                    "affects_ctc": int(component.type == "Earning"),
+                    "affects_taxable_income": int(component.type == "Earning"),
                     "change_reason": "Test configurable payroll",
                     "parameters": (
                         [{"parameter_name": "configurable_rate", "value": 10}] if component.is_pf else []
@@ -699,7 +723,7 @@ class TestPayroll(FrappeTestCase):
 
         entry = self._payroll_entry()
         slips = entry.generate_salary_slips()
-        slip = frappe.get_doc("Salary Slip HRO", slips[0])
+        slip = employee_gateway.get_doc("Salary Slip", slips[0])
         pf_line = next(row for row in slip.deductions if row.component_name.startswith("PF"))
         self.assertEqual(pf_line.amount, 5000)
         self.assertNotEqual(pf_line.amount, 15000 * 0.12)
@@ -713,7 +737,25 @@ class TestPayroll(FrappeTestCase):
         entry.submit_payroll()
         entry.mark_paid_and_lock()
         self.assertEqual(entry.status, "Paid/Locked")
-        self.assertEqual(frappe.db.get_value("Salary Slip HRO", slip.name, "status"), "Submitted")
+
+        self.assertEqual(employee_gateway.get_value("Salary Slip", slip.name, "status"), "Submitted")
+
+    def test_template_edit_does_not_relax_shared_salary_detail_permissions(self):
+        original = frappe.get_meta('Salary Detail').get_field('formula').allow_on_submit
+        self.structure.earnings[0].formula = 'base_salary * 0.4'
+        self.structure.save(ignore_permissions=True)
+        self.assertEqual(self.structure.docstatus, 1)
+        self.assertEqual(frappe.get_meta('Salary Detail').get_field('formula').allow_on_submit, original)
+        self.structure.reload()
+        self.assertEqual(self.structure.earnings[0].formula, 'base_salary * 0.4')
+
+    def test_direct_native_cancel_cannot_skip_application_workflow(self):
+        employee = self._employee_with_payroll()
+        attendance = employee_gateway.get_doc('Attendance', employee_gateway.get_value(
+            'Attendance', {'employee': employee.name}, 'name'))
+        with self.assertRaisesRegex(frappe.ValidationError, 'application workflow'):
+            attendance.cancel()
+        self.assertEqual(frappe.db.get_value('Attendance', attendance.name, 'docstatus'), 1)
 
     def test_comp_off_earns_credit_without_extra_pay(self):
         employee = self._employee_with_payroll()
@@ -721,9 +763,9 @@ class TestPayroll(FrappeTestCase):
         # An approved request must be backed by actual eligible off-day work.
         from sr_hrms.tests.shared.factories import create_comp_off_attendance
         create_comp_off_attendance(employee, weekly_off)
-        request = frappe.get_doc(
+        request = employee_gateway.get_doc(
             {
-                "doctype": "Comp Off Request HRO",
+                "doctype": "Holiday Work Request",
                 "employee": employee.name,
                 "work_date": weekly_off,
                 "comp_off_days": 1,
@@ -734,7 +776,7 @@ class TestPayroll(FrappeTestCase):
         request.approve()
         entry = self._payroll_entry()
         slips = entry.generate_salary_slips()
-        slip = frappe.get_doc("Salary Slip HRO", slips[0])
+        slip = employee_gateway.get_doc("Salary Slip", slips[0])
         self.assertEqual(slip.comp_off_earned, 1)
         self.assertEqual(slip.approved_weekly_off_holiday_work_days, 0)
         self.assertEqual(slip.gross_pay, 100000)
@@ -744,14 +786,14 @@ class TestPayroll(FrappeTestCase):
         from sr_hrms.services.holiday_benefits import extra_pay
         employee = self._employee_with_payroll()
         weekly_off = self._first_weekly_off()
-        frappe.db.set_value("Company HRO", self.company.name, "off_day_work_benefit", "Double pay")
+        frappe.db.set_value("Company", self.company.name, "off_day_work_benefit", "Double pay")
         create_comp_off_attendance(employee, weekly_off)
-        request = frappe.get_doc({"doctype": "Comp Off Request HRO", "employee": employee.name,
+        request = employee_gateway.get_doc({"doctype": "Holiday Work Request", "employee": employee.name,
             "work_date": weekly_off, "comp_off_days": 1, "reason": "Worked on weekly off"}).insert(ignore_permissions=True)
         request.submit_for_approval()
         request.approve()
         entry = self._payroll_entry()
-        slip = frappe.get_doc("Salary Slip HRO", entry.generate_salary_slips()[0])
+        slip = employee_gateway.get_doc("Salary Slip", entry.generate_salary_slips()[0])
         self.assertEqual(slip.gross_pay, 100000 + extra_pay(100000, weekly_off, 1))
         self.assertEqual(slip.comp_off_earned, 0)
         self.assertEqual(len([r for r in slip.earnings if r.holiday_work_request == request.name]), 1)

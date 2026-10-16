@@ -5,6 +5,7 @@ import json
 from datetime import date
 
 import frappe
+from sr_hrms.services import employee_gateway
 from sr_hrms.single_company import effective_roles
 from frappe import _
 from frappe.utils import add_days, date_diff, flt, getdate, get_first_day, get_last_day, today
@@ -31,11 +32,11 @@ def get_payroll_employee_identity(employee):
     user = frappe.session.user
     if user != "Administrator" and not (set(effective_roles(user)) & PAYROLL_USER_ROLES):
         frappe.throw(_("Payroll access is required."), frappe.PermissionError)
-    row = frappe.db.get_value("Employee HRO", employee, ["full_name", "company"], as_dict=True)
+    row = employee_gateway.get_value("Employee HRO", employee, ["full_name", "company"], as_dict=True)
     if not row or (user != "Administrator" and row.company != get_payroll_user_company(user)):
         frappe.throw(_("Employee HRO is not available in your assigned company."), frappe.PermissionError)
     return {"employee_name": row.full_name, "company": row.company,
-            "currency": frappe.db.get_value("Company HRO", row.company, "default_currency")}
+            "currency": employee_gateway.get_value("Company", row.company, "default_currency")}
 
 
 def require_company_payroll_manager(company):
@@ -56,8 +57,8 @@ def set_payroll_employee_details(doc):
 
 def set_payroll_display_currency(doc):
     """Currency is a server-owned snapshot, not a conversion of payroll values."""
-    stored = frappe.db.get_value(doc.doctype, doc.name, "currency") if not doc.is_new() else None
-    doc.currency = stored or frappe.db.get_value("Company HRO", doc.company, "default_currency")
+    stored = employee_gateway.get_value(doc.doctype, doc.name, "currency") if not doc.is_new() else None
+    doc.currency = stored or employee_gateway.get_value("Company", doc.company, "default_currency")
 
 
 def validate_monthly_payroll_dates(doc):
@@ -74,8 +75,8 @@ def validate_monthly_payroll_dates(doc):
 
 
 def get_active_salary_assignment(employee, company, start_date, end_date):
-    rows = frappe.get_all(
-        "Salary Structure Assignment HRO",
+    rows = employee_gateway.get_all(
+        "Salary Structure Assignment",
         filters={
             "employee": employee,
             "company": company,
@@ -105,8 +106,8 @@ def get_active_salary_assignment(employee, company, start_date, end_date):
 
 def get_salary_assignment_segments(employee, company, start_date, end_date):
     period_start, period_end = getdate(start_date), getdate(end_date)
-    rows = frappe.get_all(
-        "Salary Structure Assignment HRO",
+    rows = employee_gateway.get_all(
+        "Salary Structure Assignment",
         filters={
             "employee": employee,
             "company": company,
@@ -127,23 +128,23 @@ def get_salary_assignment_segments(employee, company, start_date, end_date):
         segment_end = min(period_end, row_end)
         if segment_start > cursor:
             frappe.throw(
-                _("No Salary Structure Assignment HRO covers {0} to {1} for this employee.").format(
+                _("No Salary Structure Assignment covers {0} to {1} for this employee.").format(
                     cursor, add_days(segment_start, -1)
                 )
             )
-        assignment = frappe.get_doc("Salary Structure Assignment HRO", row.name)
+        assignment = employee_gateway.get_doc("Salary Structure Assignment", row.name)
         segments.append(frappe._dict(assignment=assignment, start=segment_start, end=segment_end))
         cursor = add_days(segment_end, 1)
         if cursor > period_end:
             break
     if cursor <= period_end:
-        frappe.throw(_("No Salary Structure Assignment HRO covers {0} to {1}.").format(cursor, period_end))
+        frappe.throw(_("No Salary Structure Assignment covers {0} to {1}.").format(cursor, period_end))
     return segments
 
 
 def get_active_payroll_profile(employee, company, start_date, end_date):
-    rows = frappe.get_all(
-        "Employee Payroll Profile HRO",
+    rows = employee_gateway.get_all(
+        "Employee Payroll Profile",
         filters={
             "employee": employee,
             "company": company,
@@ -185,8 +186,8 @@ def get_active_payroll_profile(employee, company, start_date, end_date):
 
 
 def get_active_work_schedule(employee, company, start_date, end_date):
-    rows = frappe.get_all(
-        "Work Schedule Assignment HRO",
+    rows = employee_gateway.get_all(
+        "Work Schedule Assignment",
         filters={
             "employee": employee,
             "company": company,
@@ -205,7 +206,7 @@ def get_active_work_schedule(employee, company, start_date, end_date):
 
 
 def calculate_employee_payroll_detail(employee_name, payroll_entry):
-    employee = frappe.db.get_value(
+    employee = employee_gateway.get_value(
         "Employee HRO",
         employee_name,
         [
@@ -240,7 +241,7 @@ def calculate_employee_payroll_detail(employee_name, payroll_entry):
         employee.name, payroll_entry.company, employee_start, employee_end
     )
     if not salary_assignment:
-        frappe.throw(_("No active Salary Structure Assignment HRO found for employee {0} in {1} to {2}.").format(
+        frappe.throw(_("No active Salary Structure Assignment found for employee {0} in {1} to {2}.").format(
             employee.name, employee_start, employee_end
         ))
     get_salary_assignment_segments(employee.name, payroll_entry.company, employee_start, employee_end)
@@ -248,9 +249,9 @@ def calculate_employee_payroll_detail(employee_name, payroll_entry):
         employee.name, payroll_entry.company, employee_start, employee_end
     )
     if not work_assignment:
-        frappe.throw(_("No active Work Schedule Assignment HRO found for {0}.").format(employee.full_name))
+        frappe.throw(_("No active Work Schedule Assignment found for {0}.").format(employee.full_name))
 
-    schedule = frappe.get_doc("Work Schedule HRO", work_assignment.work_schedule)
+    schedule = employee_gateway.get_doc("Work Schedule", work_assignment.work_schedule)
     holiday_dates = _holiday_dates(schedule.holiday_list, employee_start, employee_end)
     schedule_map = _schedule_map(schedule)
     leave_map = _leave_map(employee.name, employee_start, employee_end)
@@ -294,6 +295,10 @@ def calculate_employee_payroll_detail(employee_name, payroll_entry):
             continue
 
         counts.scheduled_working_days += 1
+        # An approved leave consumes its fraction of the day even when an
+        # earlier manual Present record is retained for attendance history.
+        # Never count the same day as both worked and paid/unpaid leave.
+        present = min(present, max(0, 1 - leave.paid - leave.lwp))
         counts.present_days += present
         counts.paid_leave_days += leave.paid
         counts.leave_without_pay_days += leave.lwp
@@ -364,7 +369,7 @@ def calculate_employee_payroll_detail(employee_name, payroll_entry):
 
 
 def calculate_salary_slip(doc):
-    if frappe.db.get_value('Employee HRO', doc.employee, 'status') == 'Pending Onboarding':
+    if employee_gateway.get_value('Employee HRO', doc.employee, 'status') == 'Pending Onboarding':
         frappe.throw(_('Complete employee onboarding before generating a salary slip.'))
     set_payroll_employee_details(doc)
     validate_date_range(doc.start_date, doc.end_date, "Start Date", "End Date")
@@ -375,7 +380,7 @@ def calculate_salary_slip(doc):
         for key, value in segment_detail.items():
             doc.set(key, value)
     elif doc.payroll_employee_detail:
-        detail = frappe.get_doc("Payroll Employee Detail HRO", doc.payroll_employee_detail)
+        detail = employee_gateway.get_doc("Payroll Employee Detail", doc.payroll_employee_detail)
     elif doc.payroll_entry:
         detail = _detail_for_employee(doc.payroll_entry, doc.employee)
 
@@ -385,7 +390,7 @@ def calculate_salary_slip(doc):
         _copy_detail_to_slip(doc, detail)
         # The stored display factor can lose precision. Recalculate from the
         # locked period rather than multiplying salary by a rounded fraction.
-        exact_detail = calculate_employee_payroll_detail(doc.employee, frappe.get_doc("Payroll Entry HRO", doc.payroll_entry))
+        exact_detail = calculate_employee_payroll_detail(doc.employee, employee_gateway.get_doc("Payroll Entry", doc.payroll_entry))
         doc.salary_proration_factor = exact_detail["salary_proration_factor"]
 
     assignment_segments = get_salary_assignment_segments(
@@ -406,7 +411,7 @@ def calculate_salary_slip(doc):
     pf_choices = {pf_choice(segment.assignment) for segment in assignment_segments}
     if len(structures) != 1 or len(pf_choices) != 1:
         return calculate_structure_segments(doc, assignment_segments)
-    structure = frappe.get_doc("Salary Structure HRO", assignment.salary_structure)
+    structure = employee_gateway.get_doc("Salary Structure", assignment.salary_structure)
     profile = get_active_payroll_profile(
         doc.employee, doc.company,
         doc.employee_period_start_date or doc.start_date,
@@ -480,7 +485,7 @@ def calculate_salary_slip(doc):
     snapshots = []
     employer_contribution_total = reimbursement_total = net_additions = 0
     for row in ordered_rule_rows(structure.earnings, doc.company, doc.end_date):
-        component = frappe.get_doc("Salary Component HRO", row.salary_component)
+        component = employee_gateway.get_doc("Salary Component", row.salary_component)
         if row.rule_mode == "Approved Payroll Rule":
             rule, result = calculate_effective_rule(
                 doc.company,
@@ -539,7 +544,7 @@ def calculate_salary_slip(doc):
     )
     total_deduction = 0
     for row in ordered_rule_rows(structure.deductions, doc.company, doc.end_date):
-        component = frappe.get_doc("Salary Component HRO", row.salary_component)
+        component = employee_gateway.get_doc("Salary Component", row.salary_component)
         if row.rule_mode == "Approved Payroll Rule":
             rule, result = calculate_effective_rule(
                 doc.company,
@@ -646,7 +651,7 @@ def calculate_structure_segments(doc, segments):
     final slip. Keep segment snapshots so every component remains auditable.
     """
     settings = company_payroll_settings(doc.company)
-    structures = [frappe.get_doc("Salary Structure HRO", s.assignment.salary_structure) for s in segments]
+    structures = [employee_gateway.get_doc("Salary Structure", s.assignment.salary_structure) for s in segments]
     if any(r.rule_mode == "Approved Payroll Rule" for s in structures for r in list(s.earnings)+list(s.deductions)):
         frappe.throw(_("Mixed salary structures using Approved Payroll Rules require a single compatible structure. Use effective-dated rule revisions instead."))
     totals = {k: 0 for k in ("gross_pay", "total_deduction", "net_pay", "pf_wages", "pf_employee_contribution",
@@ -665,7 +670,7 @@ def calculate_structure_segments(doc, segments):
             numerator = detail['payable_days']
         detail['salary_proration_factor'] = numerator / denominator if denominator else 0
         detail['payroll_month_days'] = doc.payroll_month_days
-        part = frappe.get_doc(doc.as_dict())
+        part = employee_gateway.get_doc(doc.as_dict())
         part.flags.salary_segment_detail = detail
         part.flags.segment_share = (date_diff(segment.end, segment.start)+1) / flt(doc.payroll_month_days)
         calculate_salary_slip(part)
@@ -756,16 +761,16 @@ def salary_slip_component(row, component, monthly_amount, amount):
     return {
         "salary_component": component.name,
         "component_name": component.component_name,
-        "component_type": component.component_type,
+        "component_type": component.type,
         "monthly_amount": flt(monthly_amount, 2),
         "amount": flt(amount, 2),
         "formula": row.formula,
         "depends_on_payment_days": row.depends_on_payment_days,
         "is_taxable": row.is_taxable,
-        "payroll_category": component.payroll_category or component.component_type,
-        "affects_gross": int(component.component_type == "Earning"),
-        "affects_net_pay": int(component.component_type == "Deduction"),
-        "affects_ctc": int(component.component_type == "Earning"),
+        "payroll_category": component.payroll_category or component.type,
+        "affects_gross": int(component.type == "Earning"),
+        "affects_net_pay": int(component.type == "Deduction"),
+        "affects_ctc": int(component.type == "Earning"),
     }
 
 
@@ -773,13 +778,13 @@ def salary_slip_rule_component(component, rule, result):
     return {
         "salary_component": component.name,
         "component_name": component.component_name,
-        "component_type": component.component_type,
+        "component_type": component.type,
         "payroll_category": result.category,
         "payroll_rule": rule.name,
         "monthly_amount": result.monthly_amount,
         "amount": result.amount,
         "formula": rule.formula or rule.calculation_base,
-        "depends_on_payment_days": int(rule.proration_method == "Attendance HRO"),
+        "depends_on_payment_days": int(rule.proration_method == "Attendance"),
         "is_taxable": result.affects_taxable_income,
         "affects_gross": result.affects_gross,
         "affects_net_pay": result.affects_net_pay,
@@ -799,8 +804,8 @@ def evaluate_formula(formula, context):
 
 def expire_comp_off_entries(posting_date=None):
     posting_date = getdate(posting_date or today())
-    rows = frappe.get_all(
-        "Comp Off Ledger Entry HRO",
+    rows = employee_gateway.get_all(
+        "Comp Off Ledger Entry",
         filters={
             "transaction_type": "Earned",
             "expiry_date": ["<", posting_date],
@@ -819,17 +824,21 @@ def expire_comp_off_entries(posting_date=None):
     )
     expired = []
     for row in rows:
-        frappe.get_doc("Employee HRO", row.employee, for_update=True)
-        if frappe.db.get_value("Comp Off Ledger Entry HRO", row.name, "expired"):
+        # Frappe date filters may coalesce NULL to an old date. A blank expiry
+        # explicitly means a non-expiring credit, never an overdue credit.
+        if not row.expiry_date:
+            continue
+        employee_gateway.get_doc("Employee HRO", row.employee, for_update=True)
+        if employee_gateway.get_value("Comp Off Ledger Entry", row.name, "expired"):
             continue
         summary = get_comp_off_summary(row.employee, row.company, row.expiry_date)
         balance = next((c.balance for c in summary.credits if c.name == row.name), 0)
         if balance <= 0:
-            frappe.db.set_value("Comp Off Ledger Entry HRO", row.name, "expired", 1, update_modified=False)
+            frappe.db.set_value("Comp Off Ledger Entry", row.name, "expired", 1, update_modified=False)
             continue
-        frappe.get_doc(
+        employee_gateway.get_doc(
             {
-                "doctype": "Comp Off Ledger Entry HRO",
+                "doctype": "Comp Off Ledger Entry",
                 "employee": row.employee,
                 "company": row.company,
                 "posting_date": posting_date,
@@ -839,10 +848,10 @@ def expire_comp_off_entries(posting_date=None):
                 "against_entry": row.name,
                 "reference_doctype": row.reference_doctype,
                 "reference_name": row.reference_name,
-                "remarks": "Unused comp-off expired after 3 months.",
+                "remarks": f"Unused comp-off expired after its validity date {getdate(row.expiry_date)}.",
             }
         ).insert(ignore_permissions=True)
-        frappe.db.set_value("Comp Off Ledger Entry HRO", row.name, "expired", 1, update_modified=False)
+        frappe.db.set_value("Comp Off Ledger Entry", row.name, "expired", 1, update_modified=False)
         expired.append(row.name)
     return expired
 
@@ -850,7 +859,7 @@ def expire_comp_off_entries(posting_date=None):
 def get_comp_off_summary(employee, company, as_of_date=None, for_update=False):
     as_of_date = getdate(as_of_date or today())
     rows = frappe.db.get_values(
-        "Comp Off Ledger Entry HRO",
+        "Comp Off Ledger Entry",
         filters={"employee": employee, "company": company},
         fieldname=["name", "transaction_type", "comp_off_days", "expiry_date", "work_date", "against_entry", "reference_doctype", "reference_name"],
         order_by="work_date asc, creation asc",
@@ -862,11 +871,11 @@ def get_comp_off_summary(employee, company, as_of_date=None, for_update=False):
                for r in rows if getdate(r.work_date) <= as_of_date and (r.transaction_type == "Earned"
                or (r.transaction_type == "Manual Adjustment" and not r.against_entry))}
     consumed = {}
-    pending = set(frappe.get_all("Leave Application HRO", filters={"employee": employee,
+    pending = set(employee_gateway.get_all("Leave Application", filters={"employee": employee,
         "company": company, "use_comp_off": 1, "status": "Pending Approval"}, pluck="name"))
     reservations = {r.name for r in rows if r.transaction_type == "Used" and
         (getdate(r.work_date) > as_of_date or
-         (r.reference_doctype == "Leave Application HRO" and r.reference_name in pending))}
+         (r.reference_doctype == "Leave Application" and r.reference_name in pending))}
     earned = sum(r.balance for r in credits.values())
     used = expired = cancelled = reserved = 0
     for row in rows:
@@ -938,9 +947,9 @@ def create_comp_off_ledger_entry(
     against_entry=None,
     remarks=None,
 ):
-    return frappe.get_doc(
+    return employee_gateway.get_doc(
         {
-            "doctype": "Comp Off Ledger Entry HRO",
+            "doctype": "Comp Off Ledger Entry",
             "employee": employee,
             "company": company,
             "posting_date": posting_date,
@@ -961,7 +970,7 @@ def comp_off_credit_order(credit):
 
 
 def consume_comp_off(employee, company, work_date, comp_off_days, reference_doctype, reference_name):
-    frappe.get_doc("Employee HRO", employee, for_update=True)
+    employee_gateway.get_doc("Employee HRO", employee, for_update=True)
     summary = get_comp_off_summary(employee, company, work_date, for_update=True)
     if flt(summary.balance, 2) < flt(comp_off_days, 2):
         frappe.throw(_("Insufficient comp-off balance. Available: {0}.").format(summary.balance))
@@ -984,9 +993,9 @@ def consume_comp_off(employee, company, work_date, comp_off_days, reference_doct
 
 
 def restore_comp_off_usage(employee, company, work_date, reference_doctype, reference_name):
-    frappe.get_doc("Employee HRO", employee, for_update=True)
-    used = frappe.get_all(
-        "Comp Off Ledger Entry HRO",
+    employee_gateway.get_doc("Employee HRO", employee, for_update=True)
+    used = employee_gateway.get_all(
+        "Comp Off Ledger Entry",
         filters={
             "employee": employee,
             "company": company,
@@ -999,7 +1008,7 @@ def restore_comp_off_usage(employee, company, work_date, reference_doctype, refe
     )
     restored = []
     for row in used:
-        if frappe.db.exists("Comp Off Ledger Entry HRO", {"transaction_type": "Manual Adjustment", "against_entry": row.name}):
+        if employee_gateway.exists("Comp Off Ledger Entry", {"transaction_type": "Manual Adjustment", "against_entry": row.name}):
             continue
         restored.append(
             create_comp_off_ledger_entry(
@@ -1019,15 +1028,15 @@ def restore_comp_off_usage(employee, company, work_date, reference_doctype, refe
 
 
 def _detail_for_employee(payroll_entry, employee):
-    rows = frappe.get_all(
-        "Payroll Employee Detail HRO",
+    rows = employee_gateway.get_all(
+        "Payroll Employee Detail",
         filters={"parent": payroll_entry, "employee": employee},
         fields=["name"],
         limit_page_length=1,
     )
     if not rows:
-        frappe.throw(_("Calculate Salary Days before generating Salary Slip HRO."))
-    return frappe.get_doc("Payroll Employee Detail HRO", rows[0].name)
+        frappe.throw(_("Calculate Salary Days before generating Salary Slip."))
+    return employee_gateway.get_doc("Payroll Employee Detail", rows[0].name)
 
 
 def _copy_detail_to_slip(doc, detail):
@@ -1094,8 +1103,8 @@ def _eval_node(node, context):
 def _holiday_dates(holiday_list, start_date, end_date):
     if not holiday_list:
         return set()
-    rows = frappe.get_all(
-        "Holiday HRO",
+    rows = employee_gateway.get_all(
+        "Holiday",
         filters={
             "parent": holiday_list,
             "holiday_date": ["between", [start_date, end_date]],
@@ -1132,7 +1141,7 @@ def _scheduled_working_days(
 
 
 def _company_employment(employee, company, period_start, period_end):
-    current = frappe.db.get_value(
+    current = employee_gateway.get_value(
         "Employee HRO",
         employee,
         [
@@ -1156,7 +1165,7 @@ def _company_employment(employee, company, period_start, period_end):
                 department=current.department,
                 is_historical=0,
             )
-    history = frappe.get_all(
+    history = employee_gateway.get_all(
         "Employee Company History HRO",
         filters={
             "parent": employee,
@@ -1187,8 +1196,8 @@ def _present_fraction(attendance_status):
 
 
 def _attendance_map(employee, start_date, end_date):
-    rows = frappe.get_all(
-        "Attendance HRO",
+    rows = employee_gateway.get_all(
+        "Attendance",
         filters={"employee": employee, "attendance_date": ["between", [start_date, end_date]]},
         fields=["attendance_date", "attendance_status"],
         limit_page_length=0,
@@ -1197,8 +1206,8 @@ def _attendance_map(employee, start_date, end_date):
 
 
 def _leave_map(employee, start_date, end_date):
-    rows = frappe.get_all(
-        "Leave Application HRO",
+    rows = employee_gateway.get_all(
+        "Leave Application",
         filters={
             "employee": employee,
             "status": "Approved",
@@ -1210,7 +1219,7 @@ def _leave_map(employee, start_date, end_date):
     )
     leave_map = {}
     for row in rows:
-        is_lwp = frappe.db.get_value("Leave Type HRO", row.leave_type, "is_leave_without_pay")
+        is_lwp = employee_gateway.get_value("Leave Type", row.leave_type, "is_leave_without_pay")
         overlap_start = max(getdate(row.from_date), getdate(start_date))
         overlap_end = min(getdate(row.to_date), getdate(end_date))
         for day in iter_dates(overlap_start, overlap_end):

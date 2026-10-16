@@ -1,5 +1,6 @@
 """Resumable, administrator initiated User-to-Employee HRO backfill."""
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe import _
 from sr_hrms.api.user_employee_sync import candidate_users, require_sync_admin, sync
 
@@ -27,7 +28,7 @@ def status():
 def preview():
     require_sync_admin()
     users = candidate_users()
-    linked = set(frappe.get_all('Employee HRO', filters={'user_id': ['is', 'set']}, pluck='user_id'))
+    linked = set(employee_gateway.get_all('Employee HRO', filters={'user_id': ['is', 'set']}, pluck='user_id'))
     return {'total': len(users), 'already_linked': sum(u in linked for u in users),
             'pending': sum(u not in linked for u in users)}
 

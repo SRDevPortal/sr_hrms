@@ -3,6 +3,7 @@
 import calendar
 
 import frappe
+from sr_hrms.services import employee_gateway
 from sr_hrms.single_company import effective_roles
 from frappe import _
 from frappe.utils import add_days, getdate, today, flt
@@ -42,12 +43,12 @@ def get_holidays(month=None, company=None):
     filters = {"disabled": 0, "from_date": ["<=", end], "to_date": [">=", start]}
     if company:
         filters["company"] = company
-    lists = frappe.get_all("Holiday List HRO", filters=filters,
+    lists = employee_gateway.get_all("Holiday List", filters=filters,
                           fields=["name", "holiday_list_name", "company"])
     holidays = []
     for item in lists:
-        for row in frappe.get_all("Holiday HRO", filters={
-            "parent": item.name, "parenttype": "Holiday List HRO", "parentfield": "holidays",
+        for row in employee_gateway.get_all("Holiday", filters={
+            "parent": item.name, "parenttype": "Holiday List", "parentfield": "holidays",
             "holiday_date": ["between", [start, end]],
         }, fields=["holiday_date", "description", "holiday_type"], order_by="holiday_date asc"):
             holidays.append(dict(row, company=item.company, holiday_list=item.holiday_list_name))
@@ -55,7 +56,7 @@ def get_holidays(month=None, company=None):
 
 
 def display_status(record, checkin, request=None, leave=None, off_day=None, scheduled=True):
-    # Rest-day classification stays on Attendance HRO for benefits/payroll. This
+    # Rest-day classification stays on Attendance for benefits/payroll. This
     # dashboard reports presence separately when there is evidence of work.
     if record and record.attendance_status in {"Weekly Off", "Holiday HRO"}:
         if flt(record.working_hours) > 0:
@@ -107,19 +108,19 @@ def get_attendance(company=None, date=None):
     filters = {"status": ["in", ["Active", "On Leave"]], "current_company_joining_date": ["<=", day]}
     if company:
         filters["company"] = company
-    employees = frappe.get_all("Employee HRO", filters=filters,
+    employees = employee_gateway.get_all("Employee HRO", filters=filters,
         fields=["name", "full_name", "employee_code", "company", "department", "last_working_date"], order_by="full_name asc")
     department_ids = sorted({employee.department for employee in employees if employee.department})
     departments = {
         row.name: row.department_name
-        for row in frappe.get_all("Department HRO", filters={"name": ["in", department_ids]},
+        for row in employee_gateway.get_all("Department", filters={"name": ["in", department_ids]},
                                   fields=["name", "department_name"])
     } if department_ids else {}
     scoped = {"company": company} if company else {}
-    records = {r.employee: r for r in frappe.get_all("Attendance HRO",
+    records = {r.employee: r for r in employee_gateway.get_all("Attendance",
         filters=dict(scoped, attendance_date=day),
         fields=["name", "employee", "attendance_status", "source", "processing_status", "working_hours", "shift_type", "regularization_request", "manual_in_time", "manual_out_time"])}
-    punches = frappe.get_all("Employee Checkin HRO", filters=dict(scoped,
+    punches = employee_gateway.get_all("Employee Checkin", filters=dict(scoped,
         time=["between", [str(day), str(add_days(day, 1))]]),
         fields=["employee", "time", "log_type"], order_by="time asc")
     first_punch = {}
@@ -130,7 +131,7 @@ def get_attendance(company=None, date=None):
                 first_punch.setdefault(punch.employee, punch.time)
             elif punch.log_type == "OUT":
                 last_out[punch.employee] = punch.time
-    corrections = {r.name: r for r in frappe.get_all("Attendance Regularization HRO",
+    corrections = {r.name: r for r in employee_gateway.get_all("Attendance Regularization",
         filters=dict(scoped, attendance_date=day, status="Applied"),
         fields=["name", "employee", "status", "applied_attendance", "requested_in_time", "requested_out_time"])}
     rows = []
@@ -139,11 +140,11 @@ def get_attendance(company=None, date=None):
     for employee in employees:
         if employee.last_working_date and getdate(employee.last_working_date) < day:
             continue
-        assignment = _effective_assignment("Work Schedule Assignment HRO", employee.name, employee.company, day)
+        assignment = _effective_assignment("Work Schedule Assignment", employee.name, employee.company, day)
         off_day, schedule_day = None, None
         if assignment:
             if assignment.work_schedule not in schedules:
-                schedules[assignment.work_schedule] = frappe.get_doc("Work Schedule HRO", assignment.work_schedule)
+                schedules[assignment.work_schedule] = employee_gateway.get_doc("Work Schedule", assignment.work_schedule)
             schedule = schedules[assignment.work_schedule]
             schedule_day = _schedule_day(schedule, assignment.from_date, day)
             if _is_holiday(schedule.holiday_list, day):
@@ -151,10 +152,10 @@ def get_attendance(company=None, date=None):
             elif schedule_day and not schedule_day.is_working_day:
                 off_day = "Weekly Off"
         record = records.get(employee.name)
-        shift_assignment = _effective_assignment("Shift Assignment HRO", employee.name, employee.company, day)
+        shift_assignment = _effective_assignment("Shift Assignment", employee.name, employee.company, day)
         shift_name = (shift_assignment.shift_type if shift_assignment else None) or (record.shift_type if record else None)
         if shift_name and shift_name not in shifts:
-            shifts[shift_name] = frappe.db.get_value("Shift Type HRO", shift_name, ["shift_name", "start_time", "end_time"], as_dict=True)
+            shifts[shift_name] = employee_gateway.get_value("Shift Type", shift_name, ["shift_name", "start_time", "end_time"], as_dict=True)
         shift = shifts.get(shift_name)
         checkin = first_punch.get(employee.name)
         status = display_status(record, checkin,
@@ -189,30 +190,30 @@ def get_pending_tasks(company):
     """Use the same permission-aware filters for the count and its destination list."""
     approval = {"status": "Pending Approval"}
     definitions = [
-        ("Leave Application HRO", "Leave requests", "Approvals", "Review and approve employee leave", approval),
-        ("Attendance Regularization HRO", "Attendance HRO corrections", "Approvals", "Review missed or incorrect punches", approval),
-        ("Attendance Request HRO", "Work arrangements", "Approvals", "Review work from home and on-duty requests", approval),
-        ("Comp Off Request HRO", "Comp-off / holiday work", "Approvals", "Review extra-work benefit requests", approval),
-        ("Employee Profile Change Request HRO", "Profile changes", "Approvals", "Review employee detail changes", {"status": "Pending Review"}),
-        ("Salary Structure Assignment HRO", "Salary assignments", "Approvals", "Approve proposed employee salaries", approval),
-        ("Payroll Variable Input HRO", "Salary adjustments", "Approvals", "Approve additional earnings or deductions", approval),
-        ("Payroll Tax Declaration HRO", "Tax declarations", "Approvals", "Review employee tax declarations", approval),
-        ("Payroll Rule HRO", "Payroll rules", "Approvals", "Review proposed calculation rules", approval),
-        ("Employee Profile Change Request HRO", "Apply approved profile changes", "Follow-up work", "Update employee details and mark the request Applied", {"status": "Approved"}),
-        ("Attendance Regularization HRO", "Apply approved corrections", "Follow-up work", "Complete approved attendance corrections", {"status": "Approved"}),
-        ("Attendance Request HRO", "Apply approved work arrangements", "Follow-up work", "Complete approved attendance requests", {"status": "Approved"}),
-        ("Leave Balance Adjustment HRO", "Leave balance corrections", "Follow-up work", "Review draft balance adjustments", {"status": "Draft"}),
-        ("Attendance HRO", "Attendance HRO issues", "Follow-up work", "Resolve daily attendance exceptions", {"processing_status": "Exception"}),
-        ("Attendance Period HRO", "Attendance HRO periods to close", "Follow-up work", "Process and close completed attendance periods", {"status": ["in", ["Open", "Reopened"]], "to_date": ["<", today()]}),
-        ("Employee Exit HRO", "Employee HRO exits & settlement", "Follow-up work", "Complete clearance, settlement and payment", {"status": ["in", ["Draft", "Clearance In Progress", "Cleared", "Settlement Approved"]]}),
-        ("Payroll Entry HRO", "Payroll to complete", "Follow-up work", "Continue payroll review, submission or payment", {"status": ["in", ["Draft", "Calculated", "Generated", "Reviewed", "Approved", "Submitted"]]}),
+        ("Leave Application", "Leave requests", "Approvals", "Review and approve employee leave", approval),
+        ("Attendance Regularization", "Attendance corrections", "Approvals", "Review missed or incorrect punches", approval),
+        ("Attendance Request", "Work arrangements", "Approvals", "Review work from home and on-duty requests", approval),
+        ("Holiday Work Request", "Comp-off / holiday work", "Approvals", "Review extra-work benefit requests", approval),
+        ("Employee Profile Change Request", "Profile changes", "Approvals", "Review employee detail changes", {"status": "Pending Review"}),
+        ("Salary Structure Assignment", "Salary assignments", "Approvals", "Approve proposed employee salaries", approval),
+        ("Additional Salary", "Salary adjustments", "Approvals", "Approve additional earnings or deductions", approval),
+        ("Payroll Tax Declaration", "Tax declarations", "Approvals", "Review employee tax declarations", approval),
+        ("Payroll Rule", "Payroll rules", "Approvals", "Review proposed calculation rules", approval),
+        ("Employee Profile Change Request", "Apply approved profile changes", "Follow-up work", "Update employee details and mark the request Applied", {"status": "Approved"}),
+        ("Attendance Regularization", "Apply approved corrections", "Follow-up work", "Complete approved attendance corrections", {"status": "Approved"}),
+        ("Attendance Request", "Apply approved work arrangements", "Follow-up work", "Complete approved attendance requests", {"status": "Approved"}),
+        ("Leave Balance Adjustment", "Leave balance corrections", "Follow-up work", "Review draft balance adjustments", {"status": "Draft"}),
+        ("Attendance", "Attendance issues", "Follow-up work", "Resolve daily attendance exceptions", {"processing_status": "Exception"}),
+        ("Attendance Period", "Attendance periods to close", "Follow-up work", "Process and close completed attendance periods", {"status": ["in", ["Open", "Reopened"]], "to_date": ["<", today()]}),
+        ("Employee Separation", "Employee HRO exits & settlement", "Follow-up work", "Complete clearance, settlement and payment", {"status": ["in", ["Draft", "Clearance In Progress", "Cleared", "Settlement Approved"]]}),
+        ("Payroll Entry", "Payroll to complete", "Follow-up work", "Continue payroll review, submission or payment", {"status": ["in", ["Draft", "Calculated", "Generated", "Reviewed", "Approved", "Submitted"]]}),
     ]
     tasks = []
     for doctype, label, group, hint, filters in definitions:
-        if not frappe.has_permission(doctype, "read"):
+        if not employee_gateway.has_permission(doctype, "read"):
             continue
         filters = dict(filters, company=company, docstatus=["<", 2])
-        result = frappe.get_list(doctype, filters=filters, fields=["count(name) as total"])
+        result = employee_gateway.get_list(doctype, filters=filters, fields=["count(name) as total"])
         tasks.append({"doctype": doctype, "label": label, "group": group, "hint": hint,
                       "count": int(result[0].total) if result else 0, "filters": filters})
     tasks.extend(_pending_employee_setup(company))
@@ -220,22 +221,22 @@ def get_pending_tasks(company):
 
 
 def _pending_employee_setup(company):
-    if not frappe.has_permission("Employee HRO", "read"):
+    if not employee_gateway.has_permission("Employee HRO", "read"):
         return []
-    people = frappe.get_list("Employee HRO", filters={"company": company, "status": ["in", ["Active", "On Leave"]]},
+    people = employee_gateway.get_list("Employee HRO", filters={"company": company, "status": ["in", ["Active", "On Leave"]]},
                              fields=["name", "current_company_joining_date", "last_working_date"], limit_page_length=0)
     people = [person for person in people if not person.last_working_date or getdate(person.last_working_date) >= getdate(today())]
     tasks = []
     for doctype, label, start, end, statuses in [
-        ("Work Schedule Assignment HRO", "Missing working days", "from_date", "to_date", ["Active"]),
-        ("Shift Assignment HRO", "Missing shift timings", "from_date", "to_date", ["Active"]),
-        ("Leave Policy Assignment HRO", "Missing leave policy", "from_date", "to_date", ["Active"]),
-        ("Salary Structure Assignment HRO", "Missing salary setup", "from_date", "to_date", ["Approved", "Active"]),
-        ("Employee Payroll Profile HRO", "Missing payment setup", "effective_from", "effective_to", ["Active"]),
+        ("Work Schedule Assignment", "Missing working days", "from_date", "to_date", ["Active"]),
+        ("Shift Assignment", "Missing shift timings", "from_date", "to_date", ["Active"]),
+        ("Leave Policy Assignment", "Missing leave policy", "from_date", "to_date", ["Active"]),
+        ("Salary Structure Assignment", "Missing salary setup", "from_date", "to_date", ["Approved", "Active"]),
+        ("Employee Payroll Profile", "Missing payment setup", "effective_from", "effective_to", ["Active"]),
     ]:
-        if not frappe.has_permission(doctype, "read"):
+        if not employee_gateway.has_permission(doctype, "read"):
             continue
-        assignments = frappe.get_list(doctype, filters={"company": company, "status": ["in", statuses], "docstatus": ["<", 2]},
+        assignments = employee_gateway.get_list(doctype, filters={"company": company, "status": ["in", statuses], "docstatus": 1 if doctype == "Shift Assignment" else ["<", 2]},
                                       fields=["employee", start, end], limit_page_length=0)
         by_employee = {}
         for row in assignments:
@@ -246,7 +247,7 @@ def _pending_employee_setup(company):
             if not any(row.get(start) and getdate(row[start]) <= day and (not row.get(end) or getdate(row[end]) >= day)
                        for row in by_employee.get(person.name, [])):
                 missing.append(person.name)
-        tasks.append({"doctype": "Employee HRO", "label": label, "group": "Employee HRO setup", "count": len(missing),
+        tasks.append({"doctype": "Employee", "label": label, "group": "Employee HRO setup", "count": len(missing),
                       "hint": "Open employees who need this assignment; checked for today or their joining date",
                       "filters": {"company": company, "name": ["in", missing or [""]]}})
     return tasks
@@ -255,21 +256,22 @@ def _pending_employee_setup(company):
 @frappe.whitelist()
 def get_onboarding_overview(employee):
     company = allowed_company()
-    person = frappe.get_doc("Employee HRO", employee)
+    person = employee_gateway.get_doc("Employee HRO", employee)
     person.check_permission("read")
     if person.company != company:
         frappe.throw(_("You can only view your assigned company."), frappe.PermissionError)
     day = max(getdate(today()), getdate(person.current_company_joining_date))
     steps = []
     for doctype, label, start_field, end_field, statuses in [
-        ("Work Schedule Assignment HRO", "Working days", "from_date", "to_date", ["Active"]),
-        ("Shift Assignment HRO", "Shift timings", "from_date", "to_date", ["Active"]),
-        ("Leave Policy Assignment HRO", "Leave policy", "from_date", "to_date", ["Active"]),
-        ("Salary Structure Assignment HRO", "Salary setup", "from_date", "to_date", ["Approved", "Active"]),
-        ("Employee Payroll Profile HRO", "Payment & deductions", "effective_from", "effective_to", ["Active"]),
+        ("Work Schedule Assignment", "Working days", "from_date", "to_date", ["Active"]),
+        ("Shift Assignment", "Shift timings", "from_date", "to_date", ["Active"]),
+        ("Leave Policy Assignment", "Leave policy", "from_date", "to_date", ["Active"]),
+        ("Salary Structure Assignment", "Salary setup", "from_date", "to_date", ["Approved", "Active"]),
+        ("Employee Payroll Profile", "Payment & deductions", "effective_from", "effective_to", ["Active"]),
     ]:
-        records = frappe.get_all(doctype, filters={"employee": employee, "company": company,
-            "status": ["in", statuses], start_field: ["<=", day]}, fields=["name", end_field])
+        records = employee_gateway.get_all(doctype, filters={"employee": employee, "company": company,
+            "status": ["in", statuses], start_field: ["<=", day],
+            **({"docstatus": 1} if doctype == "Shift Assignment" else {})}, fields=["name", end_field])
         complete = any(not row.get(end_field) or getdate(row.get(end_field)) >= day for row in records)
         steps.append({"doctype": doctype, "label": label, "complete": complete})
     return {"steps": steps, "date": day}

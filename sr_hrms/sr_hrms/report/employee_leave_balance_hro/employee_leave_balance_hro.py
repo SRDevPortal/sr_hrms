@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import frappe
+from sr_hrms.services import employee_gateway
 from sr_hrms.single_company import effective_roles
 from frappe import _
 from frappe.utils import getdate
@@ -25,8 +26,8 @@ def execute(filters=None):
     if filters.get("leave_type"):
         query_filters["leave_type"] = filters.leave_type
 
-    data = frappe.get_all(
-        "Leave Allocation HRO",
+    data = employee_gateway.get_all(
+        "Leave Allocation",
         filters=query_filters,
         fields=[
             "employee",
@@ -56,7 +57,7 @@ def _allowed_company(requested_company):
 
     company = get_user_company()
     if not company:
-        frappe.throw(_("Assign exactly one Company HRO User Permission before opening this report."))
+        frappe.throw(_("Assign exactly one Company User Permission before opening this report."))
     if requested_company and requested_company != company:
         frappe.throw(_("You can only view leave balances for {0}.").format(company), frappe.PermissionError)
     return company
@@ -68,22 +69,22 @@ def get_columns():
             "label": _("Employee HRO"),
             "fieldname": "employee",
             "fieldtype": "Link",
-            "options": "Employee HRO",
+            "options": "Employee",
             "width": 130,
         },
         {"label": _("Employee HRO Name"), "fieldname": "employee_name", "fieldtype": "Data", "width": 180},
         {
-            "label": _("Company HRO"),
+            "label": _("Company"),
             "fieldname": "company",
             "fieldtype": "Link",
-            "options": "Company HRO",
+            "options": "Company",
             "width": 150,
         },
         {
-            "label": _("Leave Type HRO"),
+            "label": _("Leave Type"),
             "fieldname": "leave_type",
             "fieldtype": "Link",
-            "options": "Leave Type HRO",
+            "options": "Leave Type",
             "width": 150,
         },
         {

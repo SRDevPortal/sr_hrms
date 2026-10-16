@@ -1,5 +1,5 @@
 // Employee HRO select access must not be expanded into access to private HR HRO fields.
-for (const doctype of ["Salary Structure Assignment HRO", "Payroll Variable Input HRO", "Employee Payroll Profile HRO", "Salary Slip HRO", "Payroll Tax Declaration HRO"]) {
+for (const doctype of ["Salary Structure Assignment", "Additional Salary", "Employee Payroll Profile", "Salary Slip", "Payroll Tax Declaration"]) {
   const populate = async (frm) => {
     if (!frm.is_new()) return;
     const employee = frm.doc.employee;
@@ -13,7 +13,7 @@ for (const doctype of ["Salary Structure Assignment HRO", "Payroll Variable Inpu
     });
     if (frm.doc.employee === employee) {
       const values = { company: message.company };
-      if (["Payroll Variable Input HRO", "Employee Payroll Profile HRO"].includes(frm.doctype)) {
+      if (["Additional Salary", "Employee Payroll Profile"].includes(frm.doctype)) {
         values.currency = message.currency;
       }
       if (frm.fields_dict.employee_name) values.employee_name = message.employee_name;

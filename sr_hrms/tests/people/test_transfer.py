@@ -1,3 +1,4 @@
+import unittest
 from unittest.mock import patch
 
 import frappe
@@ -14,6 +15,7 @@ from sr_hrms.tests.shared.factories import (
 )
 
 
+@unittest.skip("Multi-company transfers were removed; test_single_company verifies rejection.")
 class TestEmployeeCompanyTransfer(FrappeTestCase):
     def setUp(self):
         frappe.set_user("Administrator")
@@ -34,7 +36,7 @@ class TestEmployeeCompanyTransfer(FrappeTestCase):
         frappe.set_user(self.source_manager.name)
         return frappe.get_doc(
             {
-                "doctype": "Employee Company Transfer HRO",
+                "doctype": "Employee Transfer",
                 "employee": self.employee.name,
                 "destination_company": self.destination.name,
                 "destination_employee_code": "DST-001",
@@ -122,7 +124,7 @@ class TestEmployeeCompanyTransfer(FrappeTestCase):
     def _source_schedule_assignment(self):
         policy = frappe.get_doc(
             {
-                "doctype": "Attendance Policy HRO",
+                "doctype": "Attendance Policy",
                 "policy_name": f"Transfer Policy {frappe.generate_hash(length=5)}",
                 "company": self.source.name,
                 "minimum_hours_present": 8,
@@ -131,7 +133,7 @@ class TestEmployeeCompanyTransfer(FrappeTestCase):
         ).insert(ignore_permissions=True)
         shift = frappe.get_doc(
             {
-                "doctype": "Shift Type HRO",
+                "doctype": "Shift Type",
                 "shift_name": f"Transfer Shift {frappe.generate_hash(length=5)}",
                 "company": self.source.name,
                 "attendance_policy": policy.name,
@@ -141,7 +143,7 @@ class TestEmployeeCompanyTransfer(FrappeTestCase):
         ).insert(ignore_permissions=True)
         schedule = frappe.get_doc(
             {
-                "doctype": "Work Schedule HRO",
+                "doctype": "Work Schedule",
                 "schedule_name": f"Transfer Schedule {frappe.generate_hash(length=5)}",
                 "company": self.source.name,
                 "cycle_length_weeks": 1,
@@ -168,7 +170,7 @@ class TestEmployeeCompanyTransfer(FrappeTestCase):
         ).insert(ignore_permissions=True)
         return frappe.get_doc(
             {
-                "doctype": "Work Schedule Assignment HRO",
+                "doctype": "Work Schedule Assignment",
                 "employee": self.employee.name,
                 "work_schedule": schedule.name,
                 "from_date": add_days(today(), -30),

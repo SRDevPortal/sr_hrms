@@ -1,5 +1,6 @@
 """Admin HRO-reviewed backfill of existing employee accounts."""
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe import _
 
 from sr_hrms.services.employee_login import provision_user_employee
@@ -35,9 +36,9 @@ def require_sync_admin():
 def preview():
     require_sync_admin()
     candidates = candidate_users()
-    users = frappe.get_all('User', filters={'name': ['in', candidates]},
+    users = employee_gateway.get_all('User', filters={'name': ['in', candidates]},
                            fields=['name', 'full_name'], order_by='name')
-    linked = set(frappe.get_all('Employee HRO', filters={'user_id': ['is', 'set']}, pluck='user_id'))
+    linked = set(employee_gateway.get_all('Employee HRO', filters={'user_id': ['is', 'set']}, pluck='user_id'))
     return {'users': [user for user in users if user.name not in linked],
             'already_linked': sum(user.name in linked for user in users)}
 
@@ -56,10 +57,10 @@ def sync(users):
         try:
             # Recheck eligibility under the same lock used by automatic onboarding.
             frappe.db.sql('SELECT name FROM `tabUser` WHERE name=%s FOR UPDATE', email)
-            if not frappe.db.exists('User', email):
+            if not employee_gateway.exists('User', email):
                 results.append({'user': email, 'status': 'skipped', 'reason': _('User no longer exists.')})
                 continue
-            user = frappe.get_doc('User', email)
+            user = employee_gateway.get_doc('User', email)
             if not eligible_user(user):
                 results.append({'user': email, 'status': 'skipped', 'reason': _('User is no longer eligible.')})
                 continue
@@ -67,10 +68,10 @@ def sync(users):
             if not user.hro_role:
                 user.hro_role = 'Employee HRO'
                 user.save(ignore_permissions=True)
-            if frappe.db.exists('Employee HRO', {'user_id': email}):
+            if employee_gateway.exists('Employee HRO', {'user_id': email}):
                 results.append({'user': email, 'status': 'skipped', 'reason': _('Already linked.')})
                 continue
-            existing = frappe.db.exists('Employee HRO', {'login_email': email})
+            existing = employee_gateway.exists('Employee HRO', {'login_email': email})
             employee = provision_user_employee(user)
             result = {'user': email, 'status': 'linked' if existing else 'created', 'employee': employee}
             if user.flags.get('hro_missing_photo'):

@@ -2,6 +2,7 @@
 import calendar
 
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe import _
 from frappe.utils import flt, getdate
 
@@ -11,14 +12,17 @@ BENEFITS = ("Comp-off leave", "Double pay")
 def eligible_off_day(employee, company, day, policy=None):
     """Resolve the actual assigned schedule, never assume Saturday/Sunday."""
     from sr_hrms.services.attendance.processor import _effective_assignment, _schedule_day, _is_holiday
-    assignment = _effective_assignment("Work Schedule Assignment HRO", employee, company, day)
+    assignment = _effective_assignment("Work Schedule Assignment", employee, company, day)
     if not assignment:
         return False
-    schedule = frappe.get_doc("Work Schedule HRO", assignment.work_schedule)
+    schedule = employee_gateway.get_doc("Work Schedule", assignment.work_schedule)
     row = _schedule_day(schedule, assignment.from_date, getdate(day))
-    holiday = _is_holiday(schedule.holiday_list, getdate(day))
-    weekly_off = row and not row.is_working_day
-    special = policy and str(getdate(day)) in (policy.special_dates or "").splitlines()
+    event = work_event(employee, company, day)
+    holiday = event == 'Holiday'
+    weekly_off = event == 'Weekly Off'
+    special = policy and str(getdate(day)) in {
+        value.strip() for value in (policy.special_dates or "").splitlines() if value.strip()
+    }
     return bool(special or (holiday and (not policy or policy.eligible_holidays))
                 or (weekly_off and (not policy or policy.eligible_weekly_offs)))
 
@@ -43,15 +47,18 @@ def sync_attendance_benefit(attendance):
     days = 1 if hours >= policy.full_day_hours else .5 if hours >= policy.half_day_hours else 0
     if not days:
         return
-    frappe.get_doc("Employee HRO", attendance.employee, for_update=True)
-    if frappe.db.exists("Comp Off Request HRO", {"employee": attendance.employee,
+    if benefit_for(attendance.company, attendance.attendance_status,
+                   attendance.attendance_date, attendance.employee) == 'No benefit':
+        return
+    employee_gateway.get_doc("Employee HRO", attendance.employee, for_update=True)
+    if employee_gateway.exists("Holiday Work Request", {"employee": attendance.employee,
             "company": attendance.company, "work_date": attendance.attendance_date}):
         return
     user = frappe.session.user
     try:
         # The published admin policy authorizes this service, including scheduled jobs.
         frappe.set_user("Administrator")
-        request = frappe.get_doc(dict(doctype="Comp Off Request HRO", employee=attendance.employee,
+        request = employee_gateway.get_doc(dict(doctype="Holiday Work Request", employee=attendance.employee,
             work_date=attendance.attendance_date, comp_off_days=days,
             reason=f"Recorded attendance {attendance.name}: {hours:g} worked hours; policy {policy.name}"))
         request.flags.from_recorded_attendance = True
@@ -70,19 +77,45 @@ def leave_balance(employee):
     from sr_hrms.services.payroll import get_comp_off_summary, comp_off_credit_order
     if not can_submit_employee_request(employee):
         frappe.throw(_("You cannot view this employee's comp-off balance."), frappe.PermissionError)
-    company = frappe.db.get_value("Employee HRO", employee, "company")
+    company = employee_gateway.get_value("Employee HRO", employee, "company")
     summary = get_comp_off_summary(employee, company)
     available = sorted([c for c in summary.credits if c.balance > 0], key=comp_off_credit_order)
     return dict(balance=summary.balance, used=summary.used, reserved=summary.reserved,
                 expired=summary.expired, next_expiry=available[0] if available else None)
 
 
-def benefit_for(company, attendance_status, work_date=None):
+def work_event(employee, company, day):
+    """A public/company holiday takes precedence over a simultaneous weekly off."""
+    from sr_hrms.services.attendance.processor import _effective_assignment, _schedule_day, _is_holiday
+    assignment = _effective_assignment('Work Schedule Assignment', employee, company, day)
+    if assignment:
+        schedule = employee_gateway.get_doc('Work Schedule', assignment.work_schedule)
+        if _is_holiday(schedule.holiday_list, getdate(day)):
+            weekly = employee_gateway.get_value('Holiday',
+                {'parent': schedule.holiday_list, 'holiday_date': getdate(day)}, 'weekly_off')
+            return 'Weekly Off' if weekly else 'Holiday'
+        row = _schedule_day(schedule, assignment.from_date, getdate(day))
+        if row and not row.is_working_day:
+            return 'Weekly Off'
+    return 'Additional Date'
+
+
+def resolved_benefit(company, attendance_status, work_date=None, employee=None):
     from sr_hrms.services.hr_policy import policy_for
+    from sr_hrms.services.hr_policy import compensation_rule
     from frappe.utils import today
     policy = policy_for(company, work_date or today())
-    if policy: return policy.comp_off_benefit
-    return frappe.db.get_value("Company HRO", company, "off_day_work_benefit") or BENEFITS[0]
+    event = (work_event(employee, company, work_date or today()) if employee else
+             'Holiday' if attendance_status in ('Holiday', 'Holiday HRO') else 'Weekly Off')
+    employment = employee_gateway.get_value('Employee HRO', employee, 'employment_type') if employee else None
+    fallback = (employee_gateway.get_value('Company', company, 'off_day_work_benefit') or BENEFITS[0]) if not policy else BENEFITS[0]
+    result = compensation_rule(policy, event, employment, fallback)
+    result.update(event=event, employment_type=employment)
+    return result
+
+
+def benefit_for(company, attendance_status, work_date=None, employee=None):
+    return resolved_benefit(company, attendance_status, work_date, employee).benefit
 
 
 def extra_pay(monthly_gross, work_date, days):
@@ -92,8 +125,8 @@ def extra_pay(monthly_gross, work_date, days):
 
 def active_slip(request_name, exclude=None):
     return frappe.db.sql("""
-        SELECT s.name FROM `tabSalary Slip HRO` s
-        JOIN `tabSalary Slip Component HRO` c ON c.parent=s.name AND c.parenttype='Salary Slip HRO'
+        SELECT s.name FROM `tabSalary Slip` s
+        JOIN `tabSalary Detail` c ON c.parent=s.name AND c.parenttype='Salary Slip'
         WHERE c.holiday_work_request=%s AND s.status!='Cancelled' AND s.name!=%s
         LIMIT 1 FOR UPDATE
     """, (request_name, exclude or ""))
@@ -101,8 +134,8 @@ def active_slip(request_name, exclude=None):
 
 def add_double_pay(doc):
     # Lock the same employee as approval/cancellation to prevent double consumption.
-    frappe.get_doc("Employee HRO", doc.employee, for_update=True)
-    requests = frappe.get_all("Comp Off Request HRO", filters={
+    employee_gateway.get_doc("Employee HRO", doc.employee, for_update=True)
+    requests = employee_gateway.get_all("Holiday Work Request", filters={
         "employee": doc.employee, "company": doc.company, "status": "Approved",
         "benefit_type": "Double pay", "work_date": ["<=", doc.end_date],
     }, fields=["name", "work_date", "extra_pay_amount"], order_by="work_date asc")
@@ -116,11 +149,11 @@ def add_double_pay(doc):
         if active_slip(request.name, doc.name):
             continue
         component_name = "Holiday HRO / Weekly-off Extra Pay"
-        component = frappe.db.get_value("Salary Component HRO", {
+        component = employee_gateway.get_value("Salary Component", {
             "company": doc.company, "component_name": component_name,
         }, "name")
         if not component:
-            component = frappe.get_doc({"doctype": "Salary Component HRO", "company": doc.company,
+            component = employee_gateway.get_doc({"doctype": "Salary Component", "company": doc.company,
                 "component_name": component_name, "component_type": "Earning",
                 "payroll_category": "Earning", "affects_gross": 1,
                 "affects_net_pay": 1, "is_taxable": 1}).insert(ignore_permissions=True).name
@@ -131,7 +164,8 @@ def add_double_pay(doc):
             "monthly_amount": amount, "amount": amount, "depends_on_payment_days": 0,
             "is_taxable": 1, "affects_gross": 1, "affects_net_pay": 1,
             "holiday_work_request": request.name,
-            "calculation_explanation": _("One additional daily wage for {0}; normal holiday pay is included in monthly salary.").format(request.work_date),
+            "calculation_explanation": employee_gateway.get_value('Holiday Work Request', request.name,
+                'benefit_calculation') or _("One additional daily wage for {0}; normal holiday pay is included in monthly salary.").format(request.work_date),
         })
         total += amount
     return flt(total, 2)

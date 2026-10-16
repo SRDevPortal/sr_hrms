@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe import _
 from frappe.utils import validate_email_address
 from sr_hrms.single_company import company, is_admin, require_admin, _employee_onboarding_user, _employee_sync_user
@@ -19,6 +20,9 @@ def provision_user_employee(user, method=None):
     invent employment details, or turn administrative accounts into staff.
     User and Employee HRO are saved in the same transaction.
     """
+    from sr_hrms.single_company import _native_employee_login
+    if _native_employee_login.get() == user.name:
+        return  # The native controller is linking this account in this transaction.
     configured = company()
     if (not configured or user.name in {'Administrator', 'Guest'}
             or user.get('hro_role') != 'Employee HRO' or not user.enabled
@@ -28,22 +32,22 @@ def provision_user_employee(user, method=None):
     if "System Manager" not in frappe.get_roles() and not hr_sync:
         require_admin()
     frappe.db.sql('SELECT name FROM `tabUser` WHERE name=%s FOR UPDATE', user.name)
-    existing = frappe.db.get_value('Employee HRO', {'user_id': user.name}, ['name', 'company'], as_dict=True)
+    existing = employee_gateway.get_value('Employee HRO', {'user_id': user.name}, ['name', 'company'], as_dict=True)
     if existing:
         if existing.company != configured:
             frappe.throw(_('This User is already linked to an Employee HRO in another company.'))
         return existing.name
-    candidates = frappe.get_all('Employee HRO', filters={'login_email': user.name},
+    candidates = employee_gateway.get_all('Employee HRO', filters={'login_email': user.name},
                                  fields=['name', 'company', 'user_id'])
     if candidates:
         if len(candidates) != 1 or candidates[0].company != configured or candidates[0].user_id:
             frappe.throw(_('Review the existing Employee HRO login mapping before creating this User.'))
-        employee = frappe.get_doc('Employee HRO', candidates[0].name)
+        employee = employee_gateway.get_doc('Employee HRO', candidates[0].name)
         employee.user_id = user.name
         employee.save(ignore_permissions=True)
         return employee.name
     from frappe.model.naming import make_autoname
-    employee = frappe.get_doc({
+    employee = employee_gateway.get_doc({
         'doctype': 'Employee HRO', 'company': configured,
         'employee_code': make_autoname('AUTO-EMP-.#####'),
         'status': 'Pending Onboarding', 'first_name': user.first_name,
@@ -87,11 +91,11 @@ def _check_existing_login(employee):
     email = employee.login_email
     if email in {'administrator', 'guest'}:
         frappe.throw(_('System accounts cannot be linked to employees.'), frappe.PermissionError)
-    if frappe.db.exists('Employee HRO', {'user_id':email, 'name':['!=',employee.name or '']}):
+    if employee_gateway.exists('Employee HRO', {'user_id':email, 'name':['!=',employee.name or '']}):
         frappe.throw(_('This login email is already linked to another employee.'))
-    if not frappe.db.exists('User', email):
+    if not employee_gateway.exists('User', email):
         return None
-    user = frappe.get_doc('User', email)
+    user = employee_gateway.get_doc('User', email)
     if not user.enabled:
         frappe.throw(_('This login is disabled. Ask Admin HRO to review it before linking.'))
     allowed = {'Employee HRO', 'HR HRO', 'Admin HRO'} if is_admin() else {'Employee HRO'}
@@ -110,7 +114,7 @@ def provision_employee_login(employee):
     frappe.db.sql('SELECT name FROM `tabUser` WHERE name=%s FOR UPDATE', employee.login_email)
     user = _check_existing_login(employee)
     if not user:
-        user = frappe.get_doc({'doctype':'User', 'email':employee.login_email,
+        user = employee_gateway.get_doc({'doctype':'User', 'email':employee.login_email,
             'first_name':employee.first_name, 'last_name':employee.last_name or '',
             'enabled':int(employee.status in {'Active','On Leave'}),
             'hro_role':'Employee HRO', 'roles':[{'role':'Employee HRO'}],

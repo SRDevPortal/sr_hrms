@@ -1,0 +1,51 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "transaction_id",
+  "biometric_user_id",
+  "punch_time",
+  "error_type",
+  "error_message"
+ ],
+ "fields": [
+  {
+   "fieldname": "transaction_id",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Transaction ID"
+  },
+  {
+   "fieldname": "biometric_user_id",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Biometric User ID"
+  },
+  {
+   "fieldname": "punch_time",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Punch Time"
+  },
+  {
+   "fieldname": "error_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Error Type",
+   "options": "Invalid Payload\nUnknown Employee\nDuplicate\nValidation Error\nOther",
+   "reqd": 1
+  },
+  {
+   "fieldname": "error_message",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "Error Message",
+   "reqd": 1
+  }
+ ],
+ "istable": 1,
+ "module": "SR HRMS",
+ "name": "Device Sync Error"
+}

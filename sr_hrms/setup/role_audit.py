@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 
 import frappe
+from sr_hrms.services import employee_gateway
 from frappe.desk.desktop import get_desktop_page, get_workspace_sidebar_items
 from frappe.desk.form.load import getdoc, getdoctype
 
@@ -36,20 +37,20 @@ def run_role_audit():
     workspace_names = {
         json.loads(path.read_text())["name"] for path in (root / "workspace").glob("*/*.json")
     }
-    missing = [user for user in DEMO_ROLES.values() if not frappe.db.exists("User", user)]
+    missing = [user for user in DEMO_ROLES.values() if not employee_gateway.exists("User", user)]
     if missing:
         frappe.throw("Seed demo data before running the role audit.")
     original_user = frappe.session.user
     roles = dict(DEMO_ROLES)
     temporary_users = []
-    company = frappe.db.get_value("User Permission", {"user": DEMO_ROLES["HR Manager HRO (Acme)"],
-                                                     "allow": "Company HRO"}, "for_value")
+    company = employee_gateway.get_value("User Permission", {"user": DEMO_ROLES["HR Manager HRO (Acme)"],
+                                                     "allow": "Company"}, "for_value")
     for role in ("Accounts Manager HRO", "Accounts User HRO"):
-        account = frappe.get_doc({"doctype": "User", "email": f"role-audit-{frappe.generate_hash(length=12)}@example.invalid",
+        account = employee_gateway.get_doc({"doctype": "User", "email": f"role-audit-{frappe.generate_hash(length=12)}@example.invalid",
                                   "first_name": role, "user_type": "System User", "enabled": 1,
                                   "send_welcome_email": 0}).insert(ignore_permissions=True)
         account.add_roles(role)
-        frappe.get_doc({"doctype": "User Permission", "user": account.name, "allow": "Company HRO",
+        employee_gateway.get_doc({"doctype": "User Permission", "user": account.name, "allow": "Company",
                         "for_value": company, "apply_to_all_doctypes": 1}).insert(ignore_permissions=True)
         roles[role] = account.name
         temporary_users.append(account.name)
@@ -71,8 +72,8 @@ def run_role_audit():
             except Exception as exc:
                 report["errors"].append({"role": role, "page": "Workspace", "error": str(exc)})
             for doctype in doctypes:
-                page = {"can_read": bool(frappe.has_permission(doctype, "read")),
-                        "can_create": bool(frappe.has_permission(doctype, "create"))}
+                page = {"can_read": bool(employee_gateway.has_permission(doctype, "read")),
+                        "can_create": bool(employee_gateway.has_permission(doctype, "create"))}
                 result["pages"][doctype] = page
                 if not page["can_read"]:
                     page["status"] = "restricted"
@@ -81,7 +82,7 @@ def run_role_audit():
                     frappe.local.response = frappe._dict(docs=[])
                     getdoctype(doctype)
                     page["metadata_loaded"] = True
-                    rows = frappe.get_list(doctype, fields=["name"], limit_page_length=3)
+                    rows = employee_gateway.get_list(doctype, fields=["name"], limit_page_length=3)
                     page["sampled_forms"] = len(rows)
                     for row in rows:
                         frappe.local.response = frappe._dict(docs=[])

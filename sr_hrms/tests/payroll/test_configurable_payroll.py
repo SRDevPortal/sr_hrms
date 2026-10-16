@@ -1,6 +1,7 @@
 import json
 
 import frappe
+from sr_hrms.services import employee_gateway
 from sr_hrms.tests.shared.base import FrappeTestCase
 from frappe.utils import add_days, get_first_day, today
 
@@ -20,9 +21,9 @@ class TestConfigurablePayroll(FrappeTestCase):
         self.effective_from = get_first_day(today())
 
     def _component(self, label, abbreviation, component_type="Earning"):
-        return frappe.get_doc(
+        return employee_gateway.get_doc(
             {
-                "doctype": "Salary Component HRO",
+                "doctype": "Salary Component",
                 "company": self.company.name,
                 "component_name": f"{label} {frappe.generate_hash(length=5)}",
                 "component_type": component_type,
@@ -31,10 +32,10 @@ class TestConfigurablePayroll(FrappeTestCase):
         ).insert(ignore_permissions=True)
 
     def _rule(self, component, formula, effective_from=None, effective_to=None, parameters=None):
-        category = "Employee Deduction" if component.component_type == "Deduction" else "Earning"
-        rule = frappe.get_doc(
+        category = "Employee Deduction" if component.type == "Deduction" else "Earning"
+        rule = employee_gateway.get_doc(
             {
-                "doctype": "Payroll Rule HRO",
+                "doctype": "Payroll Rule",
                 "rule_name": f"Rule {frappe.generate_hash(length=5)}",
                 "company": self.company.name,
                 "salary_component": component.name,
@@ -43,7 +44,7 @@ class TestConfigurablePayroll(FrappeTestCase):
                 "effective_to": effective_to,
                 "calculation_method": "Formula",
                 "formula": formula,
-                "proration_method": "Attendance HRO",
+                "proration_method": "Attendance",
                 "change_reason": "Automated test rule",
             }
         )
@@ -70,12 +71,12 @@ class TestConfigurablePayroll(FrappeTestCase):
         result = create_india_payroll_template(self.company.name, self.effective_from)
         self.assertEqual(len(result["components"]), 22)
         self.assertGreaterEqual(len(result["rules"]), 22)
-        statuses = frappe.get_all("Payroll Rule HRO", filters={"name": ["in", result["rules"]]}, pluck="status")
+        statuses = employee_gateway.get_all("Payroll Rule", filters={"name": ["in", result["rules"]]}, pluck="status")
         self.assertEqual(set(statuses), {"Draft"})
-        pf_rule = frappe.get_doc(
-            "Payroll Rule HRO",
-            frappe.db.get_value(
-                "Payroll Rule HRO", {"company": self.company.name, "template_code": "EPF_EMPLOYEE"}
+        pf_rule = employee_gateway.get_doc(
+            "Payroll Rule",
+            employee_gateway.get_value(
+                "Payroll Rule", {"company": self.company.name, "template_code": "EPF_EMPLOYEE"}
             ),
         )
         self.assertEqual(
@@ -83,11 +84,11 @@ class TestConfigurablePayroll(FrappeTestCase):
         )
         self.assertIn("epfindia.gov.in", pf_rule.statutory_reference)
         for rule_name in result["rules"]:
-            rule = frappe.get_doc("Payroll Rule HRO", rule_name)
+            rule = employee_gateway.get_doc("Payroll Rule", rule_name)
             rule.submit_for_approval()
             rule.approve()
         self.assertEqual(
-            set(frappe.get_all("Payroll Rule HRO", filters={"name": ["in", result["rules"]]}, pluck="status")),
+            set(employee_gateway.get_all("Payroll Rule", filters={"name": ["in", result["rules"]]}, pluck="status")),
             {"Approved"},
         )
 

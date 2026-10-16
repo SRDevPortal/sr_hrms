@@ -1,0 +1,107 @@
+{
+ "doctype": "DocType",
+ "name": "HR Email Settings",
+ "module": "SR HRMS",
+ "issingle": 1,
+ "track_changes": 1,
+ "field_order": [
+  "branding",
+  "brand_name",
+  "subtitle",
+  "header_color",
+  "signature",
+  "footer",
+  "onboarding",
+  "onboarding_subject",
+  "onboarding_body",
+  "help"
+ ],
+ "fields": [
+  {
+   "fieldname": "branding",
+   "fieldtype": "Section Break",
+   "label": "Email Branding"
+  },
+  {
+   "fieldname": "brand_name",
+   "fieldtype": "Data",
+   "label": "Brand Name",
+   "description": "Leave blank to use your company name."
+  },
+  {
+   "fieldname": "subtitle",
+   "fieldtype": "Data",
+   "label": "Header Subtitle",
+   "default": "People & HR HRO"
+  },
+  {
+   "fieldname": "header_color",
+   "fieldtype": "Color",
+   "label": "Header Color",
+   "default": "#16345c"
+  },
+  {
+   "fieldname": "signature",
+   "fieldtype": "Small Text",
+   "label": "Signature",
+   "default": "{company} HR HRO Team"
+  },
+  {
+   "fieldname": "footer",
+   "fieldtype": "Small Text",
+   "label": "Footer",
+   "default": "Sent by {company} SR HRMS. For questions, contact your HR HRO team."
+  },
+  {
+   "fieldname": "onboarding",
+   "fieldtype": "Section Break",
+   "label": "Account Creation / Onboarding Email"
+  },
+  {
+   "fieldname": "onboarding_subject",
+   "fieldtype": "Data",
+   "label": "Onboarding Subject",
+   "default": "Welcome to {company}, {employee_name}!",
+   "reqd": 1
+  },
+  {
+   "fieldname": "onboarding_body",
+   "fieldtype": "Text",
+   "label": "Onboarding Message",
+   "default": "Welcome to {company}! Your SR HRMS account is ready.\nEmployee: {employee_name}\nLogin: {login_email}\nJoining date: {joining_date}\nGet your initial login details from HR HRO.\nReview your personal details and upload the requested documents.\nCheck your work schedule, leave balance and company holidays.\nContact HR HRO if you need help.",
+   "reqd": 1,
+   "description": "Plain text; each line is a paragraph. Supported placeholders: {company}, {employee_name}, {login_email}, {joining_date}. Passwords are never included."
+  },
+  {
+   "fieldname": "help",
+   "fieldtype": "HTML",
+   "options": "<p>Changes apply to newly generated emails. Already queued/sent messages are unchanged. Other notification messages retain their workflow details and use this branding. Save before previewing.</p>"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Admin HRO",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "import": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "select": 1
+  },
+  {
+   "role": "HR HRO",
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1
+  }
+ ]
+}

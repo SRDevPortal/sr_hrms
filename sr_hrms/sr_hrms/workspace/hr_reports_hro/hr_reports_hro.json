@@ -1,7 +1,7 @@
 {
  "app": "sr_hrms",
  "charts": [],
- "content": "[{\"id\": \"reports-header\", \"type\": \"header\", \"data\": {\"text\": \"<b>HR Reports HRO</b>\", \"col\": 12}}, {\"id\": \"reports-help\", \"type\": \"paragraph\", \"data\": {\"text\": \"Use operational reports for decisions. Open raw ledgers or processing logs only when an audit or investigation requires them.\", \"col\": 12}}, {\"id\": \"reports-spacer\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"leave-report-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee Leave Balance HRO\", \"col\": 6}}, {\"id\": \"payroll-report-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payroll Readiness HRO\", \"col\": 6}}, {\"id\": \"reports-spacer-2\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"operational-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Operational reports\", \"col\": 6}}, {\"id\": \"audit-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Audit records\", \"col\": 6}}]",
+ "content": "[{\"id\": \"reports-header\", \"type\": \"header\", \"data\": {\"text\": \"<b>HR Reports </b>\", \"col\": 12}}, {\"id\": \"reports-help\", \"type\": \"paragraph\", \"data\": {\"text\": \"Use operational reports for decisions. Open raw ledgers or processing logs only when an audit or investigation requires them.\", \"col\": 12}}, {\"id\": \"reports-spacer\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"leave-report-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee Leave Balance\", \"col\": 6}}, {\"id\": \"payroll-report-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payroll Readiness\", \"col\": 6}}, {\"id\": \"reports-spacer-2\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"operational-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Operational reports\", \"col\": 6}}, {\"id\": \"audit-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Audit records\", \"col\": 6}}]",
  "custom_blocks": [],
  "docstatus": 0,
  "doctype": "Workspace",
@@ -23,7 +23,7 @@
   {
    "hidden": 0,
    "is_query_report": 1,
-   "label": "Employee Leave Balance HRO",
+   "label": "Employee Leave Balance",
    "link_count": 0,
    "link_to": "Employee Leave Balance HRO",
    "link_type": "Report",
@@ -33,7 +33,7 @@
   {
    "hidden": 0,
    "is_query_report": 1,
-   "label": "Payroll Readiness HRO",
+   "label": "Payroll Readiness",
    "link_count": 0,
    "link_to": "Payroll Readiness HRO",
    "link_type": "Report",
@@ -54,7 +54,7 @@
    "is_query_report": 0,
    "label": "Leave Ledger Entries",
    "link_count": 0,
-   "link_to": "Leave Ledger Entry HRO",
+   "link_to": "Leave Ledger Entry",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -64,7 +64,7 @@
    "is_query_report": 0,
    "label": "Comp Off Ledger Entries",
    "link_count": 0,
-   "link_to": "Comp Off Ledger Entry HRO",
+   "link_to": "Comp Off Ledger Entry",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -72,9 +72,9 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Attendance HRO Processing Logs",
+   "label": "Attendance Processing Logs",
    "link_count": 0,
-   "link_to": "Attendance Processing Log HRO",
+   "link_to": "Attendance Processing Log",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -84,7 +84,7 @@
    "is_query_report": 0,
    "label": "Device Sync Logs",
    "link_count": 0,
-   "link_to": "Device Sync Log HRO",
+   "link_to": "Device Sync Log",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -109,16 +109,16 @@
  "shortcuts": [
   {
    "color": "Blue",
-   "label": "Employee Leave Balance HRO",
+   "label": "Employee Leave Balance",
    "link_to": "Employee Leave Balance HRO",
-   "report_ref_doctype": "Leave Allocation HRO",
+   "report_ref_doctype": "Leave Allocation",
    "type": "Report"
   },
   {
    "color": "Green",
-   "label": "Payroll Readiness HRO",
+   "label": "Payroll Readiness",
    "link_to": "Payroll Readiness HRO",
-   "report_ref_doctype": "Payroll Entry HRO",
+   "report_ref_doctype": "Payroll Entry",
    "type": "Report"
   }
  ],

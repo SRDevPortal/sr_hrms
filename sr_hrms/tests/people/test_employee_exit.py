@@ -1,4 +1,5 @@
 import frappe
+from sr_hrms.services import employee_gateway
 from sr_hrms.tests.shared.base import FrappeTestCase
 from frappe.utils import add_days, today
 
@@ -11,7 +12,7 @@ class TestEmployeeExit(FrappeTestCase):
         self.fixture = payroll_fixtures.TestPayroll(methodName="runTest")
         self.fixture.setUp()
         self.employee = self.fixture._employee_with_payroll()
-        self.exit = frappe.get_doc({"doctype": "Employee Exit HRO", "employee": self.employee.name,
+        self.exit = employee_gateway.get_doc({"doctype": "Employee Separation", "employee": self.employee.name,
             "last_working_date": add_days(self.fixture.period_start, 14), "reason": "Resignation"}).insert()
 
     def tearDown(self):
@@ -35,12 +36,12 @@ class TestEmployeeExit(FrappeTestCase):
         self.exit.append("settlement_items", {"description": "Outstanding advance", "category": "Deduction",
             "amount": 500, "notes": "Accounts ledger reconciliation."})
         self.exit.save()
-        return entry, frappe.get_doc("Salary Slip HRO", names[0])
+        return entry, employee_gateway.get_doc("Salary Slip", names[0])
 
     def test_clearance_is_required_and_last_working_date_is_set(self):
         self.assertEqual(len(self.exit.clearance_tasks), 5)
         self.exit.start_clearance()
-        self.assertEqual(str(frappe.db.get_value("Employee HRO", self.employee.name, "last_working_date")),
+        self.assertEqual(str(employee_gateway.get_value("Employee HRO", self.employee.name, "last_working_date")),
                          str(self.exit.last_working_date))
         with self.assertRaises(frappe.ValidationError):
             self.exit.finish_clearance()
@@ -56,7 +57,7 @@ class TestEmployeeExit(FrappeTestCase):
             entry.reverse_payroll("Cannot reverse settled salary")
         self.exit.complete_exit("BANK-TEST-123", today())
         self.assertEqual(self.exit.status, "Completed")
-        self.assertEqual(frappe.db.get_value("Employee HRO", self.employee.name, "status"), "Exited")
+        self.assertEqual(employee_gateway.get_value("Employee HRO", self.employee.name, "status"), "Exited")
         with self.assertRaises(frappe.ValidationError):
             self.exit.complete_exit("DUPLICATE", today())
         self.exit.reason = "Edit approved details"
@@ -85,8 +86,8 @@ class TestEmployeeExit(FrappeTestCase):
         manager = create_user("HR Manager HRO")
         assign_company(manager, other)
         frappe.set_user(manager.name)
-        self.assertFalse(frappe.has_permission("Employee Exit HRO", "read", doc=self.exit))
-        self.assertEqual(frappe.get_list("Employee Exit HRO", filters={"name": self.exit.name}), [])
+        self.assertFalse(employee_gateway.has_permission("Employee Separation", "read", doc=self.exit))
+        self.assertEqual(employee_gateway.get_list("Employee Separation", filters={"name": self.exit.name}), [])
         with self.assertRaises(frappe.PermissionError):
             self.exit.start_clearance()
         frappe.set_user("Administrator")

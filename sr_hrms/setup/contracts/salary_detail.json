@@ -1,0 +1,182 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "salary_component",
+  "component_type",
+  "rule_mode",
+  "amount",
+  "formula",
+  "depends_on_payment_days",
+  "is_taxable",
+  "component_name",
+  "payroll_category",
+  "payroll_rule",
+  "monthly_amount",
+  "affects_gross",
+  "affects_net_pay",
+  "affects_ctc",
+  "calculation_explanation",
+  "rule_snapshot",
+  "holiday_work_request",
+  "leave_settlement"
+ ],
+ "fields": [
+  {
+   "fieldname": "salary_component",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Salary Component",
+   "options": "Salary Component",
+   "reqd": 1
+  },
+  {
+   "fieldname": "component_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Component Type",
+   "options": "Earning\nDeduction",
+   "reqd": 1,
+   "read_only_depends_on": "eval:['Salary Slip HRO','Salary Slip'].includes(doc.parenttype)",
+   "read_only": 0
+  },
+  {
+   "default": "Legacy Amount / Formula",
+   "fieldname": "rule_mode",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Calculation Source",
+   "options": "Legacy Amount / Formula\nApproved Payroll Rule",
+   "reqd": 1,
+   "depends_on": "eval:['Salary Structure HRO','Salary Structure'].includes(doc.parenttype)"
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Monthly Amount",
+   "read_only_depends_on": "eval:['Salary Slip HRO','Salary Slip'].includes(doc.parenttype)",
+   "read_only": 0
+  },
+  {
+   "fieldname": "formula",
+   "fieldtype": "Data",
+   "label": "Formula",
+   "read_only_depends_on": "eval:['Salary Slip HRO','Salary Slip'].includes(doc.parenttype)",
+   "read_only": 0
+  },
+  {
+   "default": "1",
+   "fieldname": "depends_on_payment_days",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Depends on Payment Days",
+   "read_only_depends_on": "eval:['Salary Slip HRO','Salary Slip'].includes(doc.parenttype)",
+   "read_only": 0
+  },
+  {
+   "default": "0",
+   "fieldname": "is_taxable",
+   "fieldtype": "Check",
+   "label": "Is Taxable",
+   "read_only_depends_on": "eval:['Salary Slip HRO','Salary Slip'].includes(doc.parenttype)",
+   "read_only": 0
+  },
+  {
+   "fieldname": "component_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Component Name",
+   "read_only": 1,
+   "depends_on": "eval:['Salary Slip HRO','Salary Slip'].includes(doc.parenttype)"
+  },
+  {
+   "fieldname": "payroll_category",
+   "fieldtype": "Data",
+   "label": "Payroll Category",
+   "read_only": 1,
+   "depends_on": "eval:['Salary Slip HRO','Salary Slip'].includes(doc.parenttype)"
+  },
+  {
+   "fieldname": "payroll_rule",
+   "fieldtype": "Link",
+   "label": "Payroll Rule",
+   "options": "Payroll Rule",
+   "read_only": 1,
+   "depends_on": "eval:['Salary Slip HRO','Salary Slip'].includes(doc.parenttype)"
+  },
+  {
+   "fieldname": "monthly_amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "Monthly Amount",
+   "read_only": 1,
+   "depends_on": "eval:['Salary Slip HRO','Salary Slip'].includes(doc.parenttype)"
+  },
+  {
+   "default": "0",
+   "fieldname": "affects_gross",
+   "fieldtype": "Check",
+   "label": "Affects Gross",
+   "read_only": 1,
+   "depends_on": "eval:['Salary Slip HRO','Salary Slip'].includes(doc.parenttype)"
+  },
+  {
+   "default": "0",
+   "fieldname": "affects_net_pay",
+   "fieldtype": "Check",
+   "label": "Affects Net Pay",
+   "read_only": 1,
+   "depends_on": "eval:['Salary Slip HRO','Salary Slip'].includes(doc.parenttype)"
+  },
+  {
+   "default": "0",
+   "fieldname": "affects_ctc",
+   "fieldtype": "Check",
+   "label": "Affects CTC",
+   "read_only": 1,
+   "depends_on": "eval:['Salary Slip HRO','Salary Slip'].includes(doc.parenttype)"
+  },
+  {
+   "fieldname": "calculation_explanation",
+   "fieldtype": "Long Text",
+   "label": "Calculation Explanation",
+   "read_only": 1,
+   "depends_on": "eval:['Salary Slip HRO','Salary Slip'].includes(doc.parenttype)"
+  },
+  {
+   "fieldname": "rule_snapshot",
+   "fieldtype": "Code",
+   "label": "Rule Snapshot",
+   "options": "JSON",
+   "read_only": 1,
+   "depends_on": "eval:['Salary Slip HRO','Salary Slip'].includes(doc.parenttype)"
+  },
+  {
+   "fieldname": "holiday_work_request",
+   "fieldtype": "Link",
+   "options": "Holiday Work Request",
+   "label": "Holiday HRO Work Benefit Request",
+   "read_only": 1,
+   "depends_on": "eval:['Salary Slip HRO','Salary Slip'].includes(doc.parenttype)"
+  },
+  {
+   "fieldname": "leave_settlement",
+   "fieldtype": "Link",
+   "label": "Leave Settlement",
+   "options": "Leave Monthly Settlement",
+   "read_only": 1,
+   "depends_on": "eval:['Salary Slip HRO','Salary Slip'].includes(doc.parenttype)"
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "module": "SR HRMS",
+ "name": "Salary Detail",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

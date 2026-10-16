@@ -16,144 +16,144 @@
    "role": "Admin HRO"
   }
  ],
- "content": "[{\"id\": \"shortcut-0\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Department HRO\", \"col\": 4}}, {\"id\": \"shortcut-1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Designation HRO\", \"col\": 4}}, {\"id\": \"shortcut-2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Holiday List HRO\", \"col\": 4}}, {\"id\": \"shortcut-3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Policy HRO\", \"col\": 4}}, {\"id\": \"shortcut-4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Period HRO\", \"col\": 4}}, {\"id\": \"shortcut-5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Type HRO\", \"col\": 4}}, {\"id\": \"shortcut-6\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Attendance Policy HRO\", \"col\": 4}}, {\"id\": \"shortcut-7\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Salary Component HRO\", \"col\": 4}}, {\"id\": \"shortcut-8\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Salary Structure HRO\", \"col\": 4}}, {\"id\": \"shortcut-9\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payroll Period HRO\", \"col\": 4}}, {\"id\": \"shortcut-10\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"HR Policy Settings HRO\", \"col\": 4}}]",
+ "content": "[{\"id\": \"shortcut-0\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Department\", \"col\": 4}}, {\"id\": \"shortcut-1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Designation\", \"col\": 4}}, {\"id\": \"shortcut-2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Holiday List\", \"col\": 4}}, {\"id\": \"shortcut-3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Policy\", \"col\": 4}}, {\"id\": \"shortcut-4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Period\", \"col\": 4}}, {\"id\": \"shortcut-5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Type\", \"col\": 4}}, {\"id\": \"shortcut-6\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Attendance Policy\", \"col\": 4}}, {\"id\": \"shortcut-7\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Salary Component\", \"col\": 4}}, {\"id\": \"shortcut-8\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Salary Structure\", \"col\": 4}}, {\"id\": \"shortcut-9\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payroll Cycle\", \"col\": 4}}, {\"id\": \"shortcut-10\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"HR Policy Settings\", \"col\": 4}}]",
  "links": [
   {
    "type": "Card Break",
-   "label": "HR Setup HRO",
+   "label": "HR Setup",
    "link_count": 11
   },
   {
    "type": "Link",
-   "label": "Department HRO",
+   "label": "Department",
    "link_type": "DocType",
-   "link_to": "Department HRO"
+   "link_to": "Department"
   },
   {
    "type": "Link",
-   "label": "Designation HRO",
+   "label": "Designation",
    "link_type": "DocType",
-   "link_to": "Designation HRO"
+   "link_to": "Designation"
   },
   {
    "type": "Link",
-   "label": "Holiday List HRO",
+   "label": "Holiday List",
    "link_type": "DocType",
-   "link_to": "Holiday List HRO"
+   "link_to": "Holiday List"
   },
   {
    "type": "Link",
-   "label": "Leave Policy HRO",
+   "label": "Leave Policy",
    "link_type": "DocType",
-   "link_to": "Leave Policy HRO"
+   "link_to": "Leave Policy"
   },
   {
    "type": "Link",
-   "label": "Leave Period HRO",
+   "label": "Leave Period",
    "link_type": "DocType",
-   "link_to": "Leave Period HRO"
+   "link_to": "Leave Period"
   },
   {
    "type": "Link",
-   "label": "Leave Type HRO",
+   "label": "Leave Type",
    "link_type": "DocType",
-   "link_to": "Leave Type HRO"
+   "link_to": "Leave Type"
   },
   {
    "type": "Link",
-   "label": "Attendance Policy HRO",
+   "label": "Attendance Policy",
    "link_type": "DocType",
-   "link_to": "Attendance Policy HRO"
+   "link_to": "Attendance Policy"
   },
   {
    "type": "Link",
-   "label": "Salary Component HRO",
+   "label": "Salary Component",
    "link_type": "DocType",
-   "link_to": "Salary Component HRO"
+   "link_to": "Salary Component"
   },
   {
    "type": "Link",
-   "label": "Salary Structure HRO",
+   "label": "Salary Structure",
    "link_type": "DocType",
-   "link_to": "Salary Structure HRO"
+   "link_to": "Salary Structure"
   },
   {
    "type": "Link",
-   "label": "Payroll Period HRO",
+   "label": "Payroll Cycle",
    "link_type": "DocType",
-   "link_to": "Payroll Period HRO"
+   "link_to": "Payroll Cycle"
   },
   {
    "type": "Link",
-   "label": "HR Policy Settings HRO",
+   "label": "HR Policy Settings",
    "link_type": "DocType",
-   "link_to": "HR Policy Settings HRO"
+   "link_to": "HR Policy Settings"
   }
  ],
  "shortcuts": [
   {
-   "label": "Department HRO",
-   "link_to": "Department HRO",
+   "label": "Department",
+   "link_to": "Department",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Designation HRO",
-   "link_to": "Designation HRO",
+   "label": "Designation",
+   "link_to": "Designation",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Holiday List HRO",
-   "link_to": "Holiday List HRO",
+   "label": "Holiday List",
+   "link_to": "Holiday List",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Leave Policy HRO",
-   "link_to": "Leave Policy HRO",
+   "label": "Leave Policy",
+   "link_to": "Leave Policy",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Leave Period HRO",
-   "link_to": "Leave Period HRO",
+   "label": "Leave Period",
+   "link_to": "Leave Period",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Leave Type HRO",
-   "link_to": "Leave Type HRO",
+   "label": "Leave Type",
+   "link_to": "Leave Type",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Attendance Policy HRO",
-   "link_to": "Attendance Policy HRO",
+   "label": "Attendance Policy",
+   "link_to": "Attendance Policy",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Salary Component HRO",
-   "link_to": "Salary Component HRO",
+   "label": "Salary Component",
+   "link_to": "Salary Component",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Salary Structure HRO",
-   "link_to": "Salary Structure HRO",
+   "label": "Salary Structure",
+   "link_to": "Salary Structure",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "Payroll Period HRO",
-   "link_to": "Payroll Period HRO",
+   "label": "Payroll Cycle",
+   "link_to": "Payroll Cycle",
    "type": "DocType",
    "color": "Blue"
   },
   {
-   "label": "HR Policy Settings HRO",
-   "link_to": "HR Policy Settings HRO",
+   "label": "HR Policy Settings",
+   "link_to": "HR Policy Settings",
    "type": "DocType",
    "color": "Blue"
   }

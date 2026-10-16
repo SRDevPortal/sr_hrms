@@ -6,9 +6,9 @@ from frappe.utils import getdate, flt, add_months, add_days, today
 
 
 def policy_for(company, day):
-    names = frappe.get_all("HR Policy Settings HRO", filters={"company": company, "status": "Active",
+    names = frappe.get_all("HR Policy Settings", filters={"company": company, "status": "Active",
         "effective_from": ["<=", getdate(day)]}, order_by="effective_from desc", pluck="name", limit_page_length=1)
-    return frappe.get_doc("HR Policy Settings HRO", names[0]) if names else None
+    return frappe.get_doc("HR Policy Settings", names[0]) if names else None
 
 
 def leave_rule(company, day, leave_type, fallback=None, leave_policy=None):
@@ -31,5 +31,30 @@ def daily_rate(assignment, day, policy):
 
 def comp_expiry(company, work_date):
     policy = policy_for(company, work_date)
-    expiry = add_months(work_date, policy.comp_off_months if policy else 3)
+    mode = policy.get('comp_off_expiry_mode') if policy else None
+    if mode == 'No Expiry':
+        return None
+    expiry = (add_days(work_date, policy.comp_off_days) if mode == 'Days'
+              else add_months(work_date, policy.comp_off_months if policy else 3))
     return expiry if not policy or policy.expiry_inclusive else add_days(expiry, -1)
+
+
+def compensation_rule(policy, event, employment_type=None, fallback='Comp-off leave'):
+    """One deterministic decision. Blank overrides inherit; legacy policies retain 2x."""
+    if not policy:
+        return frappe._dict(benefit=fallback, multiplier=2, ordinary_pay_included=1)
+    field = 'holiday_benefit' if event == 'Holiday' else 'weekly_off_benefit' if event == 'Weekly Off' else None
+    benefit = (policy.get(field) if field else None) or policy.comp_off_benefit
+    multiplier = flt(policy.get('total_pay_multiplier') or 2)
+    for row in policy.get('employment_benefits') or []:
+        if row.employment_type == employment_type:
+            benefit = (row.get(field) if field else None) or benefit
+            multiplier = flt(row.get('total_pay_multiplier') or multiplier)
+            break
+    included = policy.get('ordinary_pay_included')
+    return frappe._dict(benefit=benefit, multiplier=multiplier,
+                        ordinary_pay_included=1 if included is None else int(included))
+
+
+def additional_compensation(rate, days, rule):
+    return flt(flt(rate) * flt(days) * (rule.multiplier - rule.ordinary_pay_included), 2)

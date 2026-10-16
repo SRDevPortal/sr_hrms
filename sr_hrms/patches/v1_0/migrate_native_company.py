@@ -30,6 +30,8 @@ def execute():
         frappe.throw("Company country/currency mismatch: review the target accounting company first.")
     # All existing identities must resolve before changing metadata.
     from frappe.model.rename_doc import get_link_fields
+    # Preflight cached links before the attendance DocTypes were renamed.
+    frappe.flags.link_fields = {}
     fields = get_link_fields(OLD)
     for field in fields:
         if not field.issingle and frappe.db.exists(field.parent, {

@@ -40,3 +40,20 @@ historical cross-company transfers stop migration for explicit reconciliation.
 The remote dev company inventory was checked read-only: one legacy HR brand and
 one native legal Company. The single-company resolver handles differing names,
 while country/currency checks and multi-company ambiguity checks remain active.
+
+Automatic employee reuse validation (2026-10-16):
+- 28 focused identity-mapping, preflight, link/audit and diagnostic tests passed.
+- Fresh restored legacy backup plus a native Employee sharing the legacy User
+  but using a different employee number completed the full migration.
+- Seven legacy employees plus one native employee became seven native employees:
+  one reused and six created. Native ID, employee number and profile preserved.
+- Existing native attendance/education and migrated legacy attendance, leave,
+  salary assignment, education and experience retained their correct owners.
+- Three draft/submitted/cancelled salary slips retained their amounts/status.
+- File attachment and Version document references both mapped to the native ID.
+- Private mapping audit written with mode 0600; sensitive contract fields omitted.
+- Refreshing Frappe's per-process Link discovery also fixes stale table references
+  after an earlier patch renames a DocType in the same migration.
+- Full repeat migration passed with unchanged counts across all seven checked
+  business/history tables, zero registered HRO DocTypes and HRMS workspace present.
+- These are isolated backup/fixture results, not a completed dev-site deployment.

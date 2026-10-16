@@ -86,6 +86,19 @@ class DeploymentPreflightTests(unittest.TestCase):
         from frappe.installer import update_site_config
         update_site_config.assert_not_called()
 
+    def test_existing_native_login_is_accepted_for_automatic_reuse(self):
+        self.db.exists.side_effect = lambda dt, name: dt == 'Company' or (
+            dt == 'DocType' and name in ('Company HRO', 'Employee HRO'))
+        def rows(dt, **kwargs):
+            if dt == 'Employee HRO':
+                return [frappe._dict(name='old', employee_code='OLD-1', user_id='same@example.test')]
+            if dt == 'Employee':
+                return [frappe._dict(name='native', employee_number='NATIVE-1', user_id='same@example.test', company='BUOPSO')]
+            return [self.source]
+        frappe.get_all.side_effect = rows
+        migration.before_migrate()
+        self.assertEqual(frappe.conf.sr_hrms_company, 'BUOPSO')
+
 
 class TransactionMigrationStateTests(unittest.TestCase):
     def test_migration_does_not_change_runtime_draft_cancellation(self):

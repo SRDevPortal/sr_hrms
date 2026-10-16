@@ -42,7 +42,7 @@ def before_migrate():
         if any(value and value != source.name for value in values):
             errors.append(f"Unmapped legacy company reference: {field.parent}.{field.fieldname}")
     for old, new in _targets().items():
-        if not frappe.db.exists("DocType", old) or not frappe.db.exists("DocType", new):
+        if old == "Employee HRO" or not frappe.db.exists("DocType", old) or not frappe.db.exists("DocType", new):
             continue
         for row in frappe.get_all(old, fields=["name"]):
             if frappe.db.exists(new, row.name):
@@ -51,16 +51,11 @@ def before_migrate():
         if frappe.db.exists("DocType", old) and frappe.db.count(old):
             errors.append(f"Historical transfers need an explicit mapping: {old}")
     if frappe.db.exists("DocType", "Employee HRO"):
-        identities = {"employee_number": set(), "user_id": set()}
-        for row in frappe.get_all("Employee HRO", fields=["name", "employee_code", "user_id"]):
-            for field, value in (("employee_number", row.employee_code), ("user_id", row.user_id)):
-                normalized = str(value or '').strip().casefold()
-                if normalized and normalized in identities[field]:
-                    errors.append(f"Employee {row.name}: duplicate legacy {field}")
-                identities[field].add(normalized)
-                if value and frappe.db.exists("Employee", {field: value}):
-                    candidate = frappe.db.get_value("Employee", {field:value}, "name")
-                    errors.append(f"Employee {row.name}: native {field} already exists on Employee {candidate}")
+        from sr_hrms.setup.employee_identity_mapping import plan_employee_mapping
+        _, employee_errors = plan_employee_mapping(
+            frappe.get_all("Employee HRO", fields=["name", "employee_code", "user_id"]),
+            frappe.get_all("Employee", fields=["name", "employee_number", "user_id", "company"]), target)
+        errors.extend(employee_errors)
     if errors:
         frappe.throw("Native HRMS migration preflight failed before schema changes:\n" + "\n".join(errors)
             + "\nRun: bench --site SITE_NAME execute sr_hrms.setup.migration_conflicts.inspect"

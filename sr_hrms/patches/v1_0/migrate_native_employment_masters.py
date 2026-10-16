@@ -54,6 +54,8 @@ def _retarget(old, target):
     # Record IDs are unchanged, so Link values and Dynamic Link document IDs
     # remain valid. Only their DocType discriminators and schema targets change.
     from frappe.model.rename_doc import get_link_fields
+    # Earlier patches renamed/retired schemas in this same migration process.
+    frappe.flags.link_fields = {}
     from frappe.model.dynamic_links import get_dynamic_link_map
     # Workspaces use Dynamic Link -> DocType; ordinary Link discovery does not
     # include these. Preserve their labels while updating the actual target.

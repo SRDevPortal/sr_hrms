@@ -18,7 +18,8 @@ class TestPolicySettlement(FrappeTestCase):
         self.employee = create_employee(self.company, create_company_masters(self.company))
         self.start = get_first_day(add_months(today(), -1))
         self.end = get_last_day(self.start)
-        self.leave = employee_gateway.get_doc(dict(doctype="Leave Type", company=self.company.name, leave_type_name="Casual", allow_half_day=1)).insert()
+        self.leave = employee_gateway.get_doc(dict(doctype="Leave Type", company=self.company.name,
+            leave_type_name="Casual " + frappe.generate_hash(length=10), allow_half_day=1)).insert()
         self.period = employee_gateway.get_doc(dict(doctype="Leave Period", company=self.company.name, period_name="Year",
             from_date=self.start, to_date=get_last_day(add_months(self.start, 3)))).insert()
         self.allocation = employee_gateway.get_doc(dict(doctype="Leave Allocation", employee=self.employee.name, leave_type=self.leave.name,

@@ -380,14 +380,24 @@ class TestPayroll(FrappeTestCase):
         self.assertFalse(row.has_payroll_profile)
 
     def test_replacement_payroll_can_generate_new_slips(self):
+        from sr_hrms.api.payroll import create_replacement
+
         self._employee_with_payroll()
         entry = self._payroll_entry()
         entry.generate_salary_slips()
         entry.submit_payroll()
         entry.cancel_payroll()
-        replacement = employee_gateway.get_doc("Payroll Entry", entry.create_replacement())
+        frappe.set_user("Guest")
+        try:
+            with self.assertRaises(frappe.PermissionError):
+                create_replacement(entry.name)
+        finally:
+            frappe.set_user("Administrator")
+        replacement = employee_gateway.get_doc("Payroll Entry", create_replacement(entry.name))
         self.assertEqual(replacement.status, "Draft")
         self.assertEqual(len(replacement.generate_salary_slips()), 1)
+        with self.assertRaises(frappe.ValidationError):
+            create_replacement(entry.name)
 
     def test_off_cycle_does_not_silently_pay_regular_salary_again(self):
         employee = self._employee_with_payroll()

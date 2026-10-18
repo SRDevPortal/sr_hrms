@@ -19,6 +19,18 @@ After success, restart web/workers on this release and restore the prior state.
 On failure, keep maintenance enabled and inspect the failed step. The wrapper
 cannot infer the external deployment's container/service names.
 
+Release completeness and PDF runtime
+------------------------------------
+Include newly added files as well as edits when committing the release. The
+clean attendance route requires the mark_attendance Page directory; replacement
+payroll requires sr_hrms/api/payroll.py. Deploying only the edited JavaScript
+would leave those routes/API calls unavailable.
+The runtime image must include a working Frappe-compatible wkhtmltopdf binary.
+After rollout, test Download Payslip PDF on a submitted slip. Installing the
+renderer on a developer workstation does not install it in the server image.
+Local test-data cleanup is not a deployment step and must never be added to the
+production migration job.
+
 Company mapping
 ---------------
 Existing installations need one legacy Company HRO mapped to one existing

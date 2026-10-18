@@ -1,9 +1,11 @@
 from sr_hrms.single_company import is_admin
+import math
+
 import frappe
 from sr_hrms.services import employee_gateway
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import add_months, flt, now_datetime, today
+from frappe.utils import add_months, flt, getdate, now_datetime, today
 
 from sr_hrms.services.attendance.rules import (
     can_submit_employee_request,
@@ -54,14 +56,23 @@ class HolidayWorkRequest(Document):
             self.expiry_date = None
             self.comp_off_ledger_entry = None
             self.cancellation_reason = None
-        if not self.comp_off_days:
+        if self.comp_off_days is None:
             self.comp_off_days = 1
 
     def validate(self):
         validate_employee_immutable(self)
         validate_attendance_date(self.employee, self.work_date)
-        if (self.comp_off_days or 0) <= 0:
-            frappe.throw(_("Comp Off Days must be greater than zero."))
+        old = self.get_doc_before_save()
+        historical_cancellation = (
+            old and self.status == "Cancelled" and self.flags.workflow_action
+            and self.comp_off_days == old.comp_off_days
+            and getdate(self.work_date) == getdate(old.work_date)
+            and math.isfinite(flt(self.comp_off_days)) and flt(self.comp_off_days) > 0
+        )
+        if flt(self.comp_off_days) not in (0.5, 1) and not historical_cancellation:
+            frappe.throw(_("Choose Half Day or Full Day for comp-off."))
+        if self.work_date and getdate(self.work_date) > getdate(today()) and not historical_cancellation:
+            frappe.throw(_("Future work cannot be credited."))
         self._validate_status_change()
 
     def _validate_status_change(self):

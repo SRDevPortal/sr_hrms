@@ -6,7 +6,7 @@ async function show_comp_off_balance(frm) {
   if (frm.doc.employee !== employee || !b) return;
   const escape = frappe.utils.escape_html;
   const expiry = b.next_expiry?.expiry_date ? `${b.next_expiry.balance} day(s) expire after ${frappe.datetime.str_to_user(b.next_expiry.expiry_date)}` : (b.balance > 0 ? "No expiry on remaining credits" : "No unused credits");
-  frm.dashboard.set_headline_alert(`<b>Comp-off leave:</b> Available ${escape(String(b.balance))} · Reserved ${escape(String(b.reserved))} · Used ${escape(String(b.used))} · Expired ${escape(String(b.expired))}<br>${escape(expiry)}. Earliest expiry is used first; each credit is valid for 3 calendar months.`);
+  frm.dashboard.set_headline_alert(`<b>Comp-off leave:</b> Available ${escape(String(b.balance))} · Reserved ${escape(String(b.reserved))} · Used ${escape(String(b.used))} · Expired ${escape(String(b.expired))}<br>${escape(expiry)}. Earliest expiry is used first; validity follows the policy for the work date.`);
 }
 
 frappe.ui.form.on("Leave Application", {
@@ -60,6 +60,11 @@ frappe.ui.form.on("Leave Application", {
   },
 
   refresh(frm) {
+    // Managed leave must reverse through the application workflow so reserved
+    // comp-off and paid-leave balances are restored together.
+    if (frm.doc.custom_sr_managed && frm.doc.docstatus === 1) {
+      frm.page.clear_secondary_action();
+    }
     show_comp_off_balance(frm);
     set_leave_employee_read_only(frm);
     sr_hrms.update_request_guidance(frm);
@@ -86,7 +91,7 @@ frappe.ui.form.on("Leave Application", {
       }
     }
     if (frm.doc.status === "Approved" && is_manager) {
-      frm.add_custom_button(__("Cancel"), () => {
+      frm.add_custom_button(__("Cancel Leave"), () => {
         frappe.prompt(
           [{ fieldname: "reason", fieldtype: "Small Text", label: __("Cancellation Reason"), reqd: 1 }],
           (values) => sr_hrms.run_request_action(frm, "cancel_application", values),

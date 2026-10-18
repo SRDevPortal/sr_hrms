@@ -65,3 +65,7 @@ new Workspace().show();assert.equal(shown,0);
 raceRoute=['Workspaces','HRMS'];new Workspace().show();assert.equal(shown,1);
 raceRoute=['Workspaces','Home'];new Workspace().show();assert.equal(shown,2);
 console.log('Deferred workspace rendering cannot overwrite a form; HRMS and ERP workspaces remain available');
+early.frappe.router.convert_to_standard_route(['mark-attendance-hro']);
+assert.equal(resolved[0], 'mark-attendance');
+assert.equal(ctx.sr_hrms.hro_route('mark-attendance-hro'), 'mark-attendance');
+console.log('Legacy attendance page resolves to clean URL');

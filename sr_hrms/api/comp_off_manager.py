@@ -58,6 +58,8 @@ def take_action(action, employee=None, date=None, days=None, reason=None, reques
     if not (reason or "").strip():
         frappe.throw("Enter a reason or review note.")
     if action == "mark":
+        if not employee or not date:
+            frappe.throw("Choose an employee and work date.")
         person = employee_gateway.get_doc("Employee HRO", employee, for_update=True)
         if person.company != company:
             frappe.throw("Employee HRO is outside your company.", frappe.PermissionError)

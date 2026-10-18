@@ -1,0 +1,56 @@
+COMPANY BENEFIT SWITCH AND PAYROLL AUDIT - 2026-10-18
+
+FOLLOW-UP: The UI blocker recorded below was resolved by running the user-requested
+Playwright Chromium tests. See UI-PAYROLL-FLOW-AUDIT-2026-10-18.txt for completed
+UI workflows, screenshots, fixes, results and scope limitations.
+
+Local changes only. No commit, push or dev-site update.
+
+34 unique backend regression tests passed across the initial run and targeted
+post-fix rerun, with no unresolved failure. Python/JavaScript syntax and diff
+checks passed. Isolated site: sr-lock-rehearsal.local, port 8005.
+
+Company settings were saved through the Company controller in transactional
+tests, switching Comp-off leave -> Double pay -> Comp-off leave -> Double pay.
+Four employees covered full and half days. Actual attendance-period closing,
+payroll entry generation and Salary Slip calculation were used.
+
+Verified:
+- Comp-off full day: gross 100000, leave credit 1, no extra-pay line.
+- Comp-off half day: gross 100000, leave credit 0.5, no extra-pay line.
+- Double pay full day in a 30-day month: extra 3333.33, gross 103333.33,
+  zero comp-off credit, exactly one benefit earning line.
+- Double pay half day: extra 1666.67, gross 101666.67, zero comp-off credit.
+- Earnings sum matches gross; net equals gross less deductions.
+- Saving each slip again preserves gross/net/earning count without duplication.
+- Changing company default does not change previously approved benefits.
+- Pending requests resolve policy at approval; approved amounts stay frozen.
+- An effective HR Policy Settings version overrides the Company default;
+  tested Company Double pay with effective Comp-off policy and real payroll.
+- Existing payroll suite covered PF/TDS, joining proration, salary readiness,
+  missing setup, month boundaries, permissions, leave/payroll, cancellation,
+  replacement slips and approval guards.
+
+Reproduced and fixed:
+Native Salary Component has a globally unique salary_component field. Creating
+the system extra-pay component for a second company could collide with the
+first company's identically named component. New system components now have
+a stable company-scoped identifier; existing company components are reused.
+Creation is serialized on Company and uses a locking lookup. Payslip earning
+description retains its readable benefit label. No existing records are renamed.
+
+Company form guidance now distinguishes the fallback benefit from effective-dated
+HR Policy Settings overrides and explains that Double pay adds one daily wage
+to the ordinary wage already included in monthly salary. UI rendering unverified.
+
+Evidence: build/company-benefit-audit/summary.json and logs in that directory.
+Initial run: 32 tests, one reproduced component collision. Post-fix run: five
+tests passed, including all three company-switch cases. Unique passing union: 34.
+
+UI BLOCKER
+Browser inventory returned no connected browsers. Opening in-app browser failed
+with 'Browser is not available: iab'. Windows helper discovery, retry and kernel
+reset all failed with 'Computer Use native pipe is unavailable ... os error 2'.
+No UI clicks or visual checks were completed in this turn. Browser reconnection
+is required to verify the Company screen, approvals and generated payslips in UI.
+No claim of complete UI validation or simultaneous multi-worker stress testing.

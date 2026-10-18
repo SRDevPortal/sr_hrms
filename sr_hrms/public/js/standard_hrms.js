@@ -19,7 +19,7 @@
     "comp-off-manager-hro": "compensatory-leave-request",
     "employee-attendance-summary-hro": "attendance",
     "holiday-calendar-hro": "holiday-list",
-    "mark-attendance-hro": "attendance",
+    "mark-attendance-hro": "mark-attendance",
     "monthly-leave-closing-hro": "leaves",
     "todays-attendance-hro": "attendance",
   };

@@ -110,7 +110,11 @@ frappe.ui.form.on("Payroll Entry", {
 		}
 		if (["Reversed", "Cancelled"].includes(frm.doc.status)) {
 			frm.add_custom_button(__("Create Replacement"), () => {
-				frm.call("create_replacement").then((response) => {
+				frappe.call({
+					method: "sr_hrms.api.payroll.create_replacement",
+					args: {payroll_entry: frm.doc.name},
+					freeze: true,
+				}).then((response) => {
 					frappe.set_route("Form", "Payroll Entry", response.message);
 				});
 			});

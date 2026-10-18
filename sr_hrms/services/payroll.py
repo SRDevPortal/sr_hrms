@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import json
+import math
 from datetime import date
 
 import frappe
@@ -970,6 +971,8 @@ def comp_off_credit_order(credit):
 
 
 def consume_comp_off(employee, company, work_date, comp_off_days, reference_doctype, reference_name):
+    if not math.isfinite(flt(comp_off_days)) or flt(comp_off_days, 2) <= 0:
+        frappe.throw(_("Comp-off usage must be greater than zero."))
     employee_gateway.get_doc("Employee HRO", employee, for_update=True)
     summary = get_comp_off_summary(employee, company, work_date, for_update=True)
     if flt(summary.balance, 2) < flt(comp_off_days, 2):

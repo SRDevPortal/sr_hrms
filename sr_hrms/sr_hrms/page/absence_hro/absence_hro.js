@@ -72,6 +72,10 @@ frappe.pages['absence-hro'].on_page_load = function(wrapper) {
             preview.empty();
             if(leave && form.get_value('leave_type') && form.get_value('employee') && form.get_value('from_date') && form.get_value('to_date')) {
                 const args={};['employee','leave_type','from_date','to_date','half_day','half_day_date'].forEach(k=>args[k]=form.get_value(k));
+                if(args.from_date>args.to_date){
+                    gate(false,'End date must be on or after the start date.');
+                    return;
+                }
                 gate(false,'Checking available days...');
                 if(args.half_day && !args.half_day_date){gate(false,'Select the From date.');return;}
                 frappe.call({method:api+'leave_preview',args}).then(({message:b})=>{

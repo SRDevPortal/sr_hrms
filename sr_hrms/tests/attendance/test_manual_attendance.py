@@ -110,3 +110,28 @@ class TestManualAttendance(FrappeTestCase):
         frappe.db.set_value('Attendance Period',period.name,'status','Closed')
         self.assertTrue(get_rows(self.day)['closed'])
         with self.assertRaises(frappe.ValidationError):review_changes(self.day,[self.change()],1)
+    def test_missing_date_and_malformed_batches(self):
+        for date in (None, ''):
+            with self.assertRaises(frappe.ValidationError): review_changes(date, [self.change()], 1)
+        for rows in ([], [None], ['bad'], [{}], [{'employee': []}], [self.change()] * 201):
+            with self.subTest(rows=str(rows)[:80]):
+                with self.assertRaises(frappe.ValidationError): review_changes(self.day, rows, 1)
+
+    def test_nonfinite_breaks_and_invalid_time_pairs(self):
+        for breaks in ('nan', 'inf', '-inf', -1, 540):
+            result = review_changes(self.day, [self.change(manual_in=str(self.day)+' 09:00:00',
+                manual_out=str(self.day)+' 18:00:00', break_minutes=breaks)], 1)
+            self.assertTrue(result['errors'])
+        for start, end in [('09:00:00', ''), ('18:00:00', '09:00:00'), ('09:00:00', '09:00:00')]:
+            result = review_changes(self.day, [self.change(manual_in=str(self.day)+' '+start,
+                manual_out=str(self.day)+' '+end if end else '')], 1)
+            self.assertTrue(result['errors'])
+        self.assertFalse(employee_gateway.exists('Attendance', {'employee': self.employee.name}))
+
+    def test_overnight_interval_and_stale_save(self):
+        change=self.change(status='Calculate from times',manual_in=str(self.day)+' 22:00:00',
+            manual_out=str(add_days(self.day,1))+' 06:00:00',break_minutes=30)
+        self.assertEqual(review_changes(self.day,[change],1)['saved'],1)
+        self.assertTrue(review_changes(self.day,[change],1)['errors'])
+        row=get_rows(self.day)['rows'][0]
+        self.assertEqual(row['working_hours'],7.5)

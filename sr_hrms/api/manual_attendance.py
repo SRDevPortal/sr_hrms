@@ -1,5 +1,6 @@
 """Company-scoped, reviewed batch attendance marking. Device punches are never edited."""
 import json
+import math
 import frappe
 from sr_hrms.services import employee_gateway
 from frappe import _
@@ -10,6 +11,8 @@ from sr_hrms.services.attendance.processor import _effective_assignment, _schedu
 
 
 def scope(date):
+    if not date:
+        frappe.throw(_("Attendance date is required."))
     company = allowed_company()
     require_company_hr_manager(company)
     day = getdate(date)
@@ -101,6 +104,8 @@ def prepare(company, day, change):
     if bool(first) != bool(last): frappe.throw(_("Enter both manual in and out times, or leave both empty."))
     hours = 0
     breaks=flt(change.get('break_minutes'))
+    if not math.isfinite(breaks):
+        frappe.throw(_("Break minutes must be a finite number."))
     if breaks<0 or (breaks and not first): frappe.throw(_("Break minutes require manual times and cannot be negative."))
     if first:
         first, last = get_datetime(first), get_datetime(last)
@@ -144,6 +149,9 @@ def review_changes(date, changes, save=0):
     company, day = scope(date)
     changes=frappe.parse_json(changes)
     if not isinstance(changes,list) or not 1<=len(changes)<=200: frappe.throw(_("Select between 1 and 200 changed employees."))
+    if any(not isinstance(row, dict) or not isinstance(row.get('employee'), str)
+           or not row['employee'].strip() for row in changes):
+        frappe.throw(_("Each attendance change must identify an employee."))
     ids=[r.get('employee') for r in changes]
     if len(set(ids))!=len(ids): frappe.throw(_("An employee can only appear once."))
     for employee in sorted(ids): employee_gateway.get_doc('Employee HRO',employee,for_update=True)

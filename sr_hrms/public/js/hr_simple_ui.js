@@ -28,7 +28,7 @@
       ["Manage employee exits", "Complete clearance and final settlement", "employee-separation"],
     ]],
     attendance: ["Attendance & working hours", "Check today's attendance, review requests, then process attendance for payroll.", [
-      ["Mark attendance", "Review and mark employee attendance in a table", "mark-attendance-hro"],
+      ["Mark attendance", "Review and mark employee attendance in a table", "mark-attendance"],
       ["Who is present today?", "See present, on leave and not checked in separately", "todays-attendance-hro"],
       ["Absence", "Request or review WFH, Party, DH, NH and leave", "absence-hro"],
       ["Correct attendance", "Review missed punches and correction requests", "attendance-regularization"],

@@ -1,5 +1,6 @@
 """Mutually exclusive leave or extra-pay benefits for approved rest-day work."""
 import calendar
+import hashlib
 
 import frappe
 from sr_hrms.services import employee_gateway
@@ -44,7 +45,19 @@ def sync_attendance_benefit(attendance):
                 attendance.company, attendance.attendance_date, policy)):
         return
     hours = flt(attendance.working_hours)
-    days = 1 if hours >= policy.full_day_hours else .5 if hours >= policy.half_day_hours else 0
+    if policy:
+        full, half = flt(policy.full_day_hours), flt(policy.half_day_hours)
+        policy_evidence = policy.name
+    else:
+        # Enabling automation today must also handle pre-policy attendance.
+        # Match the approval workflow's historical shift thresholds.
+        policy_name = employee_gateway.get_value('Shift Type', attendance.shift_type, 'attendance_policy')
+        if not policy_name:
+            return
+        attendance_policy = employee_gateway.get_doc('Attendance Policy', policy_name)
+        full, half = flt(attendance_policy.minimum_hours_present), flt(attendance_policy.minimum_hours_half_day)
+        policy_evidence = f'Attendance Policy {policy_name}'
+    days = 1 if hours >= full > 0 else .5 if hours >= half > 0 else 0
     if not days:
         return
     if benefit_for(attendance.company, attendance.attendance_status,
@@ -60,7 +73,7 @@ def sync_attendance_benefit(attendance):
         frappe.set_user("Administrator")
         request = employee_gateway.get_doc(dict(doctype="Holiday Work Request", employee=attendance.employee,
             work_date=attendance.attendance_date, comp_off_days=days,
-            reason=f"Recorded attendance {attendance.name}: {hours:g} worked hours; policy {policy.name}"))
+            reason=f"Recorded attendance {attendance.name}: {hours:g} worked hours; policy {policy_evidence}"))
         request.flags.from_recorded_attendance = True
         request.insert(ignore_permissions=True)
         request.submit_for_approval()
@@ -153,8 +166,16 @@ def add_double_pay(doc):
             "company": doc.company, "component_name": component_name,
         }, "name")
         if not component:
-            component = employee_gateway.get_doc({"doctype": "Salary Component", "company": doc.company,
-                "component_name": component_name, "component_type": "Earning",
+            # Native HRMS enforces salary_component uniqueness across companies.
+            # Retain existing legacy components, but scope new system components.
+            scoped_name = f"{component_name} [{hashlib.sha256(doc.company.encode()).hexdigest()[:12]}]"
+            employee_gateway.get_doc('Company', doc.company, for_update=True)
+            existing = frappe.db.get_values('Salary Component',
+                filters={'company': doc.company, 'component_name': scoped_name},
+                fieldname='name', for_update=True)
+            component = existing[0][0] if existing else employee_gateway.get_doc({
+                "doctype": "Salary Component", "company": doc.company,
+                "component_name": scoped_name, "component_type": "Earning",
                 "payroll_category": "Earning", "affects_gross": 1,
                 "affects_net_pay": 1, "is_taxable": 1}).insert(ignore_permissions=True).name
         amount = flt(request.extra_pay_amount, 2)

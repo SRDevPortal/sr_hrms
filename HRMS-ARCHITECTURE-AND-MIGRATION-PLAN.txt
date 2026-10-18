@@ -364,3 +364,7 @@ Work Schedule Assignment
 
 Work Schedule Day [child table]
   shift_type -> Shift Type (Link)
+
+UI and flow audit ? 2026-10-18
+Completed scoped desktop/mobile and role checks; see UI-FLOW-AUDIT-2026-10-18.txt
+for reproduced fixes, coverage, artifacts and remaining integration limits.

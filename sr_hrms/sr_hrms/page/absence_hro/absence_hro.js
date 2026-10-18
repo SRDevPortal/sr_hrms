@@ -17,7 +17,7 @@ frappe.pages['absence-hro'].on_page_load = function(wrapper) {
     }
     async function load() {
         config=(await frappe.call(api+'options')).message;
-        body.html('<header class="absence-hro-heading"><span>TIME OFF & REQUESTS</span><h2>Plan your absence-hro</h2><p>Request leave, work from home or another absence-hro. Track HR HRO approval below.</p></header><div class="absence-hro-compose"><section class="absence-hro-card absence-hro-new-request"><div class="absence-hro-form-heading"><span class="absence-hro-step">1</span><div><h3>New request</h3><p>Choose the type, dates and a reason.</p></div></div><div class="absence-hro-form"></div><div class="absence-hro-actions"></div></section><aside class="absence-hro-help"><h3>Before you submit</h3><div><strong>Request leave</strong><p>Choose Leave, then select your leave type. Choose Paid, Unpaid or Comp-off explicitly. Apply separately if you need both paid and unpaid days.</p></div><div><strong>Use comp-off</strong><p>Choose Leave &rarr; Comp-off to use earned days. Your balance and next expiry appear in the form.</p></div><div><strong>What happens next?</strong><p>Your request goes to HR HRO. Track the decision in Request history below.</p></div><div class="absence-hro-help-note">Holiday work benefits are processed automatically under company policy.</div></aside></div><section class="absence-hro-card absence-hro-history"></section>');
+        body.html('<header class="absence-hro-heading"><span>TIME OFF & REQUESTS</span><h2>Plan your absence</h2><p>Request leave, work from home or another absence. Track HR approval below.</p></header><div class="absence-hro-compose"><section class="absence-hro-card absence-hro-new-request"><div class="absence-hro-form-heading"><span class="absence-hro-step">1</span><div><h3>New request</h3><p>Choose the type, dates and a reason.</p></div></div><div class="absence-hro-form"></div><div class="absence-hro-actions"></div></section><aside class="absence-hro-help"><h3>Before you submit</h3><div><strong>Request leave</strong><p>Choose Leave, then select your leave type. Choose Paid, Unpaid or Comp-off explicitly. Apply separately if you need both paid and unpaid days.</p></div><div><strong>Use comp-off</strong><p>Choose Leave &rarr; Comp-off to use earned days. Your balance and next expiry appear in the form.</p></div><div><strong>What happens next?</strong><p>Your request goes to HR HRO. Track the decision in Request history below.</p></div><div class="absence-hro-help-note">Holiday work benefits are processed automatically under company policy.</div></aside></div><section class="absence-hro-card absence-hro-history"></section>');
         const fields=[
             {fieldname:'employee',label:'Employee',fieldtype:'Select',options:config.manager ? [{value:'',label:'Select employee'},...config.employees.map(e=>({value:e.name,label:e.full_name+(e.employee_code?' ('+e.employee_code+')':'')}))] : [{value:config.employee,label:config.employee_name}],reqd:1,default:config.employee,change:()=>update()},
             {fieldname:'category_column',fieldtype:'Column Break'},
@@ -65,7 +65,7 @@ frappe.pages['absence-hro'].on_page_load = function(wrapper) {
                 info.html('<div class="absence-hro-balance">Loading comp-off balance...</div>');
                 frappe.call({method:api+'comp_off_balance',args:{employee:form.get_value('employee'),as_of_date:form.get_value('from_date')}}).then(({message:b})=>{
                     if(requestId!==balanceRequest)return;
-                    info.html(`<div class="absence-hro-balance"><strong>${esc(String(b.balance))} day(s) available</strong><p>${b.next_expiry?'Next expiry: '+esc(frappe.datetime.str_to_user(b.next_expiry)):'No unexpired credits'} | Balance on selected start date</p><small>Oldest eligible credit is used first. HR HRO approval is required.</small></div>`);
+                    info.html(`<div class="absence-hro-balance"><strong>${esc(String(b.balance))} day(s) available</strong><p>${b.next_expiry?'Next expiry: '+esc(frappe.datetime.str_to_user(b.next_expiry)):'No unexpired credits'} | Balance on selected start date</p><small>Oldest eligible credit is used first. HR approval is required.</small></div>`);
                 }).catch(()=>{if(requestId===balanceRequest)info.text('Could not load balance. Please retry.');});
             }
             const preview=form.fields_dict.leave_split_info.$wrapper;
@@ -95,7 +95,7 @@ frappe.pages['absence-hro'].on_page_load = function(wrapper) {
             frappe.msgprint(direct ? __('Absence approved by HR HRO.') : __('Request sent to HR HRO for approval.'));
             await history();
         }
-        $('<button class="btn btn-primary">Send request to HR HRO</button>').appendTo(body.find('.absence-hro-actions')).on('click',()=>submit(0));
+        $('<button class="btn btn-primary">Send request to HR</button>').appendTo(body.find('.absence-hro-actions')).on('click',()=>submit(0));
         if(config.manager) {
             $('<button class="btn btn-default" style="margin-left:10px">Mark directly as HR HRO</button>').appendTo(body.find('.absence-hro-actions')).on('click',()=>submit(1));
             page.add_inner_button(__('Mark holiday work / credit'),()=>frappe.set_route('comp-off-manager-hro'));

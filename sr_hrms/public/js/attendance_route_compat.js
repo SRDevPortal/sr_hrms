@@ -133,8 +133,7 @@
         'Attendance Processing Error HRO': 'Attendance Processing Error',
     };
     const employeeFields = {"employee_code":"employee_number","status":"custom_sr_status","login_email":"custom_sr_login_email","preferred_name":"custom_sr_preferred_name","full_name":"employee_name","gender":"custom_sr_gender","marital_status":"custom_sr_marital_status","blood_group":"custom_sr_blood_group","nationality":"custom_sr_nationality","mobile_no":"cell_number","alternate_mobile_no":"custom_sr_alternate_mobile_no","addresses":"custom_sr_addresses","work_location":"branch","employee_grade":"custom_sr_employee_grade","original_joining_date":"custom_sr_original_joining_date","current_company_joining_date":"date_of_joining","confirmation_date":"custom_sr_confirmation_date","probation_end_date":"custom_sr_probation_end_date","notice_period_days":"custom_sr_notice_period_days","resignation_date":"custom_sr_resignation_date","last_working_date":"custom_sr_last_working_date","retirement_date":"custom_sr_retirement_date","exit_reason":"custom_sr_exit_reason","payment_mode":"custom_sr_payment_mode","bank_account_masked":"custom_sr_bank_account_masked","account_holder_name":"custom_sr_account_holder_name","bank_branch":"custom_sr_bank_branch","bank_account_type":"custom_sr_bank_account_type","bank_account_number":"custom_sr_bank_account_number","ifsc":"custom_sr_ifsc","cancelled_cheque":"custom_sr_cancelled_cheque","pan_masked":"custom_sr_pan_masked","aadhaar_masked":"custom_sr_aadhaar_masked","uan_masked":"custom_sr_uan_masked","pf_member_id_masked":"custom_sr_pf_member_id_masked","esic_ip_number_masked":"custom_sr_esic_ip_number_masked","pan_number":"custom_sr_pan_number","aadhaar_number":"custom_sr_aadhaar_number","uan":"custom_sr_uan","pf_member_id":"custom_sr_pf_member_id","esic_ip_number":"custom_sr_esic_ip_number","emergency_contacts":"custom_sr_emergency_contacts","dependants":"custom_sr_dependants","previous_experience":"external_work_history","employee_documents":"custom_sr_employee_documents","company_history":"custom_sr_company_history","father_name":"custom_sr_father_name","manager":"custom_sr_manager"};
-    const redirect = () => {
-        const route = frappe.get_route() || [];
+    const translate = route => {
         const index = ['Form', 'List'].includes(route[0]) ? 1 : 0;
         if (routes[route[index]]) {
             const target = [...route];
@@ -153,8 +152,45 @@
                 frappe.route_options = Object.fromEntries(Object.entries(options).map(([field, value]) =>
                     [employeeFields[field] || field, value]));
             }
-            frappe.set_route(...target);
+            return target;
         }
+        return route;
+    };
+    // A removed DocType never emits page-change: Frappe reports Not Found first.
+    // Translate before route resolution so both clicks and bookmarked URLs work.
+    if (frappe.router?.convert_to_standard_route) {
+        const convert = frappe.router.convert_to_standard_route;
+        frappe.router.convert_to_standard_route = function (route) {
+            const target = translate(route);
+            if (target !== route && typeof window !== 'undefined') {
+                const url = new URL(window.location.href);
+                const parts = url.pathname.split('/');
+                const index = ['Form', 'List'].includes(parts[2]) ? 3 : 2;
+                const old = decodeURIComponent(parts[index] || '');
+                if (routes[old]) {
+                    parts[index] = encodeURIComponent(routes[old]);
+                    if (['company-hro', 'Company HRO'].includes(old) && parts[index + 1]
+                        && !decodeURIComponent(parts[index + 1]).startsWith('new-')
+                        && frappe.boot?.hro_company) parts[index + 1] = encodeURIComponent(frappe.boot.hro_company);
+                    url.pathname = parts.join('/');
+                    if (['employee-hro', 'Employee HRO'].includes(old)) {
+                        for (const [key, value] of [...url.searchParams]) {
+                            if (employeeFields[key]) {
+                                url.searchParams.delete(key);
+                                url.searchParams.set(employeeFields[key], value);
+                            }
+                        }
+                    }
+                    window.history.replaceState(window.history.state, '', url);
+                }
+            }
+            return convert.call(this, target);
+        };
+    }
+    const redirect = () => {
+        const route = frappe.get_route() || [];
+        const target = translate(route);
+        if (target !== route) frappe.set_route(...target);
     };
     $(document).on('page-change', redirect);
     if (frappe.router) redirect();

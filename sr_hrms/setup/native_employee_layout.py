@@ -28,6 +28,8 @@ def compile_layout(source, contract):
     for name in order:
         original = source_fields[name]
         field = deepcopy(original)
+        if field.get("label"):
+            field["label"] = field["label"].replace(" HRO", "")
         target = mapping[name]
         field["fieldname"] = target
         if target in custom:

@@ -22,3 +22,46 @@ assert.equal(ctx.frappe.route_options.employee_number,'EMP-1');
 assert.equal(ctx.frappe.route_options.custom_sr_status,'Active');
 assert.equal(ctx.frappe.route_options.full_name,undefined);
 console.log('Legacy employee list filters use native field names');
+
+// Missing legacy metadata must be translated before Frappe resolves a page.
+let resolved;
+const early = {
+ document: {}, URL, URLSearchParams,
+ window: {location: {href:'http://localhost/app/employee-hro?full_name=test',search:'?full_name=test'},
+ history:{state:null,replaceState(_state,_title,url){this.url=String(url);}}},
+ $(){return {on(){}}},
+ frappe:{boot:{hro_company:'BUOPSO'},get_route:()=>[],set_route(){},
+ router:{convert_to_standard_route(route){resolved=route; return route;}}}
+};
+vm.runInNewContext(fs.readFileSync('public/js/attendance_route_compat.js','utf8'),early);
+early.frappe.router.convert_to_standard_route(['employee-hro']);
+assert.equal(resolved[0],'employee');
+assert.equal(early.frappe.route_options.employee_name,'test');
+assert.equal(early.window.history.url,'http://localhost/app/employee?employee_name=test');
+early.frappe.router.convert_to_standard_route(['salary-slip-hro','SLIP-1']);
+assert.equal(JSON.stringify(resolved),JSON.stringify(['salary-slip','SLIP-1']));
+early.frappe.router.convert_to_standard_route(['sales-invoice','INV-1']);
+assert.equal(JSON.stringify(resolved),JSON.stringify(['sales-invoice','INV-1']));
+console.log('Legacy links resolve before missing-page handling; filters and unrelated routes preserved');
+
+// DOM ready can fire before Frappe has resolved its first route.
+let entryRoute=null, entryRedirect=null;
+vm.runInNewContext(fs.readFileSync('public/js/hrms_entry.js','utf8'),{
+ document:{body:{}},MutationObserver:class {observe(){}},requestAnimationFrame(fn){fn()},
+ $(fn){fn()},frappe:{boot:{},get_route:()=>entryRoute,set_route:r=>entryRedirect=r,
+ router:{on(_event,fn){this.change=fn},slug:s=>s.toLowerCase().replaceAll(' ','-')}}
+});
+assert.equal(entryRedirect,null);
+console.log('HRMS entry tolerates an unresolved initial route');
+
+let shown=0, raceRoute=['Form','Employee','new-employee'];
+class Workspace {show(){shown++;}}
+const race={document:{body:{classList:{remove(){}}},querySelectorAll:()=>[]},
+ MutationObserver:class{observe(){}},requestAnimationFrame(fn){fn()},$(fn){fn()},
+ frappe:{boot:{hro_company:'BUOPSO'},views:{Workspace},get_route:()=>raceRoute,
+ router:{on(){},slug:s=>s},set_route(){}}};
+vm.runInNewContext(fs.readFileSync('public/js/hrms_entry.js','utf8'),race);
+new Workspace().show();assert.equal(shown,0);
+raceRoute=['Workspaces','HRMS'];new Workspace().show();assert.equal(shown,1);
+raceRoute=['Workspaces','Home'];new Workspace().show();assert.equal(shown,2);
+console.log('Deferred workspace rendering cannot overwrite a form; HRMS and ERP workspaces remain available');

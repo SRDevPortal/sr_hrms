@@ -270,7 +270,7 @@
     const panel = $(`<section class="hr-simple-tasks" aria-label="HR task shortcuts"><h2>${escape(__(title))}</h2><p>${escape(__(subtitle))}</p><div class="hr-simple-task-grid"></div></section>`);
     if (key === 'hrms') {
       panel.empty().addClass('hr-home-dashboard');
-      panel.append(`<header class="hr-dashboard-header"><div><div class="hr-eyebrow">${frappe.utils.escape_html(frappe.boot.hro_company || "SR HRMS")} / HUMAN RESOURCES</div><h2>Your HR workspace</h2><p>Everything you need to take care of your team.</p></div><a class="hr-primary-action" href="/app/employee-hro">${icon('people')}<span>Manage employees</span></a></header>`);
+      panel.append(`<header class="hr-dashboard-header"><div><div class="hr-eyebrow">${frappe.utils.escape_html(frappe.boot.hro_company_name || frappe.boot.hro_company || "SR HRMS")} / HUMAN RESOURCES</div><h2>Your HR workspace</h2><p>Everything you need to take care of your team.</p></div><a class="hr-primary-action" href="/app/employee">${icon('people')}<span>Manage employees</span></a></header>`);
       const daily = $('<section class="hr-dashboard-section"><div class="hr-section-heading"><h3>Daily work</h3><span>Attendance and requests</span></div><div class="hr-simple-task-grid hr-daily-grid"></div></section>');
       [1, 2, 3].forEach(index => daily.find('.hr-simple-task-grid').append(taskCard(links[index])));
       panel.append(daily);
@@ -338,7 +338,7 @@
     $('#navbar-breadcrumbs a').filter((_,el)=>['HRMS','My HR HRO','HR Home','My HR'].includes($(el).text().trim())).text('My Dashboard');
     const main = $('.page-container:visible .layout-main-section').first();
     if (!home || !main.length || main.children('.hr-employee-dashboard').length) return;
-    const panel = $(`<section class="hr-simple-tasks hr-home-dashboard hr-employee-dashboard" aria-label="Employee self service"><header class="hr-dashboard-header"><div><div class="hr-eyebrow">${frappe.utils.escape_html(frappe.boot.hro_company || "SR HRMS")} / EMPLOYEE SELF SERVICE</div><h2>My Dashboard</h2><p>Your attendance, leave and salary records in one place.</p></div><a class="hr-primary-action" href="/app/absence-hro">Request Absence</a></header></section>`);
+    const panel = $(`<section class="hr-simple-tasks hr-home-dashboard hr-employee-dashboard" aria-label="Employee self service"><header class="hr-dashboard-header"><div><div class="hr-eyebrow">${frappe.utils.escape_html(frappe.boot.hro_company_name || frappe.boot.hro_company || "SR HRMS")} / EMPLOYEE SELF SERVICE</div><h2>My Dashboard</h2><p>Your attendance, leave and salary records in one place.</p></div><a class="hr-primary-action" href="/app/absence-hro">Request Absence</a></header></section>`);
     const balances=$('<section class="bp-leave-summary" aria-label="My leave balances">Loading leave balances...</section>').appendTo(panel);
     frappe.call('sr_hrms.api.absence.my_leave_summary').then(({message:d})=>{
       if(!balances[0].isConnected)return;

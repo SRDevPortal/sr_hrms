@@ -1,5 +1,17 @@
 // ERP Home stays separate; HRMS has one entry and its own clean workspace URL.
 (() => {
+  // Frappe retries Workspace.show while its sidebar loads. A fast navigation
+  // to a form can leave that retry trying to render the form as a workspace.
+  const workspace = frappe.views?.Workspace?.prototype;
+  if (workspace && !workspace.__sr_route_guard) {
+    const show = workspace.show;
+    workspace.show = function (...args) {
+      const route = frappe.get_route() || [];
+      if (frappe.boot?.hro_company && route.length && route[0] !== 'Workspaces') return;
+      return show.apply(this, args);
+    };
+    workspace.__sr_route_guard = true;
+  }
   function updateNavigation() {
     if (!frappe.boot?.hro_company) return;
     document.body.classList.remove("hrms-single-entry");
@@ -22,7 +34,7 @@
     });
   }
   function redirectOldHRMS() {
-    const route = frappe.get_route();
+    const route = frappe.get_route() || [];
     const key = route[0] === "Workspaces" ? frappe.router.slug(route[1] || "") : route[0];
     if (key === "hr-home-hro") frappe.set_route("hrms");
   }

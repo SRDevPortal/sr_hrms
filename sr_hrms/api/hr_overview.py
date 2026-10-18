@@ -21,7 +21,7 @@ def overview():
         if dt=='Employee HRO':fields.append('full_name')
         if employee_gateway.get_meta(dt).has_field('status'):fields.append('status')
         for row in employee_gateway.get_list(dt,filters={'company':company},fields=fields,order_by='modified desc',limit_page_length=5):
-            activity.append(dict(doctype=dt,**row))
+            activity.append(dict(doctype='Employee' if dt == 'Employee HRO' else dt,**row))
     return dict(active=len(people),gender=gender,joiners=joiners,activity=sorted(activity,key=lambda r:str(r['modified']),reverse=True)[:10])
 
 @frappe.whitelist()

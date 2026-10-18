@@ -22,7 +22,11 @@ LABELS = {"Department": "department_name", "Designation": "designation_name",
 
 
 def contract(doctype):
-    return json.loads((Path(__file__).parent / "contracts" / (frappe.scrub(doctype) + ".json")).read_text())
+    spec = json.loads((Path(__file__).parent / "contracts" / (frappe.scrub(doctype) + ".json")).read_text())
+    for field in spec.get("fields", []):
+        if field.get("label"):
+            field["label"] = field["label"].replace(" HRO", "")
+    return spec
 
 
 def install(doctypes=None):

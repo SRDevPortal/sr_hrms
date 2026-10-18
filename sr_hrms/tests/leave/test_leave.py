@@ -21,7 +21,7 @@ class TestLeave(FrappeTestCase):
         self.leave_type = frappe.get_doc(
             {
                 "doctype": "Leave Type",
-                "leave_type_name": "Casual Leave",
+                "leave_type_name": "Casual Leave " + frappe.generate_hash(length=8),
                 "company": self.company.name,
                 "allow_half_day": 1,
             }
@@ -114,7 +114,7 @@ class TestLeave(FrappeTestCase):
         leave_type = frappe.get_doc(
             {
                 "doctype": "Leave Type",
-                "leave_type_name": "Leave Without Pay",
+                "leave_type_name": "Leave Without Pay " + frappe.generate_hash(length=8),
                 "company": self.company.name,
                 "is_leave_without_pay": 1,
             }
@@ -161,7 +161,7 @@ class TestLeave(FrappeTestCase):
 
         self.assertEqual(defaults["company"], self.company.name)
         self.assertIn("Casual Leave", defaults["leave_type_options"])
-        self.assertIn("Casual Leave", defaults["existing_leave_types"])
+        self.assertIn(self.leave_type.leave_type_name, defaults["existing_leave_types"])
 
     def test_cancelling_approved_leave_restores_balance(self):
         application = frappe.get_doc(

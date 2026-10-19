@@ -8,4 +8,6 @@ def execute():
         return
     name = 'uniq_employee_company_code'
     if not frappe.db.sql('SHOW INDEX FROM `tabEmployee HRO` WHERE Key_name=%s', name):
-        frappe.db.add_unique('Employee HRO', ['company', 'employee_code'], constraint_name=name)
+        from sr_hrms.setup.unique_constraints import reconcile, _add_unique
+        reconcile('Employee HRO', ['company', 'employee_code'])
+        _add_unique('Employee HRO', ['company', 'employee_code'], name)

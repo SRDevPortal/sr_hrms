@@ -132,41 +132,8 @@ def ensure_database_constraints():
                     frappe.db.sql_ddl(f"ALTER TABLE `tab{doctype}` DROP INDEX `{index}`")
             else:
                 frappe.db.sql_ddl(f'DROP INDEX IF EXISTS "{index}"')
-    constraints = (
-        ("Employee", ["company", "employee_number"], "uniq_employee_company_code"),
-        ("Attendance", ["employee", "attendance_date"], "uniq_attendance_employee_date"),
-        ("Employee Checkin", ["company", "source", "imported_record_id"], "uniq_checkin_import"),
-        (
-            "Attendance Device",
-            ["company", "device_identifier"],
-            "uniq_attendance_device_company_identifier",
-        ),
-        (
-            "Device Sync Log",
-            ["attendance_device", "sync_reference"],
-            "uniq_device_sync_reference",
-        ),
-        (
-            "Leave Allocation",
-            ["employee", "leave_type", "leave_period"],
-            "uniq_leave_allocation_employee_type_period",
-        ),
-        ("Salary Component", ["company", "component_name"], "uniq_salary_component_company_name"),
-        ("Salary Structure", ["company", "structure_name"], "uniq_salary_structure_company_name"),
-        ("Payroll Cycle", ["company", "period_name"], "uniq_payroll_period_company_name"),
-    )
-    for doctype, fields, constraint_name in constraints:
-        if not frappe.db.table_exists(doctype):
-            continue
-        try:
-            frappe.db.add_unique(doctype, fields, constraint_name=constraint_name)
-        except Exception as exc:
-            # add_unique is idempotent on supported Frappe databases only when
-            # the index is absent. Never hide duplicate data or another failure.
-            message = str(exc).lower()
-            duplicate_index = any(token in message for token in ("duplicate key name", "already exists"))
-            if not duplicate_index:
-                raise
+    from sr_hrms.setup.unique_constraints import ensure_constraints
+    ensure_constraints()
 
 
 def backfill_checkin_titles():

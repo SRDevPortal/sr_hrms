@@ -81,6 +81,8 @@ def _targets():
 
 def verify():
     """Fail deployment if retired app schemas or child ownership remain active."""
+    from sr_hrms.setup.unique_constraints import verify_constraints
+    verify_constraints()
     legacy = frappe.get_all("DocType", filters={"module":"SR HRMS", "name":["like","% HRO"]}, pluck="name")
     if legacy:
         frappe.throw("Native HRMS migration is incomplete: " + ", ".join(legacy))

@@ -59,3 +59,31 @@ Run migrate a second time; it must complete without duplicates. Check Patch Log,
 Employee and Salary Slip counts, employee User links, child row ownership,
 leave/payroll amounts and file references. The normal ERP Home remains separate
 from /app/hrms. Existing app links are mapped to the native records.
+
+Duplicate business keys (2026-10-19)
+-----------------------------------
+after_migrate automatically reconciles duplicates for the nine indexes declared
+in setup/unique_constraints.py before adding unique constraints. No separate
+cleanup command is required. Use the full backup and drain workers/requests as
+above: schema DDL can commit independently of the data-repair transaction.
+
+Within an actual non-NULL database key, retain submitted before draft before
+cancelled; then latest modified, latest creation, and name ascending. This is
+an explicit deterministic retention policy, not an inference about which entry
+is factually correct. The survivor's values/amounts are not added or recalculated.
+Blank optional native identity fields become NULL; unrelated native records
+without the custom HRMS identity are not merged.
+
+Before each deletion, persist the removed row, its child rows, retained row,
+and changed link-reference snapshots in private/backups/sr-unique-repair-*.json
+(0600 permissions). Audit entries describe planned operations: if the transaction
+rolls back, an archived row may still exist. Keep these files with the full site
+backup. Static/Dynamic Links, comments and attachments are repointed; loser child
+rows are archived and removed, not appended to the retained document. Existing
+linked transactions/ledgers are preserved; this is not a financial recalculation.
+An archive-write failure aborts without deleting that record. Unexpected DB or
+schema failures still stop migration; they are never disguised as success.
+
+All nine indexes and duplicate-free keys are checked after installation and by
+deployment verification. This does not suppress other apps' migration errors or
+the existing guards for ambiguous company/employee cutover mappings.

@@ -1,0 +1,101 @@
+HRMS DUPLICATE-KEY MIGRATION REPAIR - 2026-10-19
+
+Reported failure
+----------------
+The uploaded dev log failed in after_migrate / ensure_database_constraints with
+MariaDB 1062 for uniq_attendance_employee_date. DocType synchronization reached
+100%, but the migration itself failed. The Docker Compose warning was not the
+cause. The actual duplicate source records were not supplied, so their statuses
+or factual correctness have not been inferred from the error message.
+
+Implemented behavior
+--------------------
+Normal bench migrate now invokes automatic reconciliation before installing the
+application's nine unique business keys. No separate cleanup command is needed.
+Covered: Employee company/code; Attendance employee/date; imported Checkin key;
+Attendance Device company/identifier; Device Sync Log device/reference; Leave
+Allocation employee/type/period; Salary Component company/name; Salary Structure
+company/name; Payroll Cycle company/period. The legacy Employee HRO unique-key
+patch uses the same audited reconciler when applicable.
+
+Retention policy explicitly authorized by the user's request to retain one row:
+1. Submitted before draft before cancelled.
+2. Latest modified, then latest creation, then name ascending.
+This is a deterministic policy, not a claim that the newest row is factually
+correct. Comparisons use database collation, not Python case-sensitive grouping.
+Blank optional native identities become NULL and do not merge unrelated rows.
+
+Before deletion, write an fsynced 0600 snapshot under the site's private/backups:
+sr-unique-repair-*.json. It includes the loser, survivor, loser child rows and
+changed reference rows. Failure to write the archive prevents deletion. Entries
+are labelled planned operations because a subsequent transaction may roll back.
+Retain the full deployment database/files backup as the rollback source.
+
+Static and Dynamic Links, singletons, File attachments, Version references,
+comments and HR Message references are remapped to the survivor. Read dynamic
+link metadata directly: migration SQL can leave Frappe's normal lookup cache
+stale. Avoid self-referential amended_from and reports_to links. Archive/remove
+loser child rows instead of appending them to the survivor's child tables.
+
+Survivor values are preserved; amounts are not summed and approval/payroll/leave
+hooks are not replayed. Existing linked transactions and ledgers are preserved.
+This repair is not a recalculation or certification of historical financial
+balances; snapshots retain evidence for any later business-data review.
+
+Process master keys before dependent keys. Temporarily remove only the app-owned
+indexes if reconciliation is needed, then reinstall/verify all nine. This also
+handles new dependent duplicates caused by a master remapping. Unknown failures
+abort and roll back repair DML; schema DDL may already have committed. Migration
+locks, drained requests/workers and the full backup remain necessary.
+
+Index checks are scoped to the current database; some Frappe releases' add_unique
+lookup can see another database's index with a broadly privileged DB account.
+Incorrect index definitions are repaired. Repeated migration verifies the exact
+unique column lists and absence of duplicate keys. Unexpected errors are never
+silently treated as successful migration.
+
+Validation completed
+--------------------
+15/15 real MariaDB regression tests passed on sr-constraint-rehearsal.local:
+- Reproduce the original Attendance 1062, repair it, reject new duplicates.
+- Exercise all nine declared unique keys and repeat repair idempotently.
+- Submitted/modified priority, case-insensitive keys, blank optional identities.
+- Parent remapping with an already-indexed dependent table.
+- Static, dynamic, File, Comment and HR Message references.
+- Child snapshots/removal; preserved retained amounts and linked assignment base.
+- Archive-write failure, private file mode, unexpected DDL error propagation.
+- Unrelated employees/dates unchanged; wrong index definition repaired.
+- Amendment and employee-manager self-reference prevention.
+
+Existing migration suite: 74 passed, 4 contention cases skipped in that runner.
+Those 4 real-database contention cases ran separately and all passed.
+Total: 93 passing test executions across these suites, zero remaining failures.
+
+Full shipping deploy-migrate.sh completed successfully twice on the isolated
+clone with deliberately duplicated Attendance and a linked check-in. It ran
+backup, migrate, asset build, cache clear and deployment verification. Retained
+Attendance had 8 working hours; the duplicate disappeared; its check-in pointed
+to the retained row. All nine indexes verified; six original employees and the
+original salary-slip count were unchanged. A final migration and verification
+with the final source also completed with exit code 0.
+
+Final Python syntax and wheel contents verified for all changed executable files.
+Git whitespace check passed. Test artifacts, backups, credentials and local
+rehearsal scripts are excluded from the commit.
+
+Evidence (local, gitignored): build/constraint-repair/tests.json, tests.log,
+migration-unit.json, contention.log, deploy-pass-1.log, deploy-pass-2.log,
+deployment-result.json, final-migrate.log, final-verify.log, package.json.
+
+Scope and deployment status
+---------------------------
+No direct changes were made to dev production data or localhost:8005 data.
+This rehearsal used an isolated local clone, not a fresh copy of the dev database
+with every third-party app shown in its log. The nine app-owned unique keys and
+the reported failure class are covered; this is not a promise that every other
+app or production-data error is eliminated. Ambiguous company/employee cutover
+guards and unrelated database errors still stop migration instead of guessing.
+
+The next normal deployment must fetch this release and run its existing migrate
+step. The after_migrate hook performs repair automatically. Dev's actual migration
+result still needs to be checked after that deployment.

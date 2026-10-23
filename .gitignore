@@ -27,3 +27,16 @@ sr_hrms/public/dist/
 .coverage
 htmlcov/
 /sr_hrms/migration_reports/
+
+# Keep local audit and planning documents out of source control.
+/COMP-OFF-EDGE-CASE-AUDIT-2026-10-18.txt
+/COMPANY-BENEFIT-PAYROLL-AUDIT-2026-10-18.txt
+/HRMS-ARCHITECTURE-AND-MIGRATION-PLAN.txt
+/MIGRATION-DUPLICATE-KEY-AUDIT-2026-10-19.txt
+/PRODUCTION-READINESS-2026-10-18.txt
+/UI-FLOW-AUDIT-2026-10-18.txt
+/UI-PAYROLL-FLOW-AUDIT-2026-10-18.txt
+/scripts/DEVOPS-INTEGRATION.txt
+/scripts/MIGRATION-CONFLICT-PLAN.txt
+/sr_hrms/setup/DEPLOYMENT.txt
+/sr_hrms/setup/MIGRATION_VALIDATION.txt

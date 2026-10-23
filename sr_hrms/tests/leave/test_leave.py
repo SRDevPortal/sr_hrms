@@ -47,6 +47,42 @@ class TestLeave(FrappeTestCase):
             }
         ).insert(ignore_permissions=True)
 
+    def test_workflow_uses_saved_values_and_prevents_repeated_decisions(self):
+        application = frappe.get_doc(dict(doctype='Leave Application',
+            employee=self.employee.name, leave_type=self.leave_type.name,
+            from_date=today(), to_date=today(), reason='Saved request')).insert(ignore_permissions=True)
+        application.reason = 'Unsaved forged request'
+        application.submit_for_approval()
+        self.assertEqual(application.reason, 'Saved request')
+        application.reason = 'Unsaved review edit'
+        with self.assertRaises(frappe.ValidationError):
+            application.reject('   ')
+        application.reject('Declined')
+        self.assertEqual(application.reason, 'Saved request')
+        application.status = 'Pending Approval'
+        with self.assertRaises(frappe.ValidationError):
+            application.approve()
+        self.allocation.reload()
+        self.assertEqual(self.allocation.balance_leaves, 12)
+
+    def test_approval_and_cancellation_cannot_spend_or_restore_twice(self):
+        application = frappe.get_doc(dict(doctype='Leave Application',
+            employee=self.employee.name, leave_type=self.leave_type.name,
+            from_date=today(), to_date=today(), reason='Repeat action test')).insert(ignore_permissions=True)
+        application.submit_for_approval()
+        application.approve()
+        with self.assertRaises(frappe.ValidationError):
+            application.approve()
+        self.allocation.reload()
+        self.assertEqual(self.allocation.balance_leaves, 11)
+        with self.assertRaises(frappe.ValidationError):
+            application.cancel_application('   ')
+        application.cancel_application('Plans changed')
+        with self.assertRaises(frappe.ValidationError):
+            application.cancel_application('Repeat')
+        self.allocation.reload()
+        self.assertEqual(self.allocation.balance_leaves, 12)
+
     def test_duplicate_allocation_is_rejected(self):
         with self.assertRaises(frappe.ValidationError):
             frappe.get_doc(

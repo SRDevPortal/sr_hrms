@@ -49,8 +49,10 @@ def register(from_date,to_date,employee=None):
         status={}
         for r in records:status[r.attendance_status]=status.get(r.attendance_status,0)+1
         leave=_leave_map(p.name,start,end)
-        allocations=employee_gateway.get_list('Leave Allocation',filters=dict(company=company,employee=p.name,status='Active',from_date=['<=',today()],to_date=['>=',today()]),fields=['leave_type','balance_leaves'],limit_page_length=0)
-        balances=[dict(label=employee_gateway.get_value('Leave Type',a.leave_type,'leave_type_name'),days=a.balance_leaves) for a in allocations]
+        ledger=employee_gateway.get_list('Leave Ledger Entry',
+            filters=dict(company=company,employee=p.name,posting_date=['<=',end]),
+            fields=['leave_type','sum(leaves) as days'],group_by='leave_type',limit_page_length=0)
+        balances=[dict(label=employee_gateway.get_value('Leave Type',a.leave_type,'leave_type_name'),days=flt(a.days)) for a in ledger]
         comp=get_comp_off_summary(p.name,company,end)
         summary.append(dict(employee=p.name,employee_name=p.full_name,code=p.employee_code,recorded_days=len(records),present=sum(v for k,v in status.items() if k.startswith('Present')),half_day=status.get('Half Day',0),absent=status.get('Absent',0),paid=sum(x.paid for x in leave.values()),unpaid=sum(x.lwp for x in leave.values()),hours=round(sum(flt(r.working_hours) for r in records),2),balances=balances,comp_off=comp.balance))
     return dict(employees=people,summary=summary,attendance=attendance,leaves=leaves,benefits=benefits)

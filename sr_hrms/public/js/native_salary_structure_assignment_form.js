@@ -13,7 +13,10 @@ frappe.ui.form.on("Salary Structure Assignment", {
 			Approved: "Salary approved for the dates below. Monthly payslips are created through Payroll Entry.",
 			Active: "This salary applies for the dates below. Monthly payslips are created through Payroll Entry.",
 		};
-		if (!frm.is_new()) frm.set_intro(__(guidance[frm.doc.status] || "Review the salary details and current status below."), "blue");
+		if (!frm.is_new()) {
+			frm.set_intro(__(guidance[frm.doc.status] || "Review the salary details and current status below."), "blue");
+			frm.page.set_indicator(__(frm.doc.status || 'Draft'), ['Active','Approved'].includes(frm.doc.status) ? 'green' : 'orange');
+		}
 		if (frm.is_new() || frm.is_dirty()) return;
 		if (frappe.session.user !== "Administrator" && !(frappe.user.has_role("HR HRO") || frappe.user.has_role("Admin HRO") || frappe.user.has_role("HR Manager HRO")) && !frappe.user.has_role("Accounts Manager HRO")) return;
 		if (["Draft", "Rejected"].includes(frm.doc.status)) {

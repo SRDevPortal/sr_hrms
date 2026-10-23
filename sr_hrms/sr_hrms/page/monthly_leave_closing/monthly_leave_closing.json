@@ -1,0 +1,19 @@
+{
+  "doctype": "Page",
+  "name": "monthly-leave-closing",
+  "page_name": "monthly-leave-closing",
+  "title": "Monthly Leave Closing",
+  "module": "SR HRMS",
+  "standard": "Yes",
+  "roles": [
+    {
+      "role": "HR HRO"
+    },
+    {
+      "role": "Admin HRO"
+    },
+    {
+      "role": "HR Manager HRO"
+    }
+  ]
+}

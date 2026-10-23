@@ -7,6 +7,17 @@ from sr_hrms import app_launcher
 
 
 class TestAppLauncher(unittest.TestCase):
+    def test_native_hr_launcher_uses_custom_entry_only_for_hrms_users(self):
+        apps = [{"name": "hrms", "route": "/app/hr"},
+                {"name": "erpnext", "route": "/app/home"}]
+        with patch.object(app_launcher, "has_app_permission", return_value=True):
+            result = app_launcher.brand_apps(apps)
+        self.assertEqual(result[0]["route"], "/hro")
+        self.assertEqual(result[1], apps[1])
+        self.assertEqual(apps[0]["route"], "/app/hr")
+        with patch.object(app_launcher, "has_app_permission", return_value=False):
+            self.assertEqual(app_launcher.brand_apps(apps), apps)
+
     def test_rename_is_visible_without_mutating_source(self):
         apps = [{"name": "sr_hrms", "title": "sr_hrms", "route": "/hro"},
                 {"name": "other", "title": "Other"}]

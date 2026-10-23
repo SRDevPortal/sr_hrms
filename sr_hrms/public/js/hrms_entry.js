@@ -36,7 +36,10 @@
   function redirectOldHRMS() {
     const route = frappe.get_route() || [];
     const key = route[0] === "Workspaces" ? frappe.router.slug(route[1] || "") : route[0];
-    if (key === "hr-home-hro") frappe.set_route("hrms");
+    if (key === "hr-home-hro" ||
+        (key === "hr" && frappe.boot?.hro_company && frappe.boot?.hro_user_type)) {
+      frappe.set_route("hrms");
+    }
   }
   frappe.router.on("change", redirectOldHRMS);
   $(() => {

@@ -41,7 +41,7 @@
       ["View holidays", "See upcoming company holidays", "holiday-calendar-hro"],
       ["Leave allocations", "Review each employee's allocated leave", "leave-allocation"],
       ["Monthly leave credits", "Review leave earned through monthly accrual", "leave-accrual"],
-      ["Monthly leave closing", "Review encashment, carry forward and monthly balances", "monthly-leave-closing-hro"],
+      ["Monthly leave closing", "Review encashment, carry forward and monthly balances", "monthly-leave-closing"],
       ["Comp-off & holiday work", "Mark extra work and approve employee benefits", "comp-off-manager-hro"],
       ["Adjust leave balance", "Record a correction with a clear reason", "leave-balance-adjustment"],
     ]],
@@ -53,6 +53,7 @@
       ["Final settlement", "Complete employee clearance and exit settlement", "employee-separation"],
     ]],
     setup: ["Company rules & setup", "These are shared company settings. For a new employee, use Employees & joining instead.", [
+      ["Starter policy setup", "Review default attendance, schedules, leave and automatic comp-off", "hr-policy-setup"],
       ["Departments", "Maintain the teams employees belong to", "department"],
       ["Job titles", "Maintain employee designations", "designation"],
       ["Working days & weekly offs", "Maintain work schedule templates", "work-schedule"],
@@ -98,7 +99,7 @@
       ['Employee salary setup', 'Set agreed salary and payment details before running payroll.', [0,
         ['Employee records','Review the employee details used for payroll','employee']]],
       ['Prepare & run payroll', 'Check readiness and attendance, then calculate monthly salaries.', [
-        ['Check payroll readiness','Find missing setup before calculating salary','query-report/Payroll%20Readiness'],
+        ['Check salary setup readiness','Find missing setup before calculating salary','query-report/Payroll%20Readiness%20HRO'],
         ['Review attendance periods','Review and close the attendance period','attendance-period'],1,2,3,4]],
       ['Payroll rules & tax', 'Maintain shared calculations and employee tax information.', [
         ['Payroll settings','Review company payroll calculation settings','company-payroll-settings'],
@@ -119,7 +120,7 @@
       ['Salary rules', 'Maintain the templates and periods used for payroll.', [7,8,
         ['Salary components','Maintain earning and deduction components','salary-component'],
         ['Payroll periods','Maintain monthly salary calculation periods','payroll-cycle'],
-        ['Check payroll readiness','Review missing employee payroll setup','query-report/Payroll%20Readiness']]],
+        ['Check salary setup readiness','Review missing employee payroll setup','query-report/Payroll%20Readiness%20HRO']]],
       ['Employee assignments', 'Apply company settings to individual employees.', [
         ['Employees','Review employee records','employee'],
         ['Working day assignments','Assign a work schedule to employees','work-schedule-assignment'],
@@ -131,7 +132,7 @@
     reports: [
       ['Operational reports', 'Review balances and payroll readiness, then export the results.', [
         ['Employee leave balance','Review leave balances across employees','query-report/Employee%20Leave%20Balance%20HRO'],
-        ['Payroll readiness','Find missing setup before processing payroll','query-report/Payroll%20Readiness']]],
+        ['Salary setup readiness','Find missing setup before processing payroll','query-report/Payroll%20Readiness%20HRO']]],
       ['History & audit records', 'Trace changes or investigate a processing issue.', [
         ['Leave balance history','Review leave credits, usage and corrections','leave-ledger-entry'],
         ['Comp-off credit history','Review earned, used and expired credits','comp-off-ledger-entry'],
@@ -164,7 +165,7 @@
     "Attendance Period": ["Process attendance for a date range", "Choose the attendance dates, save, then use the available processing actions. Review errors and daily attendance before locking the period.", "attendance"],
     "Employee Biometric Mapping": ["Link a device user to an employee", "Choose the employee and device, then enter the same user ID used on the attendance device. Check it carefully to avoid assigning punches to the wrong person.", "attendance"],
     "Holiday Work Request": ["Review holiday work benefits", "Company settings decide the benefit: comp-off leave or double pay. Check worked days and approve. Double pay adds one extra daily wage to payroll; normal pay is already included.", "leave"],
-    "Employee Profile Change Request": ["Review a personal-details change", "Review the requested change. Approval alone does not update the employee record: update the Employee, then mark the request Applied.", "people"],
+    "Employee Profile Change Request": ["Review a personal-details change", "Review and approve the request. For a supported profile field, use Apply approved change. For other changes, update the Employee and then mark the request Applied using the matching edit history.", "people"],
     "Employee Separation": ["Clearance and final settlement", "Confirm the last working date, complete clearance, link the submitted final-month payslip, then review settlement. Record payment only after it has actually happened.", "people"],
     "Salary Structure Assignment": ["Set an employee's salary", "Choose the salary template, agreed amount and start date. Save, then follow the approval message below. Advanced options are for employee-specific exceptions.", "payroll"],
     "Employee Payroll Profile": ["Set payment and deductions", "Select the payment method and applicable deductions. Amount fields appear when the corresponding deduction is enabled. Use values confirmed by payroll/accounts.", "payroll"],
@@ -252,8 +253,8 @@
       if (!main.length || main.children('.hr-simple-list-help').length) return;
       const [title, description, group] = guides[route[1]];
       const destination = Object.keys(workspaceKeys).find(key => workspaceKeys[key] === group);
-      $('<aside class="hr-simple-form-help hr-simple-list-help" aria-label="List help"></aside>')
-        .append($('<strong></strong>').text(__(title)))
+      $('<details class="hr-simple-form-help hr-simple-list-help" aria-label="List help"></details>')
+        .append($('<summary></summary>').text(__(title)))
         .append($('<p></p>').text(__(route[1] === 'Leave Accrual' ? description : 'Open a record below to review its details. Use the filters to find the employee, date or status you need.')))
         .append($('<a></a>').attr('href', '/app/' + sr_hrms.hro_route(destination)).text(__('Open related HR tasks')))
         .prependTo(main);
@@ -301,7 +302,7 @@
     } else {
       panel.empty().addClass('bp-people-workspace');
       const header = $('<header class="bp-people-header"><div></div></header>');
-      header.children('div').append($('<span class="bp-people-eyebrow"></span>').text(__((frappe.boot.hro_company || 'SR HRMS') + ' / ' + workspaceKeys[key].toUpperCase())), $('<h2></h2>').text(__(title)), $('<p></p>').text(__(subtitle)));
+      header.children('div').append($('<span class="bp-people-eyebrow"></span>').text(__((frappe.boot.hro_company_name || frappe.boot.hro_company || 'SR HRMS') + ' / ' + workspaceKeys[key].toUpperCase())), $('<h2></h2>').text(__(title)), $('<p></p>').text(__(subtitle)));
       panel.append(header);
       renderTaskSections(panel, workspaceSections[workspaceKeys[key]], links);
     }

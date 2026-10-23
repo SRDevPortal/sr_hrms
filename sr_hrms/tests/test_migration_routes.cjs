@@ -69,3 +69,21 @@ early.frappe.router.convert_to_standard_route(['mark-attendance-hro']);
 assert.equal(resolved[0], 'mark-attendance');
 assert.equal(ctx.sr_hrms.hro_route('mark-attendance-hro'), 'mark-attendance');
 console.log('Legacy attendance page resolves to clean URL');
+
+for (const [route, boot, expected] of [
+ [['Workspaces','HR'], {hro_company:'SRIAAS',hro_user_type:'Admin HRO'}, 'hrms'],
+ [['hr'], {hro_company:'SRIAAS',hro_user_type:'Employee HRO'}, 'hrms'],
+ [['Workspaces','Home'], {hro_company:'SRIAAS',hro_user_type:'Admin HRO'}, null],
+ [['Workspaces','HR'], {}, null],
+ [['Workspaces','HRMS'], {hro_company:'SRIAAS',hro_user_type:'HR HRO'}, null],
+]) {
+ let destination=null;
+ vm.runInNewContext(fs.readFileSync('public/js/hrms_entry.js','utf8'), {
+  document:{body:{classList:{remove(){}}},querySelectorAll:()=>[]},
+  MutationObserver:class{observe(){}},requestAnimationFrame(fn){fn()},$(fn){fn()},
+  frappe:{boot,get_route:()=>route,set_route:r=>destination=r,
+   router:{on(){},slug:s=>s.toLowerCase().replaceAll(' ','-')}}
+ });
+ assert.equal(destination,expected);
+}
+console.log('HR entry opens custom HRMS; ERP Home and unrelated users retain their routes');

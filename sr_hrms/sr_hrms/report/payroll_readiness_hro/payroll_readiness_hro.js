@@ -1,4 +1,8 @@
 frappe.query_reports["Payroll Readiness HRO"] = {
+	onload(report) {
+		report.page.set_title(__("Salary setup readiness"));
+		report.page.main.prepend($('<p class="alert alert-info salary-readiness-scope"></p>').text(__("Checks effective salary assignment and payroll profile only. Review attendance closure, unresolved requests, payroll variance and payment details separately before approval.")));
+	},
 	filters: [
 		{
 			fieldname: "company",

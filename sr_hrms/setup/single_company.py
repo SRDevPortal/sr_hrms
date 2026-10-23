@@ -31,6 +31,20 @@ def initialize_single_company():
         update_site_config(key, configured)
         frappe.conf[key] = configured
     configure_single_company()
+    bind_setup_salary_components(configured)
+    from sr_hrms.setup.starter_policies import ensure_starter_templates
+    ensure_starter_templates(configured)
+
+
+def bind_setup_salary_components(configured):
+    """Expose standard setup components in the sole company's payroll editor."""
+    if frappe.db.count('Company') != 1:
+        return
+    for name in ('Basic', 'Arrear', 'Leave Encashment', 'Income Tax',
+                 'Professional Tax', 'Provident Fund', 'House Rent Allowance'):
+        row = frappe.db.get_value('Salary Component', name, ['company', 'salary_component'], as_dict=True)
+        if row and not row.company and row.salary_component == name:
+            frappe.db.set_value('Salary Component', name, 'company', configured)
 
 
 def company_saved(doc, method=None):

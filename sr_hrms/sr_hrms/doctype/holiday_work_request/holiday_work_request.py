@@ -29,6 +29,11 @@ def get_request_defaults():
 
 
 class HolidayWorkRequest(Document):
+    def _reload_for_action(self):
+        self.flags.for_update = True
+        self.reload()
+        self.check_permission('read')
+
     def before_validate(self):
         set_employee_details(self)
         self.currency = employee_gateway.get_value("Company", self.company, "default_currency")
@@ -98,6 +103,7 @@ class HolidayWorkRequest(Document):
 
     @frappe.whitelist(methods=["POST"])
     def submit_for_approval(self):
+        self._reload_for_action()
         if self.status != "Draft":
             frappe.throw(_("Only Draft Comp Off Requests can be submitted."))
         if not can_submit_employee_request(self.employee):
@@ -108,6 +114,7 @@ class HolidayWorkRequest(Document):
 
     @frappe.whitelist(methods=["POST"])
     def approve(self, review_notes=None):
+        self._reload_for_action()
         require_company_hr_manager(self.company)
         # Serialize competing requests for the same employee before reading credits.
         employee_gateway.get_doc("Employee HRO", self.employee, for_update=True)
@@ -224,10 +231,11 @@ class HolidayWorkRequest(Document):
 
     @frappe.whitelist(methods=["POST"])
     def reject(self, review_notes=None):
+        self._reload_for_action()
         require_company_hr_manager(self.company)
         if self.status != "Pending Approval":
             frappe.throw(_("Only Pending Approval Comp Off Requests can be rejected."))
-        if not review_notes:
+        if not (review_notes or '').strip():
             frappe.throw(_("Review Notes are required when rejecting comp-off."))
         self.flags.workflow_action = True
         self.status = "Rejected"
@@ -238,9 +246,10 @@ class HolidayWorkRequest(Document):
 
     @frappe.whitelist(methods=["POST"])
     def cancel_request(self, reason=None):
+        self._reload_for_action()
         if self.status == "Approved":
             require_company_hr_manager(self.company)
-            if not reason:
+            if not (reason or '').strip():
                 frappe.throw(_("Cancellation Reason is required."))
             if self.benefit_type == "Double pay":
                 employee_gateway.get_doc("Employee HRO", self.employee, for_update=True)

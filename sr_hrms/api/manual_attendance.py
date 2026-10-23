@@ -5,7 +5,7 @@ import frappe
 from sr_hrms.services import employee_gateway
 from frappe import _
 from frappe.utils import getdate, get_datetime, now_datetime, today, flt, escape_html
-from sr_hrms.api.daily_overview import allowed_company, display_status, effective_times
+from sr_hrms.api.daily_overview import allowed_company, display_status, effective_times, historical_day_complete
 from sr_hrms.services.attendance.rules import require_company_hr_manager, ensure_period_is_open, validate_attendance_date
 from sr_hrms.services.attendance.processor import _effective_assignment, _schedule_day, _is_holiday, _approved_leave, _approved_attendance_request, _approved_regularization
 
@@ -61,7 +61,7 @@ def get_rows(date):
         correction = employee_gateway.get_doc("Attendance Regularization", record.regularization_request) if record and record.regularization_request else None
         effective_in, effective_out, time_source = effective_times(record, ins[0] if ins else None, outs[-1] if outs else None, correction)
         off_day = "Holiday HRO" if schedule and _is_holiday(schedule.holiday_list, day) else "Weekly Off" if pattern and not pattern.is_working_day else None
-        presence = display_status(record, ins[0] if ins else None, _approved_attendance_request(employee.name, day), _approved_leave(employee.name, day), off_day, bool(pattern))
+        presence = display_status(record, ins[0] if ins else outs[-1] if outs else None, _approved_attendance_request(employee.name, day), _approved_leave(employee.name, day), off_day, bool(pattern), historical_day_complete(day, shift))
         rows.append(dict(employee=employee.name, employee_name=person.full_name, employee_code=person.employee_code,
             department=employee_gateway.get_value("Department",person.department,"department_name") if person.department else "Unassigned",
             shift=shift.shift_name if shift else "Not assigned", status=record.attendance_status if record else "Not marked",

@@ -99,11 +99,11 @@
 
     if(!manager()||!panel.length||panel.find('.hr-people-metrics').length)return;
 
-    const box=$('<section class="hr-people-metrics bp-panel"><p>Loading people overview...</p></section>');panel.find('.hr-dashboard-header').after(box);
+    const box=$('<section class="hr-people-metrics bp-panel"><p>Loading people overview...</p></section>');panel.append(box);
 
     try{const {message:d}=await frappe.call('sr_hrms.api.hr_overview.overview');if(!box[0].isConnected)return;
 
-    box.html(`<div class="hr-people-heading"><h3>People overview</h3><a href="/app/employee-attendance-summary-hro">Employee attendance &amp; leave</a></div><div class="hr-metric-grid"><div><span>Active employees</span><strong>${d.active}</strong><small>Active and on-leave employees</small></div><div><span>Gender ratio</span><div class="hr-gender-list">${Object.entries(d.gender).map(([k,v])=>`<p>${esc(k)} <b>${v}</b> <small>(${d.active?Math.round(v*100/d.active):0}%)</small></p>`).join('')||'No employees'}</div></div><div><span>New joiners</span><strong>${d.joiners.length}</strong><small>Last 30 days</small></div></div><div class="hr-people-details"><section><h4>Recent joiners</h4>${d.joiners.map(p=>`<p><a href="/app/employee/${encodeURIComponent(p.name)}">${esc(p.full_name)}</a><small>Joined ${esc(frappe.datetime.str_to_user(p.date))}</small></p>`).join('')||'<p>No new joiners in the last 30 days.</p>'}</section><details open><summary>Recent activity <small>Latest record updates</small></summary><div>${d.activity.map(a=>`<p><a href="/app/${sr_hrms.hro_route(frappe.router.slug(a.doctype))}/${encodeURIComponent(a.name)}">${esc(__(a.doctype))}${a.employee_name||a.full_name?' - '+esc(a.employee_name||a.full_name):''}</a><small>${esc(a.status||'Updated')} | ${esc(a.modified)} | ${esc(a.modified_by)}</small></p>`).join('')||'<p>No recent activity.</p>'}</div></details></div>`);
+    box.html(`<div class="hr-people-heading"><h3>People overview</h3><a href="/app/employee-attendance-summary-hro">Employee attendance &amp; leave</a></div><div class="hr-metric-grid"><div><span>Active employees</span><strong>${d.active}</strong><small>Active and on-leave employees</small></div><div><span>Gender ratio</span><div class="hr-gender-list">${Object.entries(d.gender).map(([k,v])=>`<p>${esc(k)} <b>${v}</b> <small>(${d.active?Math.round(v*100/d.active):0}%)</small></p>`).join('')||'No employees'}</div></div><div><span>New joiners</span><strong>${d.joiners.length}</strong><small>Last 30 days</small></div></div><div class="hr-people-details"><section><h4>Recent joiners</h4>${d.joiners.map(p=>`<p><a href="/app/employee/${encodeURIComponent(p.name)}">${esc(p.full_name)}</a><small>Joined ${esc(frappe.datetime.str_to_user(p.date))}</small></p>`).join('')||'<p>No new joiners in the last 30 days.</p>'}</section><details><summary>Recent activity <small>Latest record updates</small></summary><div>${d.activity.map(a=>`<p><a href="/app/${sr_hrms.hro_route(frappe.router.slug(a.doctype))}/${encodeURIComponent(a.name)}">${esc(__(a.doctype))}${a.employee_name||a.full_name?' - '+esc(a.employee_name||a.full_name):''}</a><small>${esc(a.status||'Updated')} | ${esc(a.modified)} | ${esc(a.modified_by)}</small></p>`).join('')||'<p>No recent activity.</p>'}</div></details></div>`);
 
     }catch(e){box.text('People overview could not load. Refresh the page to retry.');}
 
@@ -115,7 +115,7 @@
 
     if(!panel.length || panel.find('.bp-people-events').length) return;
 
-    const box=$('<section class="bp-people-events bp-panel" aria-label="People Committee and reminders"><h3>People Committee & birthdays</h3><div class="bp-events-list">Loading events?</div><h3>My notifications</h3><div class="bp-messages-list">Loading notifications?</div></section>').appendTo(panel);
+    const box=$('<section class="bp-people-events bp-panel" aria-label="People Committee and reminders"><h3>People Committee & birthdays</h3><div class="bp-events-list">Loading events?</div><h3>My notifications</h3><a href="/app/hr-message">View all notifications</a><div class="bp-messages-list">Loading notifications?</div></section>').appendTo(panel);
 
     if(frappe.boot.hro_user_type==='HR HRO') box.find('h3').first().after('<p><a class="btn btn-default" href="/app/people-event">Manage events</a></p>');
 

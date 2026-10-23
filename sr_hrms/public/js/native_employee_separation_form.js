@@ -1,8 +1,12 @@
 frappe.ui.form.handlers["Employee Separation"] = {};
 frappe.ui.form.on("Employee Separation", {
     setup(frm) {
+        frm.set_df_property("last_working_date", "reqd", 1);
+        frm.set_df_property("reason", "reqd", 1);
         frm.set_query("salary_slip", () => ({filters: {employee: frm.doc.employee, company: frm.doc.company, status: "Submitted"}}));
     },
+    last_working_date: sync_exit_date,
+    validate: sync_exit_date,
     refresh(frm) {
         const manager = frappe.session.user === "Administrator" || frappe.user_roles.some(role => ["HR HRO", "Admin HRO", "HR Manager HRO", "Accounts Manager HRO"].includes(role));
         if (!manager || frm.is_new()) return;
@@ -35,4 +39,13 @@ frappe.ui.form.on("Employee Separation", {
     }
 });
 
-frappe.ui.form.on("Employee Separation", {onload(frm) { if(frm.is_new()) frm.doc.custom_sr_managed=1; }});
+frappe.ui.form.on("Employee Separation", {onload(frm) {
+    if(frm.is_new()) {
+        frm.doc.custom_sr_managed=1;
+        return sync_exit_date(frm);
+    }
+}});
+
+function sync_exit_date(frm) {
+    return frm.set_value("boarding_begins_on", frm.doc.last_working_date || null);
+}

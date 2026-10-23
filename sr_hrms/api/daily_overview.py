@@ -55,7 +55,15 @@ def get_holidays(month=None, company=None):
     return {"company": company, "month": start, "holidays": holidays}
 
 
-def display_status(record, checkin, request=None, leave=None, off_day=None, scheduled=True):
+def historical_day_complete(day, shift=None):
+    from frappe.utils import now_datetime
+    from sr_hrms.services.attendance.processor import _shift_window
+    if not day or getdate(day) >= getdate(today()):
+        return False
+    return not shift or now_datetime() > _shift_window(getdate(day), shift)[3]
+
+
+def display_status(record, checkin, request=None, leave=None, off_day=None, scheduled=True, completed=False):
     # Rest-day classification stays on Attendance for benefits/payroll. This
     # dashboard reports presence separately when there is evidence of work.
     if record and record.attendance_status in {"Weekly Off", "Holiday HRO"}:
@@ -81,6 +89,8 @@ def display_status(record, checkin, request=None, leave=None, off_day=None, sche
         return record.attendance_status
     if record and record.processing_status == "Exception":
         return "Needs Review"
+    if scheduled and completed:
+        return "Absent"
     return "Not Yet Checked In" if scheduled else "Schedule Missing"
 
 
@@ -153,14 +163,14 @@ def get_attendance(company=None, date=None):
                 off_day = "Weekly Off"
         record = records.get(employee.name)
         shift_assignment = _effective_assignment("Shift Assignment", employee.name, employee.company, day)
-        shift_name = (shift_assignment.shift_type if shift_assignment else None) or (record.shift_type if record else None)
+        shift_name = (shift_assignment.shift_type if shift_assignment else None) or (record.shift_type if record else None) or (schedule_day.shift_type if schedule_day else None) or (schedule.default_shift_type if assignment else None)
         if shift_name and shift_name not in shifts:
-            shifts[shift_name] = employee_gateway.get_value("Shift Type", shift_name, ["shift_name", "start_time", "end_time"], as_dict=True)
+            shifts[shift_name] = employee_gateway.get_value("Shift Type", shift_name, ["shift_name", "start_time", "end_time", "is_overnight_shift", "begin_check_in_before_shift_start_time", "allow_check_out_after_shift_end_time"], as_dict=True)
         shift = shifts.get(shift_name)
         checkin = first_punch.get(employee.name)
-        status = display_status(record, checkin,
+        status = display_status(record, checkin or last_out.get(employee.name),
             _approved_attendance_request(employee.name, day), _approved_leave(employee.name, day),
-            off_day, bool(schedule_day))
+            off_day, bool(schedule_day), historical_day_complete(day, shift))
         correction = corrections.get(record.regularization_request) if record else None
         effective_in, effective_out, time_source = effective_times(record, checkin, last_out.get(employee.name), correction)
         rows.append({"employee": employee.name, "employee_name": employee.full_name,

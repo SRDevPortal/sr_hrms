@@ -114,6 +114,28 @@ class TestCompOffEdges(FrappeTestCase):
 
 
 class TestCompOffRequestEdges(FrappeTestCase):
+    def test_workflow_ignores_unsaved_values_and_repeated_decisions(self):
+        create_comp_off_attendance(self.employee)
+        doc = self.request()
+        saved_reason = doc.reason
+        doc.reason = 'Unsaved request'
+        doc.submit_for_approval()
+        self.assertEqual(doc.reason, saved_reason)
+        with self.assertRaises(frappe.ValidationError):
+            doc.reject('   ')
+        doc.comp_off_days = .5
+        doc.approve()
+        self.assertEqual(doc.comp_off_days, 1)
+        with self.assertRaises(frappe.ValidationError):
+            doc.approve()
+        self.assertEqual(get_comp_off_summary(self.employee.name, self.company.name).balance, 1)
+        with self.assertRaises(frappe.ValidationError):
+            doc.cancel_request('   ')
+        doc.cancel_request('Work decision corrected')
+        with self.assertRaises(frappe.ValidationError):
+            doc.cancel_request('Repeat')
+        self.assertEqual(get_comp_off_summary(self.employee.name, self.company.name).balance, 0)
+
     def setUp(self):
         self.fixture = requests.TestCompOffRequest(methodName='runTest')
         self.fixture.setUp()

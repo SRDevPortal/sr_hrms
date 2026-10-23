@@ -23,9 +23,17 @@ def company_title():
 
 
 def brand_apps(apps):
-    """Keep Frappe's visibility, routes and other applications unchanged."""
-    return [dict(app, title=company_title()) if app.get("name") == "sr_hrms"
-            else dict(app) for app in apps]
+    """Route both HR launchers into the custom workspace for its users."""
+    can_open_hrms = has_app_permission()
+    result = []
+    for app in apps:
+        entry = dict(app)
+        if entry.get("name") == "sr_hrms":
+            entry.update(title=company_title(), route="/hro")
+        elif entry.get("name") == "hrms" and can_open_hrms:
+            entry["route"] = "/hro"
+        result.append(entry)
+    return result
 
 
 @frappe.whitelist()

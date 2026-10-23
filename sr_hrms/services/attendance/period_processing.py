@@ -16,7 +16,8 @@ def _enqueue(doc):
     doc.db_set('processing_job', job_id, update_modified=False)
     frappe.enqueue('sr_hrms.services.attendance.period_processing.process_day',
         period=doc.name, run=doc.processing_run, day=str(doc.next_processing_date),
-        queue='long', timeout=1800, enqueue_after_commit=True, job_id=job_id, deduplicate=True)
+        queue=frappe.conf.get('attendance_processing_queue') or 'long', timeout=1800,
+        enqueue_after_commit=True, job_id=job_id, deduplicate=True)
 
 
 def queue_period(period, close=False):

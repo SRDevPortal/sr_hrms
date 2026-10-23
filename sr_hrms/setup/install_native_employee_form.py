@@ -11,10 +11,31 @@ from sr_hrms.setup.native_employee_layout import compile_layout
 from sr_hrms.setup.standard_hrms_audit import LAYOUT
 
 
+def install_permissions(spec=None):
+    """Install the Employee role contract as well as its form layout."""
+    from sr_hrms.setup.native_master_schema import _permission, contract
+
+    spec = spec or contract("Employee HRO")
+    # Custom permissions replace native DocPerm rows, so preserve the native
+    # grants when creating the first customization on a fresh installation.
+    if not frappe.db.exists("Custom DocPerm", {"parent": "Employee"}):
+        for row in frappe.get_all("DocPerm", filters={"parent": "Employee"}, fields=["*"]):
+            _permission("Employee", row)
+    for row in spec["permissions"]:
+        # Custom DocPerm defaults can grant export/print even when the contract
+        # omits them. Omitted capabilities must remain disabled.
+        permissions = dict.fromkeys(("read", "write", "create", "delete", "submit",
+                                     "cancel", "amend", "report", "export", "import",
+                                     "share", "print", "email", "select"), 0)
+        _permission("Employee", {**permissions, **row})
+    frappe.clear_cache(doctype="Employee")
+
+
 def execute():
     require_schema_setup()
     install_rehearsal_fields()
     source, contract = get_contract()
+    install_permissions(source["Employee HRO"])
     layout = compile_layout(source["Employee HRO"], contract)
     breaks = [{k: v for k, v in field.items() if k in
                {"fieldname", "fieldtype", "label", "collapsible", "permlevel"}}
@@ -43,6 +64,12 @@ def execute():
     make_property_setter("Employee", None, "search_fields",
         "employee_number,employee_name,custom_sr_login_email,company_email", "Data", for_doctype=True)
     make_property_setter("Employee", "custom_sr_login_email", "in_standard_filter", 1, "Check")
+    make_property_setter('Employee', 'custom_sr_gender', 'options',
+        '\nFemale\nMale\nNon-binary\nPrefer not to say', 'Text')
+    make_property_setter('Employee', 'custom_sr_gender', 'default', '', 'Data')
+    for key in ('in_list_view', 'in_standard_filter'):
+        make_property_setter('Employee', 'custom_sr_status', key, int(key == 'in_standard_filter'), 'Check')
+        make_property_setter('Employee', 'status', key, 0, 'Check')
     if frappe.conf.get('sr_hrms_company'):
         from sr_hrms.services.employee_repository import fieldname
         for name in ('company', 'company_history', 'user_id'):

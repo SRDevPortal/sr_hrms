@@ -1,3 +1,4 @@
+const has_hr_profile_layout = frm => (frm.meta?.fields || []).some(field => field.fieldname === 'custom_sr_ui_profile_tab');
 const company_fields = {
   department: "Department",
   designation: "Designation",
@@ -7,6 +8,11 @@ const company_fields = {
 };
 
 frappe.ui.form.on("Employee", {
+  onload(frm) {
+    if (frm.is_new() && has_hr_profile_layout(frm) && !frm.doc.custom_sr_status) {
+      return frm.set_value('custom_sr_status', 'Pending Onboarding');
+    }
+  },
   setup(frm) {
     Object.keys(company_fields).forEach((fieldname) => {
       frm.set_query(fieldname, () => ({ filters: { company: frm.doc.company, disabled: 0 } }));
@@ -18,7 +24,7 @@ frappe.ui.form.on("Employee", {
   },
 
   refresh(frm) {
-    if (frm.doc.custom_sr_status === 'Pending Onboarding') {
+    if (frm.doc.custom_sr_status === 'Pending Onboarding' && !has_hr_profile_layout(frm)) {
       frm.dashboard.set_headline_alert(__('Complete personal and employment details, then set Status to Active.'));
     }
     if (frappe.boot.hro_company) {
@@ -80,15 +86,15 @@ frappe.ui.form.on("Employee", {
 // The existing employee form, backed by the standard Employee controller.
 frappe.ui.form.on("Employee", {
   setup(frm) {
-    if (!frm.fields_dict.custom_sr_ui_profile_tab) return;
+    if (!has_hr_profile_layout(frm)) return;
     frm.set_query("department", () => ({filters: {company: frm.doc.company, disabled: 0}}));
     frm.set_query("branch", () => ({filters: {company: frm.doc.company}}));
     for (const key of ["reports_to", "custom_sr_manager"]) {
-      frm.set_query(key, () => ({filters: {company: frm.doc.company, status: "Active", name: ["!=", frm.doc.name || ""]}}));
+      frm.set_query(key, () => ({filters: {company: frm.doc.company, custom_sr_status: ["in", ["Active", "On Leave"]], name: ["!=", frm.doc.name || ""]}}));
     }
   },
   async refresh(frm) {
-    if (!frm.fields_dict.custom_sr_ui_profile_tab) return;
+    if (!has_hr_profile_layout(frm)) return;
     if (frm.is_new() && !frm.doc.custom_sr_status) {
       await frm.set_value("custom_sr_status", "Pending Onboarding");
     }
@@ -102,13 +108,13 @@ frappe.ui.form.on("Employee", {
     frm.trigger("custom_sr_status");
   },
   custom_sr_status(frm) {
-    if (!frm.fields_dict.custom_sr_ui_profile_tab) return;
+    if (!has_hr_profile_layout(frm)) return;
     const pending = frm.doc.custom_sr_status === "Pending Onboarding";
     for (const field of ["date_of_birth", "date_of_joining", "gender"]) {
       frm.set_df_property(field, "reqd", !pending);
     }
+    frm.dashboard.clear_headline();
     if (pending) frm.dashboard.set_headline_alert(__("Complete personal and employment details, then set Status to Active."));
-    else frm.dashboard.clear_headline();
   },
   custom_sr_gender(frm) {
     return frm.set_value("gender", frm.doc.custom_sr_gender || null);

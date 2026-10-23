@@ -7,7 +7,7 @@
       "read_only": 0
     },
     "component_type": {
-      "in_list_view": 1,
+      "in_list_view": 0,
       "read_only": 0
     },
     "rule_mode": {
@@ -19,11 +19,11 @@
       "read_only": 0
     },
     "formula": {
-      "in_list_view": 0,
+      "in_list_view": 1,
       "read_only": 0
     },
     "depends_on_payment_days": {
-      "in_list_view": 1,
+      "in_list_view": 0,
       "read_only": 0
     },
     "is_taxable": {
@@ -114,6 +114,16 @@
      grid.update_docfield_property(df.fieldname,'hidden',spec ? 0 : 1);
      grid.update_docfield_property(df.fieldname,'in_list_view',spec?.in_list_view || 0);
      if(spec) grid.update_docfield_property(df.fieldname,'read_only',spec.read_only);
+     // Managed structures use formula text directly; the native hidden
+     // amount_based_on_formula checkbox must not hide their editor.
+     if (frm.doctype === 'Salary Structure' && ['formula','amount'].includes(df.fieldname)) {
+      grid.update_docfield_property(df.fieldname,'depends_on',null);
+     }
+     if (frm.doctype === 'Salary Structure' && spec?.in_list_view) {
+      grid.update_docfield_property(df.fieldname,'columns',{
+       salary_component:3, rule_mode:2, amount:2, formula:3
+      }[df.fieldname] || 2);
+     }
     }
     grid.reset_grid();
    }

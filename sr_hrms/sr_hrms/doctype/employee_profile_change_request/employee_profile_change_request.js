@@ -5,6 +5,7 @@ frappe.ui.form.on("Employee Profile Change Request", {
 
   refresh(frm) {
     set_profile_request_employee_read_only(frm);
+    for (const field of ['request_field','proposed_value']) frm.set_df_property(field,'read_only',frm.doc.status !== 'Draft');
     sr_hrms.update_request_guidance(frm);
     if (frm.is_new() || frm.is_dirty()) return;
 
@@ -32,14 +33,20 @@ frappe.ui.form.on("Employee Profile Change Request", {
       });
     }
     if (frm.doc.status === "Approved" && is_manager) {
+      if(frm.doc.request_field) {
+        frm.add_custom_button(__('Apply approved change'),()=>frappe.confirm(
+          __('Apply the approved value to {0}?',[frm.doc.request_field]),
+          ()=>sr_hrms.run_request_action(frm,'apply_change')));
+        return;
+      }
       frm.add_custom_button(__("Mark Applied"), async () => {
-        const { message: versions } = await frm.call("get_application_versions");
+        const { message: versions } = await frm.call("get_application_version_details");
         if (!versions?.length) {
-          frappe.msgprint(__("Save the approved change on the Employee HRO first. No Employee HRO Version exists after approval."));
+          frappe.msgprint(__("Save the approved change on the Employee first. No Employee Version exists after approval."));
           return;
         }
         frappe.prompt(
-          [{ fieldname: "employee_version", fieldtype: "Select", options: ["", ...versions], label: __("Employee HRO Version"), reqd: 1 }],
+          [{ fieldname: "employee_version", fieldtype: "Select", options: [{value:"",label:__("Select the matching employee edit")}, ...versions.map(v=>({value:v.name,label:`${v.creation} ? ${v.owner} ? ${v.fields || "No scalar field changes"}`}))], label: __("Employee Version"), reqd: 1 }],
           (values) => sr_hrms.run_request_action(frm, "mark_applied", values),
           __("Mark Profile Change Applied")
         );
@@ -57,7 +64,7 @@ function set_profile_request_employee_defaults(frm) {
 }
 
 function set_profile_request_employee_read_only(frm) {
-  const self_service = frappe.user.has_role("Employee HRO")
+  const self_service = frappe.user.has_role("Employee")
     && !(frappe.user.has_role("HR HRO") || frappe.user.has_role("Admin HRO") || frappe.user.has_role("HR Manager HRO"))
     && !frappe.user.has_role("HR User HRO");
   frm.set_df_property("employee", "read_only", self_service ? 1 : 0);

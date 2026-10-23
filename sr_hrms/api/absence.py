@@ -1,6 +1,6 @@
 import frappe
 from sr_hrms.services import employee_gateway
-from frappe.utils import cint
+from frappe.utils import cint, getdate, date_diff, today
 from sr_hrms.api.daily_overview import allowed_company
 from sr_hrms.services.attendance.rules import employee_for_user, can_submit_employee_request, require_company_hr_manager
 from sr_hrms.single_company import effective_roles
@@ -59,6 +59,52 @@ def requests():
             row['doctype']=dt
             result.append(row)
     return result
+
+
+@frappe.whitelist()
+def request_page(start=0, page_length=25, status=None, employee=None, from_date=None, to_date=None):
+    """Permission-aware merged queue; pending requests precede completed work.
+
+    Fetch a bounded prefix from each source/bucket before merging so an older
+    pending request can never disappear behind a source's newest 50 records.
+    """
+    company = allowed_company(employee_access=True)
+    start = max(0, cint(start))
+    page_length = min(100, max(1, cint(page_length)))
+    if status and status not in ('Draft', 'Pending Approval', 'Approved', 'Rejected', 'Cancelled'):
+        frappe.throw('Select a valid request status.')
+    if from_date and to_date and getdate(from_date) > getdate(to_date):
+        frappe.throw('End date must be on or after the start date.')
+    filters = {'company': company}
+    if employee:
+        filters['employee'] = employee
+    if from_date:
+        filters['to_date'] = ['>=', getdate(from_date)]
+    if to_date:
+        filters['from_date'] = ['<=', getdate(to_date)]
+    if status:
+        filters['status'] = status
+    result, total = [], 0
+    for dt in ('Leave Application', 'Attendance Request'):
+        # get_list, including its aggregate query, retains record permissions.
+        count = employee_gateway.get_list(dt, filters=filters,
+            fields=['count(name) as total'], limit_page_length=1)
+        total += cint(count[0].total) if count else 0
+        buckets = [filters] if status else [dict(filters, status='Pending Approval'),
+            dict(filters, status=['!=', 'Pending Approval'])]
+        kind = 'leave_type' if dt == 'Leave Application' else 'request_type'
+        for bucket in buckets:
+            rows = employee_gateway.get_list(dt, filters=bucket,
+                fields=['name', 'employee', 'employee_name', 'from_date', 'to_date', 'status', 'reason', 'creation', kind],
+                order_by='creation desc, name desc', limit_page_length=start + page_length)
+            for row in rows:
+                row['doctype'] = dt
+                row['category'] = (employee_gateway.get_value('Leave Type', row.leave_type, 'leave_type_name')
+                    if dt == 'Leave Application' else row.request_type) or kind
+                row['age_days'] = max(0, date_diff(today(), row.creation))
+                result.append(row)
+    result.sort(key=lambda row: (row.status == 'Pending Approval', str(row.creation), row.doctype, row.name), reverse=True)
+    return dict(rows=result[start:start + page_length], total=total, start=start, page_length=page_length)
 
 
 @frappe.whitelist(methods=['POST'])

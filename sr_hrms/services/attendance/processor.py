@@ -183,6 +183,8 @@ def process_employee_attendance(employee, attendance_date, processing_log=None):
             frappe.throw(_("No Shift Type is assigned for this working day."))
         if values.shift_type:
             shift = employee_gateway.get_doc("Shift Type", values.shift_type)
+            if not shift.attendance_policy:
+                frappe.throw(_("Assign an Attendance Policy to this employee's Shift Type before calculating attendance."))
             policy = employee_gateway.get_doc("Attendance Policy", shift.attendance_policy)
             calculation = _calculate_from_punches(
                 employee, company, attendance_date, shift, policy, regularization,
@@ -392,16 +394,16 @@ def _approved_leave(employee, attendance_date):
 
 
 def _approved_regularization(employee, attendance_date):
-    name = employee_gateway.get_value(
+    names = employee_gateway.get_all(
         "Attendance Regularization",
-        {
+        filters={
             "employee": employee,
             "attendance_date": attendance_date,
             "status": ["in", ["Approved", "Applied"]],
         },
-        "name",
+        pluck="name", order_by="modified desc, creation desc, name desc", limit_page_length=1,
     )
-    return employee_gateway.get_doc("Attendance Regularization", name) if name else None
+    return employee_gateway.get_doc("Attendance Regularization", names[0]) if names else None
 
 
 def _calculate_from_punches(employee, company, attendance_date, shift, policy, regularization, expected_working_hours=None):
@@ -429,6 +431,11 @@ def _calculate_from_punches(employee, company, attendance_date, shift, policy, r
         if regularization.requested_out_time:
             last_time = get_datetime(regularization.requested_out_time)
             last_checkout = None
+        if first_time and last_time:
+            if (first_time.date() != getdate(attendance_date) or last_time <= first_time
+                    or (last_time - first_time).total_seconds() > 86400
+                    or last_time > now_datetime()):
+                frappe.throw(_("Corrected and recorded punches must form a valid interval of at most 24 hours, starting on the attendance date and ending in the past."))
         if first_time and last_time and last_time > first_time:
             working_seconds = (last_time - first_time).total_seconds()
         source = "Regularization"

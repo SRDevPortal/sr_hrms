@@ -10,7 +10,11 @@ from frappe.utils import get_datetime, now_datetime
 
 from sr_hrms.access.policies import get_user_company
 
-REQUEST_FIELDS = ("employee", "company", "requested_by", "change_category", "requested_change", "reason")
+REQUEST_FIELDS = ("employee", "company", "requested_by", "change_category", "requested_change", "reason",
+                  "request_field", "original_value", "proposed_value")
+APPLY_FIELDS = {'Personal email': ('personal_email', 'Contact'),
+                'Mobile number': ('cell_number', 'Contact'),
+                'Preferred name': ('custom_sr_preferred_name', 'Personal Details')}
 
 
 class EmployeeProfileChangeRequest(Document):
@@ -35,6 +39,17 @@ class EmployeeProfileChangeRequest(Document):
         self._validate_status_change()
         self._validate_immutability()
         self._validate_supporting_document()
+        if self.get('request_field'):
+            if self.request_field not in APPLY_FIELDS:
+                frappe.throw(_('Select a supported profile field.'))
+            field, category = APPLY_FIELDS[self.request_field]
+            if self.change_category != category:
+                frappe.throw(_('The selected field does not match the change category.'))
+            if not (self.get('proposed_value') or '').strip():
+                frappe.throw(_('Enter the proposed value.'))
+            old = self.get_doc_before_save()
+            if not old or old.status == 'Draft':
+                self.original_value = frappe.db.get_value('Employee', self.employee, field) or ''
 
     def on_trash(self):
         if not is_admin():
@@ -62,7 +77,7 @@ class EmployeeProfileChangeRequest(Document):
 
     def _validate_immutability(self):
         old_doc = self.get_doc_before_save()
-        if not old_doc or old_doc.status == "Draft" or getattr(self.flags, "workflow_action", False):
+        if not old_doc or old_doc.status == "Draft":
             return
         if any(old_doc.get(field) != self.get(field) for field in REQUEST_FIELDS):
             frappe.throw(_("Request details cannot be changed after submission."))
@@ -145,6 +160,53 @@ class EmployeeProfileChangeRequest(Document):
                      "creation": [">=", get_datetime(self.reviewed_on)]},
             pluck="name", order_by="creation desc", limit_page_length=100,
         )
+
+    @frappe.whitelist()
+    def get_application_version_details(self):
+        names = self.get_application_versions()
+        rows = frappe.get_all('Version', filters={'name': ['in', names]},
+            fields=['name', 'creation', 'owner', 'data'], order_by='creation desc') if names else []
+        # Display field labels only: sensitive before/after values stay in the
+        # permission-controlled Employee history rather than the request dialog.
+        meta = frappe.get_meta('Employee')
+        for row in rows:
+            changes = frappe.parse_json(row.pop('data') or '{}').get('changed', [])
+            row['fields'] = ', '.join((meta.get_field(c[0]).label if meta.get_field(c[0]) else c[0]) for c in changes)
+        return rows
+
+    @frappe.whitelist(methods=['POST'])
+    def apply_change(self):
+        # Lock and reload the persisted request, not client-supplied approved
+        # values. Concurrent retries cannot apply the same request twice.
+        self.check_permission('read')
+        frappe.db.sql('select name from `tabEmployee Profile Change Request` where name=%s for update', self.name)
+        self.reload()
+        self._require_company_manager()
+        if self.status == 'Applied':
+            return self
+        if self.status != 'Approved' or self.get('request_field') not in APPLY_FIELDS:
+            frappe.throw(_('Approve a structured profile change before applying it.'))
+        field = APPLY_FIELDS[self.request_field][0]
+        frappe.db.sql('select name from `tabEmployee` where name=%s for update', self.employee)
+        employee = frappe.get_doc('Employee', self.employee)
+        employee.check_permission('write')
+        if employee.company != self.company:
+            frappe.throw(_('The employee company changed. Review a new request.'))
+        previous = employee.get(field) or ''
+        if previous != (self.original_value or ''):
+            frappe.throw(_('This employee field changed after the request was submitted. Review a new request; no data was overwritten.'))
+        employee.set(field, self.proposed_value.strip())
+        employee.save()
+        version = frappe.get_doc(dict(doctype='Version', ref_doctype='Employee', docname=employee.name,
+            data=frappe.as_json({'changed': [[field, previous, employee.get(field)]],
+                                 'profile_change_request': self.name}))).insert(ignore_permissions=True)
+        self.flags.workflow_action = True
+        self.status = 'Applied'
+        self.applied_version = version.name
+        self.applied_by = frappe.session.user
+        self.applied_on = now_datetime()
+        self.save()
+        return self
 
     @frappe.whitelist(methods=["POST"])
     def mark_applied(self, employee_version):

@@ -1,4 +1,15 @@
 frappe.ui.form.on("Leave Policy", {
+    setup(frm) {
+        frm.set_df_property("policy_name", "reqd", 1);
+    },
+    policy_name(frm) {
+        return frm.set_value("title", frm.doc.policy_name || "");
+    },
+    validate(frm) {
+        // Native mandatory validation runs in the browser before the server
+        // maps the custom Policy Name field to Title.
+        return frm.set_value("title", frm.doc.policy_name || "");
+    },
     refresh(frm) {
         const yearly = (frm.doc.leave_policy_details || []).reduce((total, row) => total + flt(row.annual_allocation), 0);
         frm.set_intro(frm.doc.enable_monthly_accrual

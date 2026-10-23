@@ -3,7 +3,7 @@ from contextvars import ContextVar
 import hashlib
 import frappe
 from sr_hrms.services import employee_gateway
-from frappe.utils import today, getdate, escape_html
+from frappe.utils import today, getdate, escape_html, cint, date_diff, add_days
 service_write = ContextVar('hr_message_write', default=False)
 
 
@@ -83,11 +83,43 @@ def notify_employee_dates(person):
     if person.current_company_joining_date and getdate(person.current_company_joining_date)==day:
         for user in set(hr_users()+([person.user_id] if person.user_id else [])):
             send_once(f'joining:{person.name}:{day}',user,'Joining today',f'{person.full_name} joins today ({day}).',person)
-    if person.probation_end_date and getdate(person.probation_end_date)==day:
+    lead_days = {max(0, cint(value)) for value in frappe.conf.get('hr_reminder_lead_days', [14, 7, 0])}
+    if person.probation_end_date and date_diff(person.probation_end_date, day) in lead_days:
+        remaining = date_diff(person.probation_end_date, day)
         manager=employee_gateway.get_value('Employee HRO',person.manager,'full_name') if person.manager else 'Not assigned'
         reporting=employee_gateway.get_value('Employee HRO',person.reports_to,'full_name') if person.reports_to else 'Not assigned'
+        owners = [employee_gateway.get_value('Employee HRO', name, 'user_id') for name in
+                  (person.manager, person.reports_to) if name]
+        for user in set(hr_users() + [u for u in owners if u]):
+            send_once(f'probation:{person.name}:{person.probation_end_date}:{remaining}',user,
+                'Probation ends today' if remaining == 0 else f'Probation ends in {remaining} days',
+                f'{person.full_name}: probation ends {person.probation_end_date}. Manager: {manager}. Reports to: {reporting}. Review confirmation separately.',person)
+    if person.get('contract_end_date') and date_diff(person.contract_end_date, day) in lead_days:
+        remaining = date_diff(person.contract_end_date, day)
         for user in hr_users():
-            send_once(f'probation:{person.name}:{day}',user,'Probation ends today',f'{person.full_name}: probation ends {day}. Manager: {manager}. Reports to: {reporting}. Review confirmation separately.',person)
+            send_once(f'contract:{person.name}:{person.contract_end_date}:{remaining}', user,
+                'Contract ends today' if remaining == 0 else f'Contract ends in {remaining} days',
+                f'{person.full_name}: contract ends {person.contract_end_date}. Review renewal or exit arrangements.', person)
+
+
+def overdue_approval_reminders():
+    from sr_hrms.single_company import company
+    reminder_days = max(1, cint(frappe.conf.get('hr_approval_reminder_days', 3)))
+    escalation_days = max(reminder_days, cint(frappe.conf.get('hr_approval_escalation_days', 7)))
+    admins = employee_gateway.get_all('User', filters={'enabled': 1, 'hro_role': 'Admin HRO'}, pluck='name')
+    for dt, status in [('Leave Application', 'Pending Approval'), ('Attendance Request', 'Pending Approval'),
+                       ('Attendance Regularization', 'Pending Approval'), ('Employee Profile Change Request', 'Pending Review')]:
+        for row in employee_gateway.get_all(dt, filters={'company': company(), 'status': status,
+                'modified': ['<=', add_days(today(), -reminder_days)]},
+                fields=['name', 'employee', 'modified'], limit_page_length=0):
+            age = date_diff(today(), row.modified)
+            escalated = age >= escalation_days
+            # One reminder and one escalation per unchanged pending revision.
+            key = f'overdue:{dt}:{row.name}:{row.modified}:{"escalated" if escalated else "reminder"}'
+            for user in set(hr_users() + (admins if escalated else [])):
+                send_once(key, user, ('Escalated: ' if escalated else '') + 'Approval overdue',
+                    f'{dt} {row.name} for {row.employee} has awaited action for at least {age} days.',
+                    frappe._dict(doctype=dt, name=row.name))
 
 
 def request_changed(doc,method=None):
@@ -109,6 +141,7 @@ def daily_reminders():
     from sr_hrms.single_company import company
     for name in employee_gateway.get_all('Employee HRO',filters={'company':company(),'status':['in',['Active','On Leave']]},pluck='name'):
         notify_employee_dates(employee_gateway.get_doc('Employee HRO',name))
+    overdue_approval_reminders()
     # Lock rows so concurrent worker/retry cannot enqueue the same email twice.
     rows=frappe.db.sql("SELECT name FROM `tabHR Message` WHERE email_status IN ('Awaiting email setup','Failed') ORDER BY creation LIMIT 200 FOR UPDATE",as_dict=True)
     for row in rows:queue_email(employee_gateway.get_doc('HR Message',row.name))

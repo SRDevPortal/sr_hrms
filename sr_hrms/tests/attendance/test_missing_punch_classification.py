@@ -6,6 +6,15 @@ from sr_hrms.services.attendance.processor import _calculate_from_punches
 
 
 class TestMissingPunchClassification(TestCase):
+    def test_correction_cannot_reverse_or_overextend_recorded_interval(self):
+        punches = [frappe._dict(name='in', time='2026-09-01 09:00:00', log_type='IN'),
+                   frappe._dict(name='out', time='2026-09-01 18:00:00', log_type='OUT')]
+        for start, end in [('2026-09-01 19:00:00', None),
+                           (None, '2026-09-02 10:00:00')]:
+            with self.assertRaises(frappe.ValidationError):
+                self.calculate(punches=punches, regularization=frappe._dict(
+                    requested_in_time=start, requested_out_time=end))
+
     def calculate(self, punches=(), clock='2026-09-02 12:00:00', overnight=False, method='First IN and Last OUT', regularization=None, percentage=0, expected_hours=None):
         shift=frappe._dict(start_time='22:00:00' if overnight else '09:00:00',end_time='06:00:00' if overnight else '18:00:00',
             is_overnight_shift=overnight,begin_check_in_before_shift_start_time=0,allow_check_out_after_shift_end_time=60)

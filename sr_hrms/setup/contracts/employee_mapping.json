@@ -292,7 +292,7 @@
     {
       "fieldtype": "Select",
       "label": "Gender",
-      "options": "Female\nMale\nNon-binary\nPrefer not to say",
+      "options": "\nFemale\nMale\nNon-binary\nPrefer not to say",
       "reqd": 0,
       "fieldname": "custom_sr_gender"
     },

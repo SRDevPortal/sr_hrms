@@ -151,7 +151,8 @@
    "fieldname": "to_date",
    "fieldtype": "Date",
    "label": "Salary End Date (optional)",
-   "description": "Leave blank until this salary has a known end date."
+   "description": "Leave blank until this salary has a known end date.",
+   "in_list_view": 1
   },
   {
    "default": "Active",

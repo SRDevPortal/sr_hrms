@@ -4,20 +4,35 @@ frappe.pages['absence-hro'].on_page_load = function(wrapper) {
     const esc = frappe.utils.escape_html;
     const api = 'sr_hrms.api.absence.';
     let form, config;
+    let offset=0, historyId=0, queueFilters={};
     async function history() {
-        const {message: rows} = await frappe.call(api+'requests');
-        body.find('.absence-hro-history').html(`<div class="absence-hro-history-heading"><div><h3>Request history</h3><p>Track your requests and approval status.</p></div><span class="absence-hro-count">${rows.length} requests</span></div><div style="overflow-x:auto"><table class="table"><thead><tr><th>Employee</th><th>Dates</th><th>Status</th><th>Actions</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${esc(r.employee_name||'')}</td><td>${esc(frappe.datetime.str_to_user(r.from_date))} – ${esc(frappe.datetime.str_to_user(r.to_date))}</td><td><span class="absence-hro-status ${r.status==='Approved'?'is-approved':r.status==='Pending Approval'?'is-pending':'is-other'}">${esc(r.status)}</span></td><td><a href="/app/${frappe.router.slug(r.doctype)}/${encodeURIComponent(r.name)}">View</a>${config.manager && r.status==='Pending Approval' ? ` <button class="btn btn-xs btn-primary" data-review="approve" data-index="${i}">Approve</button> <button class="btn btn-xs btn-default" data-review="reject" data-index="${i}">Reject</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="absence-hro-empty">No requests yet. Your requests will appear here.</td></tr>'}</tbody></table></div>`);
-        body.find('[data-review]').on('click', function() {
+        const id=++historyId;
+        const {message: result} = await frappe.call({method:api+'request_page',args:{...queueFilters,start:offset,page_length:25}});
+        if(id!==historyId)return;
+        const rows=result.rows;
+        const target=body.find('.absence-hro-history');
+        target.html(`<div class="absence-hro-history-heading"><div><h3>${config.manager?'Review requests':'Request history'}</h3><p>Pending requests first. Filter dates by request overlap.</p></div><span class="absence-hro-count" role="status">${result.total?offset+1:0} - ${offset+rows.length} of ${result.total}</span></div><div class="absence-queue-filters"></div><div style="overflow-x:auto"><table class="table"><thead><tr><th>Employee</th><th>Category / reason</th><th>Dates</th><th>Status</th><th>Age</th><th>Actions</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${esc(r.employee_name||r.employee)}</td><td><strong>${esc(r.category)}</strong><p>${esc(r.reason||'')}</p></td><td>${esc(frappe.datetime.str_to_user(r.from_date))} - ${esc(frappe.datetime.str_to_user(r.to_date))}</td><td>${esc(r.status)}</td><td>${Number(r.age_days)} days</td><td><a href="/app/${frappe.router.slug(r.doctype)}/${encodeURIComponent(r.name)}">View</a>${config.manager && r.status==='Pending Approval' ? ` <button class="btn btn-xs btn-primary" data-review="approve" data-index="${i}">Approve</button> <button class="btn btn-xs btn-default" data-review="reject" data-index="${i}">Reject</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6">No requests match these filters.</td></tr>'}</tbody></table></div><div class="absence-queue-paging"><button class="btn btn-default" data-page="previous" ${offset===0?'disabled':''}>Previous</button> <button class="btn btn-default" data-page="next" ${offset+rows.length>=result.total?'disabled':''}>Next</button></div>`);
+        const filters=new frappe.ui.FieldGroup({body:target.find('.absence-queue-filters'),fields:[
+            {fieldname:'status',label:'Status',fieldtype:'Select',options:['','Draft','Pending Approval','Approved','Rejected','Cancelled'],default:queueFilters.status||''},
+            ...(config.manager?[{fieldtype:'Column Break'},{fieldname:'employee',label:'Employee',fieldtype:'Link',options:'Employee',default:queueFilters.employee||'',get_query:()=>({filters:{company:config.company}})}]:[]),
+            {fieldtype:'Column Break'},
+            {fieldname:'from_date',label:'From date',fieldtype:'Date',default:queueFilters.from_date},
+            {fieldtype:'Column Break'},
+            {fieldname:'to_date',label:'To date',fieldtype:'Date',default:queueFilters.to_date}
+        ]});filters.make();
+        $('<button class="btn btn-primary">Apply filters</button>').appendTo(target.find('.absence-queue-filters')).on('click',()=>{queueFilters=filters.get_values()||{};offset=0;history();});
+        target.find('[data-page]').on('click',function(){offset=Math.max(0,offset+(this.dataset.page==='next'?25:-25));history();});
+        target.find('[data-review]').on('click', function() {
             const row=rows[Number(this.dataset.index)], action=this.dataset.review;
             frappe.prompt({fieldname:'reason',label:'Review notes',fieldtype:'Small Text',reqd:action==='reject'},async values=>{
                 await frappe.call({method:api+'review',args:{doctype:row.doctype,name:row.name,action,reason:values.reason},freeze:true});
-                await history();
+                offset=0;await history();
             },__('Review request'));
         });
     }
     async function load() {
         config=(await frappe.call(api+'options')).message;
-        body.html('<header class="absence-hro-heading"><span>TIME OFF & REQUESTS</span><h2>Plan your absence</h2><p>Request leave, work from home or another absence. Track HR approval below.</p></header><div class="absence-hro-compose"><section class="absence-hro-card absence-hro-new-request"><div class="absence-hro-form-heading"><span class="absence-hro-step">1</span><div><h3>New request</h3><p>Choose the type, dates and a reason.</p></div></div><div class="absence-hro-form"></div><div class="absence-hro-actions"></div></section><aside class="absence-hro-help"><h3>Before you submit</h3><div><strong>Request leave</strong><p>Choose Leave, then select your leave type. Choose Paid, Unpaid or Comp-off explicitly. Apply separately if you need both paid and unpaid days.</p></div><div><strong>Use comp-off</strong><p>Choose Leave &rarr; Comp-off to use earned days. Your balance and next expiry appear in the form.</p></div><div><strong>What happens next?</strong><p>Your request goes to HR HRO. Track the decision in Request history below.</p></div><div class="absence-hro-help-note">Holiday work benefits are processed automatically under company policy.</div></aside></div><section class="absence-hro-card absence-hro-history"></section>');
+        body.html('<header class="absence-hro-heading"><span>TIME OFF & REQUESTS</span><h2>Plan your absence</h2><p>Request leave, work from home or another absence. Track HR approval below.</p></header><div class="absence-hro-compose"><section class="absence-hro-card absence-hro-new-request"><div class="absence-hro-form-heading"><span class="absence-hro-step">1</span><div><h3>New request</h3><p>Choose the type, dates and a reason.</p></div></div><div class="absence-hro-form"></div><div class="absence-hro-actions"></div></section><aside class="absence-hro-help"><h3>Before you submit</h3><div><strong>Request leave</strong><p>Choose Leave, then select your leave type. Choose Paid, Unpaid or Comp-off explicitly. Apply separately if you need both paid and unpaid days.</p></div><div><strong>Use comp-off</strong><p>Choose Leave &rarr; Comp-off to use earned days. Your balance and next expiry appear in the form.</p></div><div><strong>What happens next?</strong><p>Your request goes to HR. Track the decision in Request history below.</p></div><div class="absence-hro-help-note">Holiday work benefits are processed automatically under company policy.</div></aside></div><section class="absence-hro-card absence-hro-history"></section>');
         const fields=[
             {fieldname:'employee',label:'Employee',fieldtype:'Select',options:config.manager ? [{value:'',label:'Select employee'},...config.employees.map(e=>({value:e.name,label:e.full_name+(e.employee_code?' ('+e.employee_code+')':'')}))] : [{value:config.employee,label:config.employee_name}],reqd:1,default:config.employee,change:()=>update()},
             {fieldname:'category_column',fieldtype:'Column Break'},
@@ -57,6 +72,11 @@ frappe.pages['absence-hro'].on_page_load = function(wrapper) {
             const row=config.categories.find(r=>r.label===form.get_value('category'));
             const leave=row?.behavior==='Leave';
             gate(!!row && !leave,leave?'Select leave type and dates to check your balance.':'');
+            if (!config.categories.length) {
+                gate(false, config.manager
+                    ? 'No absence categories are enabled. Use Configure categories to enable a Leave category before employees can submit requests.'
+                    : 'Absence requests are not configured yet. Ask HR to enable the request categories.');
+            }
             form.fields_dict.leave_type.df.hidden=!leave;form.fields_dict.leave_type.df.reqd=leave;form.fields_dict.leave_type.refresh();
             const requestId=++balanceRequest;
             const info=form.fields_dict.comp_off_info.$wrapper;
@@ -96,16 +116,18 @@ frappe.pages['absence-hro'].on_page_load = function(wrapper) {
             const values=form.get_values();if(!values)return;
             values.category=config.categories.find(r=>r.label===values.category)?.name;
             const response=await frappe.call({method:api+'submit',args:{...values,direct},freeze:true});
-            frappe.msgprint(direct ? __('Absence approved by HR HRO.') : __('Request sent to HR HRO for approval.'));
+            frappe.msgprint(direct ? __('Absence approved by HR.') : __('Request sent to HR for approval.'));
             await history();
         }
         $('<button class="btn btn-primary">Send request to HR</button>').appendTo(body.find('.absence-hro-actions')).on('click',()=>submit(0));
         if(config.manager) {
-            $('<button class="btn btn-default" style="margin-left:10px">Mark directly as HR HRO</button>').appendTo(body.find('.absence-hro-actions')).on('click',()=>submit(1));
+            $('<button class="btn btn-default" style="margin-left:10px">Mark directly as HR</button>').appendTo(body.find('.absence-hro-actions')).on('click',()=>submit(1));
             page.add_inner_button(__('Mark holiday work / credit'),()=>frappe.set_route('comp-off-manager-hro'));
             page.add_inner_button(__('Configure categories'),()=>frappe.set_route('Form','Absence Settings'));
         }
         update();
+        offset=0;queueFilters={};
+        if(config.manager)body.find('.absence-hro-history').insertAfter(body.find('.absence-hro-heading'));
         await history();
     }
     wrapper.load_absence=load;

@@ -43,6 +43,10 @@ def execute(filters=None):
         ],
         order_by="employee_name asc, leave_type asc",
     )
+    titles = {row.name: row.leave_type_name for row in employee_gateway.get_all('Leave Type',
+        filters={'name': ['in', list({row.leave_type for row in data})]}, fields=['name', 'leave_type_name'])} if data else {}
+    for row in data:
+        row.leave_type_name = titles.get(row.leave_type, row.leave_type)
     return get_columns(), data
 
 
@@ -66,13 +70,13 @@ def _allowed_company(requested_company):
 def get_columns():
     return [
         {
-            "label": _("Employee HRO"),
+            "label": _("Employee"),
             "fieldname": "employee",
             "fieldtype": "Link",
             "options": "Employee",
             "width": 130,
         },
-        {"label": _("Employee HRO Name"), "fieldname": "employee_name", "fieldtype": "Data", "width": 180},
+        {"label": _("Employee Name"), "fieldname": "employee_name", "fieldtype": "Data", "width": 180},
         {
             "label": _("Company"),
             "fieldname": "company",
@@ -81,12 +85,14 @@ def get_columns():
             "width": 150,
         },
         {
-            "label": _("Leave Type"),
+            "label": _("Leave Type ID"),
             "fieldname": "leave_type",
             "fieldtype": "Link",
             "options": "Leave Type",
             "width": 150,
+            "hidden": 1,
         },
+        {"label": _("Leave Type"), "fieldname": "leave_type_name", "fieldtype": "Data", "width": 170},
         {
             "label": _("Allocated"),
             "fieldname": "total_allocated_leaves",

@@ -1,6 +1,7 @@
 // Preserve existing bookmarks after the supporting DocTypes are renamed.
 (() => {
     const routes = {
+"monthly-leave-closing-hro":"monthly-leave-closing",
 "mark-attendance-hro":"mark-attendance",
 "Attendance HRO":"Attendance",
 "attendance-hro":"attendance",

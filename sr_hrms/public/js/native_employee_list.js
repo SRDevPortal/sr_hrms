@@ -1,5 +1,12 @@
 (() => {
     const settings = frappe.listview_settings['Employee'] || {};
+    // Native Active also includes pending onboarding records. Use the same
+    // business population as the HR dashboard and attendance eligibility.
+    settings.filters = [['custom_sr_status', 'in', ['Active', 'On Leave']]];
+    settings.add_fields = [...new Set([...(settings.add_fields || []), 'custom_sr_status'])];
+    settings.get_indicator = doc => [__(doc.custom_sr_status || 'Pending Onboarding'),
+        ({Active: 'green', 'On Leave': 'orange', Exited: 'gray', Suspended: 'red'})[doc.custom_sr_status] || 'blue',
+        'custom_sr_status,=,' + (doc.custom_sr_status || 'Pending Onboarding')];
     const original = settings.onload;
     settings.onload = function (listview) {
         original?.call(this, listview);

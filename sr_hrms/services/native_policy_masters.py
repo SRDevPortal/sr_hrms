@@ -57,7 +57,19 @@ class NativeSalaryComponent(ScopedLabel, SalaryComponentRules, SalaryComponent):
 
     def validate(self):
         SalaryComponentRules.validate(self)
+        existing = frappe.db.get_value('Salary Component', {
+            'salary_component': self.salary_component, 'name': ['!=', self.name]
+        }, 'name')
+        if existing:
+            frappe.throw('A Salary Component with this name already exists. Select the existing component or use a different Component Name.')
         SalaryComponent.validate(self)
         # Existing app formulas use this explicit abbreviation; the native
         # canonical abbreviation may get a uniqueness suffix from HRMS.
         self.abbr = self.abbr or self.salary_component_abbr
+
+    def validate_accounts(self):
+        if not (self.statistical_component or (self.accounts and all(row.account for row in self.accounts))):
+            label = frappe.utils.escape_html(self.component_name or self.salary_component or self.name)
+            frappe.msgprint(
+                f'Accounting account not set for Salary Component {label}. Configure its company account before posting payroll to accounting.',
+                title='Accounting setup incomplete', indicator='orange')

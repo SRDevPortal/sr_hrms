@@ -80,6 +80,27 @@ class TestManualAttendance(FrappeTestCase):
         invalid=self.change(reason='')
         self.assertTrue(review_changes(self.day,[invalid],1)['errors'])
         self.assertFalse(employee_gateway.exists('Attendance',{'employee':self.employee.name}))
+
+    def test_two_employee_batch_reviews_and_saves_together(self):
+        second = create_employee(self.company, create_company_masters(self.company))
+        employee_gateway.get_doc(dict(doctype='Work Schedule Assignment', employee=second.name,
+            work_schedule=self.schedule.name, from_date=second.current_company_joining_date,
+            status='Active')).insert()
+        changes = [self.change(employee=person, manual_in=str(self.day)+' 09:00:00',
+            manual_out=str(self.day)+' 18:00:00', break_minutes=60)
+            for person in (self.employee.name, second.name)]
+        changes[1]['reason'] = ''
+        self.assertTrue(review_changes(self.day, changes, 1)['errors'])
+        for person in (self.employee.name, second.name):
+            self.assertFalse(employee_gateway.exists('Attendance', {'employee': person}))
+        changes[1]['reason'] = 'HR verified batch attendance'
+        preview = review_changes(self.day, changes)['preview']
+        self.assertEqual(len(preview), 2)
+        self.assertTrue(all(row['new']['status'] == 'Present' and row['new']['working_hours'] == 8
+                            for row in preview))
+        self.assertEqual(review_changes(self.day, changes, 1)['saved'], 2)
+        for person in (self.employee.name, second.name):
+            self.assertEqual(employee_gateway.count('Attendance', {'employee': person}), 1)
         with self.assertRaises(frappe.ValidationError): review_changes(self.day,[self.change(),self.change()],1)
 
     def test_leave_off_day_and_closed_period_protection(self):

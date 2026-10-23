@@ -88,13 +88,13 @@ def _allowed_company(requested_company):
 def get_columns():
     return [
         {
-            "label": _("Employee HRO"),
+            "label": _("Employee"),
             "fieldname": "employee",
             "fieldtype": "Link",
             "options": "Employee",
             "width": 130,
         },
-        {"label": _("Employee HRO Name"), "fieldname": "employee_name", "fieldtype": "Data", "width": 180},
+        {"label": _("Employee Name"), "fieldname": "employee_name", "fieldtype": "Data", "width": 180},
         {
             "label": _("Company"),
             "fieldname": "company",

@@ -1,5 +1,7 @@
 frappe.ui.form.on("Attendance Regularization", {
   setup(frm) {
+    frm.set_df_property('requested_in_time', 'description', __('Actual IN on the attendance date. Required for Missing IN.'));
+    frm.set_df_property('requested_out_time', 'description', __('Actual OUT, including the next date for overnight work. Required for Missing OUT.'));
     frm.set_query("existing_attendance", () => ({
       filters: {
         employee: frm.doc.employee || "",
@@ -34,7 +36,7 @@ frappe.ui.form.on("Attendance Regularization", {
       frm.add_custom_button(__("Submit for Approval"), () => sr_hrms.run_request_action(frm, "submit_for_approval"));
     }
     if (frm.doc.status === "Pending Approval" && is_manager) {
-      frm.add_custom_button(__("Approve"), () => sr_hrms.run_request_action(frm, "approve"), __("Review"));
+      frm.add_custom_button(__("Approve & apply"), () => sr_hrms.run_request_action(frm, "approve"), __("Review"));
       frm.add_custom_button(__("Reject"), () => {
         frappe.prompt(
           [{ fieldname: "review_notes", fieldtype: "Small Text", label: __("Review Notes"), reqd: 1 }],
@@ -42,6 +44,15 @@ frappe.ui.form.on("Attendance Regularization", {
           __("Reject Attendance Regularization"),
         );
       }, __("Review"));
+    }
+    if (frm.doc.status === "Approved" && is_manager) {
+      frm.set_intro(__("This older approved correction has not been applied. Retry application to update attendance or see the blocking issue."), "orange");
+      frm.add_custom_button(__("Retry application"), () => sr_hrms.run_request_action(frm, "apply_approved"));
+    }
+    if (['Pending Approval', 'Approved'].includes(frm.doc.status) && is_manager) {
+      frm.add_custom_button(__('Return for correction'), () => frappe.prompt([
+        {fieldname:'review_notes', fieldtype:'Small Text', label:__('What needs correcting?'), reqd:1}
+      ], values => sr_hrms.run_request_action(frm, 'return_for_correction', values)));
     }
   },
 });

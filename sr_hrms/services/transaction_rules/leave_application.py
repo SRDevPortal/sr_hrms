@@ -137,8 +137,14 @@ class Rules(Document):
         if any(old_doc.get(fieldname) != self.get(fieldname) for fieldname in REQUEST_FIELDS):
             frappe.throw(_("Leave request details cannot be changed after submission."))
 
+    def _reload_for_action(self):
+        self.flags.for_update = True
+        self.reload()
+        self.check_permission('read')
+
     @frappe.whitelist(methods=["POST"])
     def submit_for_approval(self):
+        self._reload_for_action()
         if self.status != "Draft":
             frappe.throw(_("Only Draft leave applications can be submitted."))
         if not can_submit_employee_request(self.employee):
@@ -157,7 +163,7 @@ class Rules(Document):
 
     @frappe.whitelist(methods=["POST"])
     def approve(self, review_notes=None):
-        self.reload()
+        self._reload_for_action()
         require_company_hr_manager(self.company)
         if self.status != "Pending Approval":
             frappe.throw(_("Only Pending Approval leave applications can be approved."))
@@ -199,10 +205,11 @@ class Rules(Document):
 
     @frappe.whitelist(methods=["POST"])
     def reject(self, review_notes=None):
+        self._reload_for_action()
         require_company_hr_manager(self.company)
         if self.status != "Pending Approval":
             frappe.throw(_("Only Pending Approval leave applications can be rejected."))
-        if not review_notes:
+        if not (review_notes or '').strip():
             frappe.throw(_("Review Notes are required when rejecting leave."))
         self.flags.workflow_action = True
         self.status = "Rejected"
@@ -215,14 +222,14 @@ class Rules(Document):
 
     @frappe.whitelist(methods=["POST"])
     def cancel_application(self, reason=None):
-        self.reload()
+        self._reload_for_action()
         if not self.use_comp_off:
             employee_gateway.get_doc("Employee HRO", self.employee, for_update=True)
             from sr_hrms.services.leave_settlement import assert_month_open
             assert_month_open(self.employee, self.leave_type, self.from_date, self.to_date)
         if self.status == "Approved":
             require_company_hr_manager(self.company)
-            if not reason:
+            if not (reason or '').strip():
                 frappe.throw(_("Cancellation Reason is required."))
             albranch = employee_gateway.get_value(
                 "Leave Ledger Entry",

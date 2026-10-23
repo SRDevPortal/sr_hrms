@@ -229,7 +229,7 @@
    "fieldname": "gender",
    "fieldtype": "Select",
    "label": "Gender",
-   "options": "Female\nMale\nNon-binary\nPrefer not to say",
+   "options": "\nFemale\nMale\nNon-binary\nPrefer not to say",
    "reqd": 0,
    "mandatory_depends_on": "eval:doc.status !== 'Pending Onboarding'"
   },

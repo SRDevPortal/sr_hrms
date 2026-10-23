@@ -7,7 +7,7 @@ frappe.pages["holiday-calendar-hro"].on_page_load = function (wrapper) {
     let company;
     if (frappe.session.user === "Administrator" || frappe.user_roles.some(role => ["HR HRO", "Admin HRO", "HR Manager HRO", "HR User HRO"].includes(role))) {
         if (!frappe.boot.hro_company) company = page.add_field({fieldname: "company", label: __("Company"), fieldtype: "Link", options: "Company", change: () => load()});
-        page.add_inner_button(__("Holiday HRO Lists"), () => frappe.set_route("List", "Holiday List"));
+        page.add_inner_button(__("Holiday lists"), () => frappe.set_route("List", "Holiday List"));
     }
     async function load() {
         if (!ready) return;
@@ -33,7 +33,7 @@ frappe.pages["holiday-calendar-hro"].on_page_load = function (wrapper) {
             while (cells.length % 7) cells.push('<td></td>');
             let weeks = "";
             for (let i = 0; i < cells.length; i += 7) weeks += `<tr>${cells.slice(i, i + 7).join("")}</tr>`;
-            body.html(`<h3>${escape(start.toLocaleDateString(undefined, {month: "long", year: "numeric"}))}</h3><p>${escape(data.company || __("All companies"))}</p><p class="text-muted">${__("Company holiday lists are shown below. Your applicable holidays depend on your assigned work schedule; weekly offs are configured separately.")}</p>
+            body.html(`<h3>${escape(start.toLocaleDateString(undefined, {month: "long", year: "numeric"}))}</h3><p>${escape((data.company===frappe.boot.hro_company ? frappe.boot.hro_company_name : data.company) || __("All companies"))}</p><p class="text-muted">${__("Company holiday lists are shown below. Your applicable holidays depend on your assigned work schedule; weekly offs are configured separately.")}</p>
                 ${data.holidays.length ? '' : `<p>${__("No holidays configured for this month.")}</p>`}
                 <div class="table-responsive"><table class="table table-bordered"><thead><tr>${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(day => `<th scope="col">${__(day)}</th>`).join("")}</tr></thead><tbody>${weeks}</tbody></table></div>`);
         } catch (error) {

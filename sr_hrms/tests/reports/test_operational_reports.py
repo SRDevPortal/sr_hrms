@@ -1,6 +1,6 @@
 import frappe
 from sr_hrms.tests.shared.base import FrappeTestCase
-from frappe.utils import add_years, today
+from frappe.utils import add_years, add_days, today
 
 from sr_hrms.sr_hrms.report.employee_leave_balance_hro.employee_leave_balance_hro import (
     execute as leave_balance_report,
@@ -55,6 +55,30 @@ class TestOperationalReports(FrappeTestCase):
 
         self.assertEqual([row.employee for row in data], [self.employee_a.name])
         self.assertEqual(data[0].balance_leaves, allocation_a.balance_leaves)
+        self.assertEqual(data[0].leave_type_name,
+                         frappe.db.get_value('Leave Type', allocation_a.leave_type, 'leave_type_name'))
+
+    def test_register_uses_end_date_ledger_including_cancelled_audit_entries(self):
+        from sr_hrms.api.hr_overview import register
+        from sr_hrms.services.leave import create_leave_ledger_entry
+        from unittest.mock import patch
+        allocation = self._create_leave_allocation(self.company_a, self.employee_a, 'Historical')
+        debit = create_leave_ledger_entry(employee=self.employee_a.name, company=self.company_a.name,
+            leave_type=allocation.leave_type, posting_date=add_days(today(), -10),
+            transaction_type='Adjustment', leaves=-2, reference_doctype='Leave Allocation',
+            reference_name=allocation.name, allocation=allocation.name)
+        reversal = create_leave_ledger_entry(employee=self.employee_a.name, company=self.company_a.name,
+            leave_type=allocation.leave_type, posting_date=today(),
+            transaction_type='Adjustment', leaves=2, reference_doctype='Leave Allocation',
+            reference_name=allocation.name, allocation=allocation.name)
+        # Native cancellation flags both entries, but historical audit reports
+        # must retain the original debit until the reversal's posting date.
+        for name in (debit.name, reversal.name): frappe.db.set_value('Leave Ledger Entry',name,'docstatus',2)
+        with patch('sr_hrms.api.hr_overview.allowed_company', return_value=self.company_a.name):
+            past = register(add_days(today(),-20), add_days(today(),-5), self.employee_a.name)
+            current = register(add_days(today(),-20), today(), self.employee_a.name)
+        self.assertEqual(past['summary'][0]['balances'][0]['days'], 6)
+        self.assertEqual(current['summary'][0]['balances'][0]['days'], 8)
 
     def _create_leave_allocation(self, company, employee, label):
         leave_type = frappe.get_doc(

@@ -199,6 +199,52 @@
 .absence-hro-balance{padding:16px;background:#eef6ff;border:1px solid #d6e6fa;border-radius:10px;margin:12px 0}.absence-hro-balance p{margin:8px 0;color:#52647d}
 
 .employee-simple-history .layout-side-section,.employee-simple-history .page-form,.employee-simple-history .standard-filter-section,.employee-simple-history .filter-section,.employee-simple-history .list-row-container,.employee-simple-history .list-paging-area{display:none!important}
+
+/* Leave status is the second list column. Keep the complete label readable. */
+.hrms-leave-status-list .level-left > .list-row-col:nth-child(2) {
+    display: block !important;
+    flex: 0 0 12rem;
+    min-width: 12rem;
+    max-width: none;
+    overflow: visible;
+    white-space: normal;
+}
+.hrms-leave-status-list .indicator-pill,
+.hrms-leave-status-list .indicator-pill > .ellipsis {
+    height: auto;
+    max-width: 100%;
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+}
+.hrms-leave-status-list .list-row,
+.hrms-leave-status-list .list-row-head {
+    height: auto;
+    min-height: 48px;
+}
+@media (max-width: 767px) {
+    .hrms-leave-status-list .page-form {
+        flex-wrap: wrap;
+    }
+    .hrms-leave-status-list .standard-filter-section {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        width: 100%;
+        flex-basis: 100%;
+    }
+    .hrms-leave-status-list .standard-filter-section .form-group {
+        min-width: 0;
+        width: 100%;
+        margin: 0;
+    }
+    .hrms-leave-status-list .level-left > .list-row-col:nth-child(2) {
+        flex-basis: 9rem;
+        min-width: 9rem;
+    }
+}
 .employee-history{margin:24px;padding:24px;border:1px solid #e2e8f0;border-radius:14px;background:white}.employee-history h2{font-size:23px}.employee-history p{color:#64748b}.employee-history-toolbar{display:flex;align-items:end;gap:16px;margin:24px 0}.employee-history-toolbar label{margin:0}.employee-history-toolbar input{margin-top:8px}.employee-history-table{overflow-x:auto}.employee-history th,.employee-history td{padding:14px!important}.employee-history th{background:#f7f9fc}.employee-history-table table{min-width:360px}
 
 /* Lightweight polish for employee attendance and punch history. */
@@ -272,3 +318,14 @@
   background: var(--subtle-fg, #f2f6fc); color: var(--text-color, #334155);
   line-height: 1.6; margin: 12px 0; }
 .ma-page .ma-table td:nth-child(6), .ma-page .ma-table td:nth-child(7) { min-width: 174px; }
+
+/* HR review: compact queues and keep employee identity visible in wide tables. */
+.absence-queue-filters .form-section { padding: 0; }
+.absence-queue-filters .section-body { display: flex; flex-wrap: wrap; gap: 12px; }
+.absence-queue-filters .form-column { min-width: 180px; flex: 1; }
+.absence-queue-paging { display: flex; gap: 8px; margin-top: 12px; }
+.ma-table th:nth-child(2), .ma-table td:nth-child(2) { position: sticky; left: 0; background: var(--card-bg, white); z-index: 1; }
+.ma-summary { margin: 8px 0; }
+.ma-summary > div { padding: 8px 12px; }
+.hr-simple-list-help { padding: 10px 16px; }
+.hr-simple-list-help summary { cursor: pointer; font-weight: 600; }

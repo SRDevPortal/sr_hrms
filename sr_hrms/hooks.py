@@ -33,11 +33,15 @@ app_include_css = [f"/assets/sr_hrms/css/hrms.css?v={_hrms_css_version}",
 _route_compat_version = sha256((Path(__file__).parent / "public/js/attendance_route_compat.js").read_bytes()).hexdigest()[:12]
 app_include_js = ["sr_hrms.bundle.js", "/assets/sr_hrms/js/single_company.js",
                   f"/assets/sr_hrms/js/attendance_route_compat.js?v={_route_compat_version}"]
-doctype_list_js = {"User": "public/js/user_list.js", "Employee": "public/js/native_employee_list.js"}
+doctype_list_js = {"User": "public/js/user_list.js", "Employee": "public/js/native_employee_list.js",
+    "Leave Allocation": "public/js/native_leave_allocation_list.js",
+    "Leave Application": "public/js/native_leave_application_list.js",
+    "Salary Structure Assignment": "public/js/native_salary_structure_assignment_list.js"}
 doctype_js = {"Employee": "public/js/native_employee_form.js"}
 doctype_js["Leave Type"] = "public/js/native_leave_type_form.js"
 doctype_js["Leave Policy"] = "public/js/native_leave_policy_form.js"
 doctype_js["Shift Assignment"] = "public/js/native_shift_assignment_form.js"
+doctype_js["Salary Component"] = "public/js/native_salary_component_form.js"
 doctype_js["Employee Checkin"] = "public/js/native_checkin_form.js"
 doctype_js["Leave Period"] = "public/js/native_leave_period_form.js"
 

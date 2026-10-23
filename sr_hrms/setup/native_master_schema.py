@@ -51,7 +51,7 @@ def install(doctypes=None):
                 # preserve server mandatory checks without duplicate form inputs.
                 make_property_setter(dt, field.fieldname, 'depends_on', 'eval:false', 'Data')
         for field in spec["fields"]:
-            for prop, kind in (("label", "Data"), ("hidden", "Check"), ("read_only", "Check")):
+            for prop, kind in (("label", "Data"), ("hidden", "Check"), ("read_only", "Check"), ("in_list_view", "Check")):
                 make_property_setter(dt, field["fieldname"], prop,
                                      field.get(prop, 0 if kind == "Check" else ""), kind)
             for prop in ('depends_on', 'read_only_depends_on', 'mandatory_depends_on', 'precision'):
@@ -62,6 +62,9 @@ def install(doctypes=None):
         for prop in ("title_field", "search_fields"):
             if prop in spec:
                 make_property_setter(dt, None, prop, spec[prop], "Data", for_doctype=True)
+        if 'show_title_field_in_link' in spec:
+            make_property_setter(dt, None, 'show_title_field_in_link',
+                                 spec['show_title_field_in_link'], 'Check', for_doctype=True)
         if not frappe.db.exists("Custom DocPerm", {"parent": dt}):
             for row in frappe.get_all("DocPerm", filters={"parent": dt}, fields=["*"]):
                 _permission(dt, row)
@@ -80,6 +83,16 @@ def install(doctypes=None):
                     make_property_setter(dt, field['fieldname'], 'allow_on_submit', 1, 'Check')
             if dt == 'Leave Policy':
                 make_property_setter(dt, 'title', 'allow_on_submit', 1, 'Check')
+                # Policies auto-submit on first save. Frappe's Update action
+                # requires submit permission, even for allow_on_submit fields.
+                # Reconcile existing installations as well as fresh installs.
+                for row in spec['permissions']:
+                    if row.get('write'):
+                        frappe.db.set_value('Custom DocPerm', {
+                            'parent': dt, 'role': row['role'],
+                            'permlevel': row.get('permlevel', 0),
+                        }, 'submit', 1)
+                frappe.clear_cache(doctype=dt)
 
 
 def _permission(dt, row):

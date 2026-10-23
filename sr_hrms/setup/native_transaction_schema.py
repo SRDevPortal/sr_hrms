@@ -14,6 +14,8 @@ def install():
         create_custom_fields({dt:[dict(fieldname='custom_sr_managed', label='Application Workflow',
             fieldtype='Check', hidden=1, read_only=1, default='0')]}, update=True)
     install_layout(doctypes=tuple(CONFIG))
+    install_salary_structure_naming()
+    install_salary_structure_permissions()
     if not had_active_checkbox:
         frappe.db.sql("UPDATE `tabSalary Structure` SET custom_sr_is_active=IF(is_active='Yes',1,0)")
     for dt in CONFIG:
@@ -53,3 +55,21 @@ def install():
                         'parentfield','employees',update_modified=False)
     obsolete = frappe.db.get_value('Custom Field',{'dt':'Payroll Entry','fieldname':'employee_details'},'name')
     if obsolete:frappe.delete_doc('Custom Field',obsolete,ignore_permissions=True)
+
+
+def install_salary_structure_naming():
+    """Generate the internal ID instead of asking for a second structure name."""
+    make_property_setter('Salary Structure', None, 'autoname', 'hash', 'Data', for_doctype=True)
+    frappe.clear_cache(doctype='Salary Structure')
+
+
+def install_salary_structure_permissions():
+    """Salary templates and active assignments use native submitted documents."""
+    from frappe.permissions import update_permission_property
+
+    for doctype in ('Salary Structure', 'Salary Structure Assignment'):
+        for role in ('Admin HRO', 'HR HRO'):
+            if frappe.db.exists('Custom DocPerm', {'parent': doctype, 'role': role,
+                                                 'permlevel': 0, 'create': 1, 'write': 1}):
+                update_permission_property(doctype, role, 0, 'submit', 1, validate=False)
+        frappe.clear_cache(doctype=doctype)

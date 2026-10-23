@@ -11,6 +11,9 @@
   "requested_by",
   "status",
   "change_category",
+  "request_field",
+  "original_value",
+  "proposed_value",
   "requested_change",
   "reason",
   "supporting_document",
@@ -33,7 +36,7 @@
    "fieldtype": "Link",
    "ignore_user_permissions": 1,
    "in_list_view": 1,
-   "label": "Employee HRO",
+   "label": "Employee",
    "options": "Employee",
    "reqd": 1
   },
@@ -133,9 +136,30 @@
   {
    "fieldname": "applied_version",
    "fieldtype": "Link",
-   "label": "Applied Employee HRO Version",
+   "label": "Applied Employee Version",
    "options": "Version",
    "read_only": 1
+  },
+  {
+   "fieldname": "request_field",
+   "fieldtype": "Select",
+   "label": "Field to update",
+   "options": "\nPersonal email\nMobile number\nPreferred name",
+   "description": "These fields can be applied directly after approval. For bank, identity, address or document changes, attach private evidence and use the reviewed manual process."
+  },
+  {
+   "fieldname": "original_value",
+   "fieldtype": "Data",
+   "label": "Current value at submission",
+   "read_only": 1,
+   "depends_on": "request_field"
+  },
+  {
+   "fieldname": "proposed_value",
+   "fieldtype": "Data",
+   "label": "Requested new value",
+   "depends_on": "request_field",
+   "mandatory_depends_on": "request_field"
   }
  ],
  "links": [],

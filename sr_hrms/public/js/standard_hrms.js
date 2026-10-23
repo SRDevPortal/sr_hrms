@@ -20,7 +20,7 @@
     "employee-attendance-summary-hro": "attendance",
     "holiday-calendar-hro": "holiday-list",
     "mark-attendance-hro": "mark-attendance",
-    "monthly-leave-closing-hro": "leaves",
+    "monthly-leave-closing": "leaves",
     "todays-attendance-hro": "attendance",
   };
   function redirectLegacyHome() {

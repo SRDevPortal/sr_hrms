@@ -25,7 +25,7 @@ frappe.ui.form.on("Employee", {
 
   refresh(frm) {
     if (frm.doc.custom_sr_status === 'Pending Onboarding' && !has_hr_profile_layout(frm)) {
-      frm.dashboard.set_headline_alert(__('Complete personal and employment details, then set Status to Active.'));
+      frm.dashboard.set_headline_alert(__('Complete and save personal and employment details, then choose Actions > Activate & Send Login Invite.'));
     }
     if (frappe.boot.hro_company) {
       frm.set_df_property('user_id', 'hidden', 1);
@@ -114,7 +114,7 @@ frappe.ui.form.on("Employee", {
       frm.set_df_property(field, "reqd", !pending);
     }
     frm.dashboard.clear_headline();
-    if (pending) frm.dashboard.set_headline_alert(__("Complete personal and employment details, then set Status to Active."));
+    if (pending) frm.dashboard.set_headline_alert(__("Complete and save personal and employment details, then choose Actions > Activate & Send Login Invite."));
   },
   custom_sr_gender(frm) {
     return frm.set_value("gender", frm.doc.custom_sr_gender || null);
@@ -128,4 +128,39 @@ frappe.ui.form.on("Employee", {
     const value = (frm.doc.employee_number || "").trim().toUpperCase();
     if (value !== frm.doc.employee_number) return frm.set_value("employee_number", value);
   },
+});
+
+// Activation is an explicit HR action, separate from ordinary Employee saves.
+frappe.ui.form.on('Employee', {
+  async refresh(frm) {
+    if(frm.is_new() || !frappe.boot.hro_company || !['Pending Onboarding','Active','On Leave'].includes(frm.doc.custom_sr_status))return;
+    if(frappe.session.user!=='Administrator' && !frappe.user.has_role('Admin HRO') && !frappe.user.has_role('HR HRO'))return;
+    const api='sr_hrms.services.employee_activation.';
+    const name=frm.doc.name;
+    const result=await frappe.call({method:api+'status',args:{name}});
+    if(frm.doc.name!==name)return;
+    const state=result.message;
+    const esc=v=>frappe.utils.escape_html(String(v||''));
+    frm.set_intro(__('Login invitation: ')+esc(state.delivery)+(state.email?' &middot; '+esc(state.email):'')+(state.last_login?' &middot; Last sign-in: '+esc(state.last_login):''),state.delivery==='Failed'?'red':'blue');
+    const resend=!!state.invited_on;
+    const label=resend?'Resend Login Invite':frm.doc.custom_sr_status==='Pending Onboarding'?'Activate & Send Login Invite':'Send Login Invite';
+    frm.add_custom_button(__(label),()=>{
+      if(frm.is_dirty()){frappe.msgprint(__('Save your employee changes first.'));return;}
+      const dialog=new frappe.ui.Dialog({title:__(label),fields:[
+        {fieldname:'notice',fieldtype:'HTML',options:'<p>Confirm the employee email below. Required onboarding details and documents must be complete. Login access starts on or after the joining date.</p><p>This action queues an email. Existing passwords are never displayed or emailed.</p>'},
+        {fieldname:'email',label:__('Employee login email'),fieldtype:'Data',options:'Email',reqd:1,default:state.email,read_only:!!frm.doc.user_id}
+      ],primary_action_label:__(label),primary_action:async values=>{
+        dialog.get_primary_btn().prop('disabled',true);
+        try{
+          await frappe.call({method:api+'activate',type:'POST',args:{name,email:values.email,modified:frm.doc.modified,resend:resend?1:0},freeze:true,freeze_message:__('Preparing employee access...')});
+          dialog.hide();await frm.reload_doc();frappe.show_alert({message:__('Login invitation queued. Check the invitation status for delivery.'),indicator:'green'});
+        }catch(error){
+          // frappe.call displays server validation messages; keep the dialog editable.
+          if(!error?._server_messages && !error?.responseJSON?._server_messages){
+            frappe.msgprint(__('Could not prepare employee access. Review the error and try again.'));
+          }
+        }finally{dialog.get_primary_btn().prop('disabled',false);}
+      }});dialog.show();
+    },__('Actions'));
+  }
 });

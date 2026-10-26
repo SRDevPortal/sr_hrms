@@ -1,0 +1,67 @@
+{
+ "doctype": "DocType",
+ "name": "Joining Settings",
+ "module": "SR HRMS",
+ "engine": "InnoDB",
+ "autoname": "hash",
+ "field_order": [
+  "enabled",
+  "policy_reviewed",
+  "invitation_days",
+  "upload_limit_mb",
+  "reminder_days",
+  "retention_policy"
+ ],
+ "fields": [
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled"
+  },
+  {
+   "fieldname": "policy_reviewed",
+   "fieldtype": "Check",
+   "label": "Collection and retention policy reviewed"
+  },
+  {
+   "fieldname": "invitation_days",
+   "fieldtype": "Int",
+   "label": "Invitation Days",
+   "default": "7"
+  },
+  {
+   "fieldname": "upload_limit_mb",
+   "fieldtype": "Int",
+   "label": "Upload Limit Mb",
+   "default": "10"
+  },
+  {
+   "fieldname": "reminder_days",
+   "fieldtype": "Int",
+   "label": "Reminder Days",
+   "default": "3"
+  },
+  {
+   "fieldname": "retention_policy",
+   "fieldtype": "Small Text",
+   "label": "Retention Policy"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Admin HRO",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1
+  }
+ ],
+ "issingle": 1
+}

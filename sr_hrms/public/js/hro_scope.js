@@ -12,3 +12,7 @@ sr_hrms.is_hro_route = function() {
   return parts.some(p => /(?: HRO|-hro)$/.test(String(p)) ||
     managed.has(String(p).toLowerCase().replace(/\s+/g, '-')));
 };
+
+sr_hrms.hro_routes['joining'] = 'joining';
+sr_hrms.hro_routes['joining-settings'] = 'joining-settings';
+sr_hrms.hro_routes['joining-checklist-template'] = 'joining-checklist-template';

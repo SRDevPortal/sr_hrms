@@ -1,0 +1,733 @@
+"""Joining workflow. Candidate authority comes only from a revocable scoped session."""
+import base64
+import hashlib
+import hmac
+import io
+import json
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+from contextvars import ContextVar
+from pathlib import Path
+
+import frappe
+from frappe.utils import add_days, get_datetime, getdate, now_datetime, today, validate_email_address, get_url
+from sr_hrms.single_company import is_admin, require_admin, company
+from sr_hrms.services.joining_schema import FIELDS, REQUIRED, starter_requirements
+
+WRITE = ContextVar('joining_service_write', default=False)
+CONVERTING = ContextVar('joining_employee_conversion', default=False)
+APP = 'Joining Application'
+EDITABLE = {'Draft', 'Changes Requested'}
+TERMINAL = {'Rejected', 'Withdrawn', 'Converted'}
+
+
+def parse(value, default=None):
+    return json.loads(value) if isinstance(value, str) else value if value is not None else default
+
+
+def digest(value):
+    return hashlib.sha256(str(value).encode()).hexdigest()
+
+
+def settings():
+    return frappe.get_single('Joining Settings')
+
+
+def require_hr():
+    if not is_admin() and not set(frappe.get_roles()) & {'HR HRO', 'HR Manager HRO'}:
+        frappe.throw('Only authorized HR may manage joining.', frappe.PermissionError)
+
+
+def permitted(doc, user=None, permission_type=None):
+    user = user or frappe.session.user
+    return bool(company() and doc.company == company() and (is_admin(user) or
+        (doc.reviewer == user and set(frappe.get_roles(user)) & {'HR HRO', 'HR Manager HRO'})))
+
+
+def query(user=None):
+    user = user or frappe.session.user
+    if not company():
+        return '1=0'
+    condition = '`tabJoining Application`.company=' + frappe.db.escape(company())
+    if is_admin(user):
+        return condition
+    return condition + ' AND reviewer=' + frappe.db.escape(user) if set(frappe.get_roles(user)) & {'HR HRO', 'HR Manager HRO'} else '1=0'
+
+
+def guard(doc, method=None):
+    if not WRITE.get():
+        frappe.throw('Use the Joining workspace actions to change this record.', frappe.PermissionError)
+
+
+def save(doc, event, reason='', candidate=False):
+    doc.revision = int(doc.revision or 0) + 1
+    token = WRITE.set(True)
+    try:
+        doc.save(ignore_permissions=True)
+        frappe.get_doc(dict(doctype='Joining Review Event', application=doc.name,
+            action=event, actor='Candidate' if candidate else ('System' if frappe.session.user == 'Guest' else frappe.session.user),
+            reason=reason[:2000], application_status=doc.status)).insert(ignore_permissions=True)
+    finally:
+        WRITE.reset(token)
+
+
+def application(name, revision=None):
+    require_hr()
+    doc = frappe.get_doc(APP, name, for_update=True)
+    if not permitted(doc):
+        frappe.throw('This application is not assigned to you.', frappe.PermissionError)
+    if revision is not None and int(revision) != doc.revision:
+        frappe.throw('Application changed. Refresh before trying again.')
+    return doc
+
+
+def enabled():
+    config = settings()
+    if not config.enabled:
+        frappe.throw('Joining invitations are currently disabled.')
+    return config
+
+
+def limited(key, maximum, seconds):
+    cache = frappe.cache()
+    key = cache.make_key('joining:limit:' + digest(key))
+    count = cache.incr(key)
+    if count == 1:
+        cache.expire(key, seconds)
+    if count > maximum:
+        frappe.throw('Too many attempts. Please try again later.', frappe.RateLimitExceededError)
+
+
+def session_doc(session, edit=False):
+    enabled()
+    limited('session:' + str(getattr(frappe.local, 'request_ip', 'local')), 240, 60)
+    auth = frappe.cache().get_value('joining:session:' + digest(session), expires=True)
+    if not auth:
+        frappe.throw('Your session expired. Verify your invitation again.', frappe.PermissionError)
+    doc = frappe.get_doc(APP, auth['name'], for_update=True)
+    if doc.generation != auth['generation'] or doc.revoked or doc.status in TERMINAL or get_datetime(doc.expires_on) <= now_datetime():
+        frappe.throw('This invitation is no longer available.', frappe.PermissionError)
+    if edit and doc.status not in EDITABLE:
+        frappe.throw('Your submission is locked while HR reviews it.')
+    return doc
+
+
+def view(doc, candidate=False):
+    data = dict(name=doc.name, candidate_name=doc.candidate_name, email=doc.email,
+        status=doc.status, category=doc.category, joining_date=doc.joining_date,
+        department=doc.department, designation=doc.designation, reviewer=doc.reviewer,
+        revision=doc.revision, expires_on=doc.expires_on, revoked=doc.revoked,
+        employee=doc.employee, feedback=doc.feedback,
+        details=parse(doc.details, {}), documents=parse(doc.documents, []),
+        genders=frappe.get_all('Gender', pluck='name'))
+    for item in data['documents']:
+        # Never expose storage URLs, internal scan paths or other applicants' IDs.
+        for version in item.get('versions', []):
+            version.pop('file_url', None)
+    if not candidate:
+        data.update(delivery_status=doc.delivery_status, internal_notes=doc.internal_notes,
+            events=frappe.get_all('Joining Review Event', filters={'application': doc.name},
+                fields=['action', 'actor', 'reason', 'application_status', 'creation'], order_by='creation desc', limit=100))
+    return data
+
+
+def scanner_ready():
+    """An installed binary alone does not mean its signatures are usable."""
+    scanner = shutil.which('clamscan')
+    if not scanner:
+        return False
+    try:
+        with tempfile.NamedTemporaryFile() as probe:
+            probe.write(b'Joining scanner readiness check\n')
+            probe.flush()
+            result = subprocess.run([scanner, '--no-summary', probe.name],
+                capture_output=True, timeout=60)
+        return result.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+@frappe.whitelist()
+def scanner_status():
+    """Informational health check; uploads always perform their own scan."""
+    require_hr()
+    cache = frappe.cache()
+    key = 'joining:scanner-health:v1'
+    result = cache.get_value(key, expires=True)
+    if result is None:
+        result = {'ready': scanner_ready()}
+        cache.set_value(key, result, expires_in_sec=60)
+    return result
+
+
+@frappe.whitelist()
+def overview():
+    require_hr()
+    config = settings()
+    rows = frappe.get_list(APP, fields=['name', 'candidate_name', 'email', 'status', 'category',
+        'joining_date', 'reviewer', 'delivery_status', 'revoked', 'expires_on', 'employee'],
+        order_by='modified desc', limit_page_length=500)
+    templates = frappe.get_all('Joining Checklist Template', fields=['name', 'title'], filters={'enabled': 1})
+    return dict(rows=rows, templates=templates, admin=is_admin(), enabled=config.enabled,
+        scanner_ready=None, email_ready=bool(frappe.db.exists('Email Account', {'enable_outgoing':1, 'default_outgoing':1})), fields=FIELDS,
+        company=company(), settings={k:config.get(k) for k in
+            ('invitation_days','upload_limit_mb','reminder_days','policy_reviewed')})
+
+
+@frappe.whitelist()
+def get_application(name):
+    return view(application(name))
+
+
+@frappe.whitelist(methods=['POST'])
+def create_invitation(values):
+    require_admin()
+    # Preparing a draft is safe even while invitation delivery is disabled.
+    values = parse(values)
+    email = validate_email_address(str(values.get('email', '')).strip().lower(), throw=True)
+    if not email or not values.get('candidate_name') or not values.get('joining_date'):
+        frappe.throw('Candidate name, email and joining date are required.')
+    if not company():
+        frappe.throw('Configure the HRMS company first.')
+    # Lock company to serialize duplicate invitations for the same contact.
+    frappe.get_doc('Company', company(), for_update=True)
+    if frappe.db.exists(APP, {'email': email, 'status': ['not in', list(TERMINAL)]}):
+        frappe.throw('An open joining application already exists for this email.')
+    template = frappe.get_doc('Joining Checklist Template', values.get('template'))
+    if not template.enabled:
+        frappe.throw('Choose an enabled checklist template.')
+    reviewer = values.get('reviewer') or frappe.session.user
+    if not frappe.db.get_value('User', reviewer, 'enabled') or not (is_admin(reviewer) or set(frappe.get_roles(reviewer)) & {'HR HRO', 'HR Manager HRO'}):
+        frappe.throw('Assign an enabled HR reviewer.')
+    category = values.get('category', 'Fresher')
+    if category not in ('Fresher', 'Experienced'):
+        frappe.throw('Choose Fresher or Experienced.')
+    items = []
+    for row in parse(template.requirements, []):
+        row = dict(row)
+        row.update(status='Not Applicable' if row['applies'] == 'Experienced' and category == 'Fresher' else 'Missing',
+            reason='Fresher checklist' if row['applies'] == 'Experienced' and category == 'Fresher' else '', versions=[])
+        items.append(row)
+    doc = frappe.get_doc(dict(doctype=APP, company=company(), candidate_name=values['candidate_name'],
+        email=email, category=category, joining_date=getdate(values['joining_date']),
+        department=values.get('department'), designation=values.get('designation'), reviewer=reviewer,
+        template=template.name, status='Draft', details='{}', documents=json.dumps(items),
+        generation=0, delivery_status='Not Sent'))
+    save(doc, 'Invitation created')
+    return view(doc)
+
+
+@frappe.whitelist(methods=['POST'])
+def send_invitation(name, revision):
+    enabled()
+    if not frappe.flags.in_test and not frappe.db.exists('Email Account', {'enable_outgoing':1, 'default_outgoing':1}):
+        frappe.throw('Configure a default outgoing Email Account before sending invitations.')
+    doc = application(name, revision)
+    if doc.status in TERMINAL:
+        frappe.throw('This application is closed.')
+    token = secrets.token_urlsafe(32)
+    doc.token_hash = digest(token)
+    doc.generation = int(doc.generation or 0) + 1
+    doc.revoked = 0
+    doc.expires_on = add_days(now_datetime(), settings().invitation_days or 7)
+    doc.delivery_status = 'Queued'
+    save(doc, 'Invitation queued')
+    # Fragment is not transmitted in HTTP GET/referrer or access logs.
+    # A configured public base URL is authoritative. Frappe get_url can append
+    # the bench's internal webserver_port when generating background emails.
+    public_base = str(frappe.conf.get('host_name') or '').rstrip('/')
+    url = (public_base + '/join' if public_base else get_url('/join')) + '#' + token
+    from sr_hrms.services.joining_email import invitation
+    frappe.sendmail(recipients=[doc.email], subject='Welcome to ' + str(doc.company) + ' | Complete your joining details',
+        message=invitation(doc, url),
+        reference_doctype=APP, reference_name=doc.name, now=False)
+    return view(doc)
+
+
+@frappe.whitelist(allow_guest=True, methods=['POST'])
+def request_code(token):
+    enabled()
+    limited('otp-ip:' + str(getattr(frappe.local, 'request_ip', 'local')), 15, 600)
+    limited('otp-token:' + digest(token), 3, 600)
+    name = frappe.db.get_value(APP, {'token_hash': digest(token), 'revoked': 0}, 'name')
+    if name:
+        doc = frappe.get_doc(APP, name, for_update=True)
+        if doc.expires_on and get_datetime(doc.expires_on) > now_datetime() and doc.status not in TERMINAL:
+            code = str(secrets.randbelow(1000000)).zfill(6)
+            frappe.cache().set_value('joining:otp:' + digest(token),
+                dict(hash=digest(code), name=name, generation=doc.generation), expires_in_sec=600)
+            from sr_hrms.services.joining_email import verification
+            frappe.sendmail(recipients=[doc.email], subject='Your joining verification code',
+                message=verification(code), now=False)
+    return {'message': 'If your invitation is valid, a verification code will arrive at your invited email.'}
+
+
+@frappe.whitelist(allow_guest=True, methods=['POST'])
+def verify_code(token, code):
+    enabled()
+    limited('verify:' + digest(token), 5, 600)
+    key = 'joining:otp:' + digest(token)
+    auth = frappe.cache().get_value(key, expires=True)
+    if not auth or not hmac.compare_digest(auth['hash'], digest(code)):
+        frappe.throw('Invalid or expired verification code.', frappe.PermissionError)
+    doc = frappe.get_doc(APP, auth['name'], for_update=True)
+    if doc.revoked or doc.generation != auth['generation'] or doc.status in TERMINAL or get_datetime(doc.expires_on) <= now_datetime():
+        frappe.throw('Invitation expired or revoked.', frappe.PermissionError)
+    # Recheck under the application lock to prevent consuming one OTP twice.
+    current = frappe.cache().get_value(key, expires=True)
+    if not current or not hmac.compare_digest(current['hash'], digest(code)):
+        frappe.throw('Verification code already used.', frappe.PermissionError)
+    frappe.cache().delete_value(key)
+    session = secrets.token_urlsafe(32)
+    frappe.cache().set_value('joining:session:' + digest(session),
+        dict(name=doc.name, generation=doc.generation), expires_in_sec=3600)
+    save(doc, 'Candidate verified access', candidate=True)
+    return dict(session=session, application=view(doc, True))
+
+
+@frappe.whitelist(allow_guest=True, methods=['POST'])
+def candidate_view(session):
+    return view(session_doc(session), True)
+
+
+def clean_details(values):
+    values = parse(values, {})
+    if not isinstance(values, dict) or set(values) - set(FIELDS):
+        frappe.throw('Unexpected candidate fields.')
+    data = {k:str(v or '').strip() for k,v in values.items()}
+    if any(len(v) > 4000 for v in data.values()):
+        frappe.throw('Each answer must be under 4,000 characters.')
+    if data.get('date_of_birth') and getdate(data['date_of_birth']) >= getdate(today()):
+        frappe.throw('Date of birth must be in the past.')
+    if data.get('gender') and not frappe.db.exists('Gender', data['gender']):
+        frappe.throw('Select a supported gender option.')
+    if data.get('pin_code') and not re.fullmatch(r'\d{6}', data['pin_code']):
+        frappe.throw('PIN code must contain six digits.')
+    for field in ('mobile_no','emergency_phone','relative_phone'):
+        if data.get(field) and not re.fullmatch(r'[+()\d\s-]{7,20}', data[field]):
+            frappe.throw('Enter a valid ' + FIELDS[field] + '.')
+    if data.get('ifsc_code') and not re.fullmatch(r'[A-Z]{4}0[A-Z0-9]{6}', data['ifsc_code'].upper()):
+        frappe.throw('Enter a valid IFSC.')
+    if data.get('relative_aadhaar') and not re.fullmatch(r'\d{12}', data['relative_aadhaar']):
+        frappe.throw('Blood relative Aadhaar ID must contain 12 digits.')
+    if data.get('bank_account_number') and not re.fullmatch(r'\d{6,20}', data['bank_account_number']):
+        frappe.throw('Account number must contain 6–20 digits.')
+    return data
+
+
+@frappe.whitelist(allow_guest=True, methods=['POST'])
+def candidate_save(session, revision, details):
+    doc = session_doc(session, edit=True)
+    if int(revision) != doc.revision:
+        frappe.throw('Your application changed. Reload before saving.')
+    updated = clean_details(details)
+    previous = parse(doc.details, {})
+    if updated == previous:
+        return view(doc, True)
+    if updated != previous:
+        items = parse(doc.documents, [])
+        for item in items:
+            if item['code'] in ('bank','relative') and item['status'] == 'Verified':
+                item.update(status='Under Review', verified_by=None, verified_on=None)
+        doc.documents = json.dumps(items)
+    doc.details = json.dumps(updated)
+    save(doc, 'Candidate saved details', candidate=True)
+    return view(doc, True)
+
+
+def scan_content(content, filename):
+    extension = Path(filename).suffix.lower()
+    if extension not in ('.pdf','.jpg','.jpeg','.png'):
+        frappe.throw('Upload a PDF, JPEG or PNG file.')
+    if extension == '.pdf':
+        if not content.startswith(b'%PDF-'):
+            frappe.throw('This file is not a valid PDF.')
+        from pypdf import PdfReader
+        try:
+            reader = PdfReader(io.BytesIO(content))
+            if reader.is_encrypted or len(reader.pages) > 100:
+                frappe.throw('Use an unencrypted PDF with at most 100 pages.')
+        except frappe.ValidationError:
+            raise
+        except Exception:
+            frappe.throw('Unable to read this PDF.')
+    else:
+        from PIL import Image
+        try:
+            image = Image.open(io.BytesIO(content))
+            if image.format not in ('JPEG', 'PNG'):
+                raise ValueError()
+            image.verify()
+        except Exception:
+            frappe.throw('This image is invalid.')
+    scanner = shutil.which('clamscan')
+    if not scanner:
+        frappe.throw('Document scanner is unavailable. HR must configure it before uploads.')
+    with tempfile.NamedTemporaryFile(suffix=extension) as handle:
+        handle.write(content)
+        handle.flush()
+        try:
+            result = subprocess.run([scanner, '--no-summary', handle.name], capture_output=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            frappe.throw('Document scanner timed out. Please retry later.')
+        if result.returncode != 0:
+            frappe.throw('File could not pass the security scan. Contact HR if this persists.')
+
+
+@frappe.whitelist(allow_guest=True, methods=['POST'])
+def upload(session, revision, code, filename, content):
+    doc = session_doc(session, True)
+    if int(revision) != doc.revision:
+        frappe.throw('Refresh this application before uploading.')
+    return store_upload(doc, code, filename, content, candidate=True)
+
+
+@frappe.whitelist(methods=['POST'])
+def hr_upload(name, revision, code, filename, content):
+    doc = application(name, revision)
+    if doc.status not in ('Under Review','Approved','Converted'):
+        frappe.throw('Start review before collecting documents.')
+    item = next((i for i in parse(doc.documents, []) if i['code'] == code), None)
+    if doc.status in ('Approved','Converted') and (not item or item['stage'] != 'Joining'):
+        frappe.throw('Only deferred joining documents may be collected after approval.')
+    return store_upload(doc, code, filename, content, candidate=False)
+
+
+def store_upload(doc, code, filename, content, candidate):
+    items = parse(doc.documents, [])
+    item = next((i for i in items if i['code'] == code), None)
+    if not item or code == 'physical_photos' or item['status'] in ('Verified','Waived','Not Applicable'):
+        frappe.throw('This checklist item cannot be uploaded.')
+    limit = min(int(settings().upload_limit_mb or 10), 20) * 1024 * 1024
+    if len(content) > limit * 1.4:
+        frappe.throw('File exceeds the configured upload limit.')
+    try:
+        raw = base64.b64decode(content, validate=True)
+    except Exception:
+        frappe.throw('Invalid file encoding.')
+    if not raw or len(raw) > limit:
+        frappe.throw('File is empty or too large.')
+    if sum(len(i.get('versions', [])) for i in items) >= 80:
+        frappe.throw('Application upload limit reached. Contact HR.')
+    if sum(v.get('bytes', 0) for i in items for v in i.get('versions', [])) + len(raw) > 100 * 1024 * 1024:
+        frappe.throw('This application has reached its 100 MB document quota. Contact HR.')
+    scan_content(raw, filename)
+    from frappe.utils.file_manager import save_file
+    file = save_file(secrets.token_hex(12) + Path(filename).suffix.lower(), raw, APP, doc.name,
+                     is_private=1, df='documents')
+    item.setdefault('versions', []).append(dict(file=file.name, filename=Path(filename).name[:100],
+        uploaded_on=str(now_datetime()), scan='Clean', bytes=len(raw)))
+    item.update(status='Uploaded', verified_by=None, verified_on=None, reason='')
+    doc.documents = json.dumps(items)
+    save(doc, ('Candidate' if candidate else 'HR') + ' uploaded ' + code, candidate=candidate)
+    return view(doc, candidate)
+
+
+@frappe.whitelist(allow_guest=True, methods=['POST'])
+def candidate_exception(session, revision, code, reason):
+    doc = session_doc(session, True)
+    if int(revision) != doc.revision or not str(reason).strip():
+        frappe.throw('Refresh and provide a reason.')
+    items = parse(doc.documents, [])
+    item = next((i for i in items if i['code'] == code), None)
+    if not item or item['status'] in ('Verified','Not Applicable','Waived'):
+        frappe.throw('This item cannot be changed.')
+    item.update(candidate_reason=str(reason)[:2000])
+    doc.documents = json.dumps(items)
+    save(doc, 'Candidate requested exception: ' + code, candidate=True)
+    return view(doc, True)
+
+
+@frappe.whitelist(allow_guest=True, methods=['POST'])
+def submit(session, revision):
+    doc = session_doc(session, True)
+    if int(revision) != doc.revision:
+        frappe.throw('Refresh before submitting.')
+    details = clean_details(parse(doc.details, {}))
+    missing = [FIELDS[k] for k in REQUIRED if not details.get(k)]
+    for item in parse(doc.documents, []):
+        alternative = item['code'] == 'bank' and all(details.get(k) for k in ('bank_holder','bank_account_number','ifsc_code'))
+        alternative |= item['code'] == 'relative' and all(details.get(k) for k in ('relative_name','relative_phone','relative_aadhaar'))
+        if item['required'] and item['stage'] != 'Joining' and item['status'] in ('Missing','Rejected') and not alternative and not item.get('candidate_reason'):
+            missing.append(item['label'])
+    if missing:
+        frappe.throw('Complete these items or explain missing evidence: ' + ', '.join(missing))
+    doc.status = 'Resubmitted' if doc.status == 'Changes Requested' else 'Submitted'
+    save(doc, 'Candidate submitted', candidate=True)
+    notify_reviewer(doc)
+    return view(doc, True)
+
+
+def notify_reviewer(doc):
+    # Notification failure must not roll back a completed candidate submission.
+    if not frappe.db.exists('Email Account', {'enable_outgoing':1, 'default_outgoing':1}):
+        save(doc, 'Reviewer notification unavailable', 'Configure outgoing email. Application remains in the review queue.')
+        return False
+    frappe.db.savepoint('joining_notification')
+    try:
+        recipient = frappe.db.get_value('User', doc.reviewer, 'email')
+        frappe.sendmail(recipients=[recipient], subject='Joining application ready for review',
+            message='An assigned joining application awaits review in the HRMS Joining workspace.', now=False)
+        return True
+    except Exception:
+        frappe.db.rollback(save_point='joining_notification')
+        save(doc, 'Reviewer notification failed', 'Check the outgoing email configuration and retry from the review queue.')
+        return False
+
+
+@frappe.whitelist(allow_guest=True, methods=['POST'])
+def download(name, code, version=-1, session=None):
+    doc = session_doc(session) if session else application(name)
+    if doc.name != name:
+        frappe.throw('Access denied.', frappe.PermissionError)
+    item = next((i for i in parse(doc.documents, []) if i['code'] == code), None)
+    if not item or not item.get('versions'):
+        frappe.throw('Document not found.')
+    try:
+        index = int(str(version))
+    except (TypeError, ValueError):
+        frappe.throw('Choose a valid document version.')
+    if index < -1 or index >= len(item['versions']):
+        frappe.throw('Document version not found.')
+    file = frappe.get_doc('File', item['versions'][index]['file'])
+    if file.attached_to_doctype != APP or file.attached_to_name != doc.name or not file.is_private:
+        frappe.throw('Document access denied.', frappe.PermissionError)
+    frappe.local.response.filename = 'joining-document' + Path(file.file_name).suffix
+    frappe.local.response.filecontent = file.get_content()
+    frappe.local.response.type = 'download'
+
+
+@frappe.whitelist(methods=['POST'])
+def review(name, revision, action, code=None, reason='', value=None):
+    doc = application(name, revision)
+    reason = str(reason or '').strip()
+    if action == 'revoke':
+        doc.revoked = 1
+        doc.generation += 1
+    elif action == 'assign':
+        require_admin()
+        if not frappe.db.get_value('User', value, 'enabled') or not (is_admin(value) or set(frappe.get_roles(value)) & {'HR HRO','HR Manager HRO'}):
+            frappe.throw('Choose an enabled HR reviewer.')
+        doc.reviewer = value
+    else:
+        if doc.status in TERMINAL and not (doc.status == 'Converted' and action in ('photos','verify','reject_item','waive','not_applicable')):
+            frappe.throw('This application is closed.')
+        if action == 'start':
+            if doc.status not in ('Submitted','Resubmitted'):
+                frappe.throw('Candidate must submit first.')
+            doc.status = 'Under Review'
+        elif action in ('verify','reject_item','waive','not_applicable','photos'):
+            if doc.status not in ('Under Review','Approved','Converted'):
+                frappe.throw('Start review first.')
+            items = parse(doc.documents, [])
+            item = next((i for i in items if i['code'] == code), None)
+            if not item:
+                frappe.throw('Unknown requirement.')
+            if doc.status in ('Approved','Converted') and item['stage'] != 'Joining':
+                frappe.throw('Only deferred joining items can change after approval.')
+            if action in ('waive','not_applicable'):
+                require_admin()
+                if not reason or (item['required'] and not item.get('waivable')):
+                    frappe.throw('This requirement cannot be waived, or a reason is missing.')
+            if action == 'reject_item' and not reason:
+                frappe.throw('Explain what the candidate must correct.')
+            if action == 'photos':
+                if code != 'physical_photos' or str(value) not in ('0', '1', '2', '3', '4'):
+                    frappe.throw('Enter a received count between 0 and 4.')
+                item['received_count'] = int(value)
+                item['status'] = 'Verified' if int(value) == 4 else 'Missing'
+            else:
+                if action == 'verify':
+                    data = parse(doc.details, {})
+                    alternate = (code == 'bank' and all(data.get(k) for k in ('bank_holder','bank_account_number','ifsc_code'))) or (code == 'relative' and all(data.get(k) for k in ('relative_name','relative_phone','relative_aadhaar')))
+                    if not item.get('versions') and not alternate:
+                        frappe.throw('Evidence is required before verification.')
+                item['status'] = {'verify':'Verified','reject_item':'Rejected','waive':'Waived','not_applicable':'Not Applicable'}[action]
+            item.update(reason=reason, verified_by=frappe.session.user, verified_on=str(now_datetime()))
+            doc.documents = json.dumps(items)
+        elif action == 'corrections':
+            if doc.status != 'Under Review' or not reason:
+                frappe.throw('Start review and explain the corrections needed.')
+            doc.status, doc.feedback = 'Changes Requested', reason
+        elif action == 'approve':
+            if doc.status != 'Under Review':
+                frappe.throw('Start review before approval.')
+            missing = [i['label'] for i in parse(doc.documents, []) if i['required'] and i['stage'] != 'Joining' and i['status'] not in ('Verified','Waived','Not Applicable')]
+            if missing:
+                frappe.throw('Verify required documents first: ' + ', '.join(missing))
+            doc.status = 'Approved'
+        elif action == 'withdraw_approval':
+            require_admin()
+            if doc.status != 'Approved' or not reason:
+                frappe.throw('Approval and a withdrawal reason are required.')
+            doc.status = 'Under Review'
+        elif action in ('reject','withdraw'):
+            if not reason:
+                frappe.throw('A reason is required.')
+            doc.status = 'Rejected' if action == 'reject' else 'Withdrawn'
+            doc.feedback, doc.revoked = reason, 1
+        else:
+            frappe.throw('Unknown action.')
+    save(doc, action, reason)
+    if action in ('corrections','approve','reject'):
+        notify_candidate(doc)
+    return view(doc)
+
+
+def notify_candidate(doc):
+    if not frappe.db.exists('Email Account', {'enable_outgoing':1, 'default_outgoing':1}):
+        save(doc, 'Candidate notification unavailable', 'Configure outgoing email. Review decision was saved.')
+        return
+    frappe.db.savepoint('joining_candidate_mail')
+    try:
+        frappe.sendmail(recipients=[doc.email], subject='Your joining application has an update',
+            message='HR has updated your joining application. Open your original invitation to review the update, or contact HR if the link has expired.', now=False)
+    except Exception:
+        frappe.db.rollback(save_point='joining_candidate_mail')
+        save(doc, 'Candidate notification failed', 'Review decision was saved. Check Email Queue.')
+
+
+@frappe.whitelist(methods=['POST'])
+def conversion_preview(name):
+    doc = application(name)
+    require_admin()
+    data = parse(doc.details, {})
+    matches = frappe.get_all('Employee', or_filters={'personal_email':doc.email, 'employee_name':doc.candidate_name},
+        filters={'company':doc.company}, fields=['name','employee_name','personal_email','status'], limit=20)
+    return dict(details=data, matches=matches, note='Existing employee links preserve all existing fields. Create leaves login disabled and status Pending Onboarding.')
+
+
+@frappe.whitelist(methods=['POST'])
+def convert(name, revision, employee_code=None, existing_employee=None):
+    require_admin()
+    doc = application(name)
+    if doc.status == 'Converted':
+        return view(doc)
+    if int(revision) != doc.revision or doc.status != 'Approved':
+        frappe.throw('Refresh and approve the current application before conversion.')
+    frappe.get_doc('Company', doc.company, for_update=True)
+    if existing_employee:
+        employee = frappe.get_doc('Employee', existing_employee, for_update=True)
+        if employee.company != doc.company or employee.status == 'Left':
+            frappe.throw('Choose an eligible employee from this company.')
+        if frappe.db.exists(APP, {'employee':employee.name, 'status':'Converted'}):
+            frappe.throw('This employee is already linked to a joining application.')
+    else:
+        if not employee_code or not str(employee_code).strip():
+            frappe.throw('Enter a unique employee code.')
+        if frappe.db.exists('Employee', {'company':doc.company,'personal_email':doc.email}):
+            frappe.throw('An employee uses this email. Review and link the existing employee.')
+        from sr_hrms.services import employee_gateway
+        data = clean_details(parse(doc.details, {}))
+        if any(not data.get(k) for k in REQUIRED):
+            frappe.throw('Required personal details are incomplete.')
+        values = dict(doctype='Employee HRO', employee_code=str(employee_code).strip(), company=doc.company,
+            status='Pending Onboarding', first_name=data['first_name'], last_name=data.get('last_name'),
+            date_of_birth=data['date_of_birth'], gender=data['gender'], personal_email=doc.email,
+            mobile_no=data['mobile_no'], department=doc.department, designation=doc.designation,
+            current_company_joining_date=doc.joining_date, original_joining_date=doc.joining_date,
+            login_email='', bank_account_number=data.get('bank_account_number'), ifsc=data.get('ifsc_code'),
+            account_holder_name=data.get('bank_holder'),
+            bank_name=data.get('bank_name'),
+            emergency_contacts=[dict(contact_name=data['emergency_name'], relationship=data['emergency_relationship'],
+                mobile_number=data['emergency_phone'], is_primary=1)])
+        employee = employee_gateway.get_doc(values)
+        # Preserve structured address only when its native required fields are supplied.
+        if data.get('city') and data.get('state'):
+            employee.append('addresses', dict(address_type='Current', is_primary=1, address_line_1=data['address'],
+                city=data['city'], state=data['state'], country='India', pin_code=data.get('pin_code')))
+        verified_files = []
+        for item in parse(doc.documents, []):
+            if item['status'] == 'Verified' and item.get('versions'):
+                file = frappe.get_doc('File', item['versions'][-1]['file'])
+                if file.attached_to_doctype != APP or file.attached_to_name != doc.name or not file.is_private:
+                    frappe.throw('Document ownership mismatch. Review the application.')
+                employee.append('employee_documents', dict(document_type='Other', document_file=file.file_url,
+                    verification_status='Verified'))
+                verified_files.append(file)
+        token = CONVERTING.set(True)
+        try:
+            employee.insert(ignore_permissions=True)
+        finally:
+            CONVERTING.reset(token)
+        for file in verified_files:
+            frappe.get_doc(dict(doctype='File', file_name=file.file_name, file_url=file.file_url,
+                is_private=1, attached_to_doctype='Employee', attached_to_name=employee.name)).insert(ignore_permissions=True)
+    doc.employee, doc.status, doc.revoked = employee.name, 'Converted', 1
+    doc.generation += 1
+    save(doc, 'Linked existing employee' if existing_employee else 'Created employee without login')
+    return view(doc)
+
+
+def bootstrap():
+    token = WRITE.set(True)
+    try:
+        if not frappe.db.exists('Joining Checklist Template', 'Standard Joining'):
+            frappe.get_doc(dict(doctype='Joining Checklist Template', name='Standard Joining', title='Standard Joining',
+                enabled=1, requirements=json.dumps(starter_requirements()))).insert(ignore_permissions=True)
+    finally:
+        WRITE.reset(token)
+
+
+def validate_settings(doc, method=None):
+    require_admin()
+    if not 1 <= int(doc.invitation_days or 0) <= 90 or not 1 <= int(doc.upload_limit_mb or 0) <= 20:
+        frappe.throw('Invitation validity must be 1–90 days; upload limit 1–20 MB.')
+    if doc.enabled and not doc.policy_reviewed:
+        frappe.throw('Review collection, relative data and retention policy before enabling invitations.')
+
+
+def employee_activation_guard(doc, method=None):
+    if not frappe.db.exists('DocType', APP):
+        return  # Other sites on a shared bench may not have migrated yet.
+    if doc.get('custom_sr_status') not in ('Active','On Leave'):
+        return
+    old = doc.get_doc_before_save() if callable(getattr(doc, 'get_doc_before_save', None)) else None
+    if old and old.get('custom_sr_status') in ('Active','On Leave'):
+        return
+    name = frappe.db.get_value(APP, {'employee':doc.name, 'status':'Converted'}, 'name')
+    if not name:
+        return
+    items = parse(frappe.db.get_value(APP, name, 'documents'), [])
+    # Physical photographs remain trackable by HR but do not block login activation.
+    missing = [i['label'] for i in items if i.get('code') != 'physical_photos'
+               and i['required'] and i['status'] not in ('Verified','Waived','Not Applicable')]
+    if missing:
+        frappe.throw('Complete joining requirements before activation: ' + ', '.join(missing))
+
+
+def validate_template(doc, method=None):
+    if not WRITE.get():
+        require_admin()
+    rows = parse(doc.requirements, [])
+    codes = set()
+    for row in rows:
+        if not re.fullmatch(r'[a-z][a-z0-9_]{1,40}', row.get('code','')) or row['code'] in codes:
+            frappe.throw('Each requirement needs a unique stable code.')
+        if row.get('applies') not in ('All','Experienced') or row.get('stage') not in ('Approval','Joining') or not row.get('label'):
+            frappe.throw('Each requirement needs a label, applicability and due stage.')
+        if row.get('required') not in (0,1) or row.get('waivable') not in (0,1):
+            frappe.throw('Required and Allow waiver must be enabled or disabled.')
+        codes.add(row['code'])
+    if not rows:
+        frappe.throw('Add at least one requirement.')
+
+
+def reminders():
+    if not frappe.db.exists('DocType', APP) or not settings().enabled:
+        return
+    days = int(settings().reminder_days or 0)
+    if days <= 0:
+        return
+    for row in frappe.get_all(APP, filters={'status':['in',['Submitted','Resubmitted','Under Review']]}, pluck='name'):
+        doc = frappe.get_doc(APP, row, for_update=True)
+        if doc.revoked or doc.status not in ('Submitted','Resubmitted','Under Review'):
+            continue
+        if doc.last_reminded and get_datetime(doc.last_reminded) > add_days(now_datetime(), -days):
+            continue
+        if notify_reviewer(doc):
+            doc.last_reminded = now_datetime()
+            save(doc, 'Review reminder queued')

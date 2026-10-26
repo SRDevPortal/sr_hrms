@@ -98,6 +98,8 @@ def validate_employee(doc, contract, old=None):
         if row.issue_date and row.expiry_date and getdate(row.issue_date) > getdate(row.expiry_date):
             frappe.throw("Document Issue Date cannot exceed Expiry Date.")
         previous = old_documents.get(row.name)
+        if previous and previous.document_file != row.document_file:
+            row.verification_status = 'Pending'
         if row.verification_status == "Verified":
             already_verified = previous and previous.verification_status == "Verified"
             row.verified_by = previous.verified_by if already_verified else frappe.session.user

@@ -58,6 +58,9 @@ def provision_user_employee(user, method=None):
 
 
 def validate_employee_login(employee):
+    from sr_hrms.services.joining import CONVERTING
+    if CONVERTING.get() and employee.status == 'Pending Onboarding' and not employee.user_id and not employee.get('login_email'):
+        return
     if not company():
         return
     previous = employee.get_doc_before_save()

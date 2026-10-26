@@ -1,0 +1,60 @@
+/* Candidate authority stays in memory, never in localStorage or URL queries. */
+(() => {
+  const root = document.querySelector('#joining-portal');
+  if (!root) return;
+  const content = root.querySelector('#join-content'), message = root.querySelector('#join-message');
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let token = location.hash.slice(1), session = '', app = null, step = 0;
+  history.replaceState(null, '', location.pathname);
+  const sections = [
+    ['Personal details', [['first_name','First name *'],['last_name','Last name'],['date_of_birth','Date of birth *','date'],['gender','Gender *','gender'],['mobile_no','Mobile number *','tel'],['address','Address *','textarea'],['city','City'],['state','State'],['pin_code','PIN code']]],
+    ['Contacts & background', [['emergency_name','Emergency contact name *'],['emergency_relationship','Relationship *'],['emergency_phone','Emergency phone *','tel'],['relative_name','Blood relative name'],['relative_phone','Blood relative phone','tel'],['relative_aadhaar','Blood relative Aadhaar ID'],['education','Education details','textarea'],['previous_employment','Previous employment details','textarea']]],
+    ['Bank details', [['bank_holder','Account holder'],['bank_name','Bank name'],['bank_account_number','Account number'],['ifsc_code','IFSC'],['notes','Notes for HR','textarea']]],
+    ['Documents', []], ['Review & submit', []]
+  ];
+  const notice = (text, error=false) => {message.className='notice '+(error?'error':'success');message.textContent=text;};
+  async function call(method,args={}) {
+    const res = await fetch('/api/method/sr_hrms.services.joining.'+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args),credentials:'same-origin'});
+    const value = await res.json();
+    if(!res.ok || value.exc) {
+      let text = 'This action could not complete. Please retry.';
+      try {text=JSON.parse(JSON.parse(value._server_messages)[0]).message.replace(/<[^>]*>/g,'');}catch(_){}
+      throw new Error(text);
+    }
+    return value.message;
+  }
+  async function run(action) {root.classList.add('busy');try {await action();}catch(e){notice(e.message,true);}finally{root.classList.remove('busy');}}
+  function gate() {
+    content.innerHTML=`<section class="card"><h2>Verify your invitation</h2><p>We will send a code to the email address HR invited. Your link remains private.</p>${token?'<button id="request-code">Send verification code</button>':'<p class="notice">Open the joining link HR sent you. If you refreshed this page, reopen the original invitation.</p>'}<div id="code-form"></div></section>`;
+    content.querySelector('#request-code')?.addEventListener('click',()=>run(async()=>{
+      const result=await call('request_code',{token});notice(result.message);
+      content.querySelector('#code-form').innerHTML='<label>Verification code<input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label><div class="actions"><button id="verify-code">Verify & continue</button></div>';
+      content.querySelector('#verify-code').onclick=()=>run(async()=>{const result=await call('verify_code',{token,code:content.querySelector('#otp').value});session=result.session;app=result.application;token='';notice('Email verified. Your progress can be saved at any step.');render();});
+    }));
+  }
+  const editable = () => ['Draft','Changes Requested'].includes(app.status);
+  function input([key,label,type]) {
+    const val=app.details[key]||'', disabled=editable()?'':'disabled';
+    return `<label>${esc(label)}${type==='textarea'?`<textarea name="${key}" ${disabled}>${esc(val)}</textarea>`:type==='gender'?`<select name="${key}" ${disabled}><option value="">Choose</option>${(app.genders||[]).map(x=>`<option ${x===val?'selected':''}>${x}</option>`).join('')}</select>`:`<input name="${key}" type="${type||'text'}" value="${esc(val)}" ${disabled}>`}</label>`;
+  }
+  async function save() {
+    if(!editable())return;
+    const details={...app.details};content.querySelectorAll('[name]').forEach(el=>details[el.name]=el.value);
+    app=await call('candidate_save',{session,revision:app.revision,details});
+  }
+  function documents() {
+    return `<p class="muted">PDF, JPEG or PNG. Files are private and scanned before storage. Explain any missing evidence; HR must approve exceptions.</p>`+app.documents.map(d=>`<article class="doc"><div class="doc-head"><div><h3>${esc(d.label)}</h3><small>${d.required?'Required':'If applicable'} · ${d.stage==='Joining'?'Due at joining':'HR approval required'}</small></div><span class="badge ${['Verified','Not Applicable','Waived'].includes(d.status)?'good':''}">${esc(d.status)}</span></div>${d.reason?`<p>${esc(d.reason)}</p>`:''}${d.candidate_reason?`<p class="muted">Your explanation: ${esc(d.candidate_reason)}</p>`:''}${d.versions.length?`<div class="actions"><button class="secondary download" data-code="${d.code}">Download latest (${esc(d.versions.at(-1).filename)})</button></div>`:''}${d.code==='physical_photos'?`<p class="muted">HR will record physical receipt: ${d.received_count||0} of 4.</p>`:editable()&&!['Verified','Waived','Not Applicable'].includes(d.status)?`<label class="small">Upload / replace evidence<input type="file" accept=".pdf,.jpg,.jpeg,.png" data-upload="${d.code}"></label><div class="actions"><button class="secondary explain" data-code="${d.code}">Explain missing / not applicable</button></div>`:''}</article>`).join('');
+  }
+  function render() {
+    content.innerHTML=`<section class="card"><div class="doc-head"><div><h2>${esc(app.candidate_name)}</h2><p class="muted">${esc(app.email)} · Joining ${esc(app.joining_date)} · ${esc(app.category)}</p></div><span class="badge">${esc(app.status)}</span></div><div class="actions"><button class="secondary" id="refresh-status">Refresh status</button></div>${app.feedback?`<div class="notice">HR feedback: ${esc(app.feedback)}</div>`:''}${!editable()?'<p class="notice">Your submission is locked while HR reviews it. You can still view your details.</p>':''}</section><nav class="steps" aria-label="Joining steps">${sections.map(([title],i)=>`<button class="${step===i?'active':''}" data-step="${i}">${i+1}. ${title}</button>`).join('')}</nav><section class="card"><h2>${sections[step][0]}</h2>${step<3?`<div class="grid">${sections[step][1].map(input).join('')}</div>`:step===3?documents():`<p>Review your information and document explanations before submitting. Submission does not activate your employee account.</p><p>${app.documents.filter(d=>d.status==='Verified').length} documents verified; ${app.documents.filter(d=>d.required&&['Missing','Rejected'].includes(d.status)).length} required items outstanding (including joining-day items).</p><label><input id="declaration" type="checkbox" style="display:inline;width:auto"> I confirm the information provided is accurate and ready for HR review.</label>`}<div class="actions">${editable()?'<button class="secondary" id="save-progress">Save progress</button>':''}${step>0?'<button class="secondary" id="back-step">Back</button>':''}${step<4?'<button id="next-step">Continue</button>':editable()?'<button id="submit-application">Submit for HR review</button>':''}</div></section>`;
+    content.querySelector('#refresh-status').onclick=()=>run(async()=>{app=await call('candidate_view',{session});render();notice('Application status refreshed.');});
+    content.querySelectorAll('[data-step]').forEach(el=>el.onclick=()=>run(async()=>{await save();step=Number(el.dataset.step);render();}));
+    content.querySelector('#save-progress')?.addEventListener('click',()=>run(async()=>{await save();notice('Progress saved. Reopen your invitation and verify again to return later.');}));
+    for(const [id,delta] of [['back-step',-1],['next-step',1]])content.querySelector('#'+id)?.addEventListener('click',()=>run(async()=>{await save();step+=delta;render();}));
+    content.querySelector('#submit-application')?.addEventListener('click',()=>run(async()=>{if(!content.querySelector('#declaration').checked)throw new Error('Confirm your declaration before submitting.');await save();app=await call('submit',{session,revision:app.revision});notice('Submitted. HR will review your information.');render();}));
+    content.querySelectorAll('[data-upload]').forEach(el=>el.onchange=()=>run(async()=>{const file=el.files[0];if(!file)return;if(file.size>20*1024*1024)throw new Error('File is too large.');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});app=await call('upload',{session,revision:app.revision,code:el.dataset.upload,filename:file.name,content:data});notice('Document uploaded securely.');render();}));
+    content.querySelectorAll('.explain').forEach(el=>el.onclick=()=>{const reason=prompt('Explain why this document is missing or not applicable. HR will review your request.');if(reason)run(async()=>{app=await call('candidate_exception',{session,revision:app.revision,code:el.dataset.code,reason});render();});});
+    content.querySelectorAll('.download').forEach(el=>el.onclick=()=>run(async()=>{const res=await fetch('/api/method/sr_hrms.services.joining.download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session,name:app.name,code:el.dataset.code})});if(!res.ok)throw new Error('Download was not authorized.');const url=URL.createObjectURL(await res.blob());const a=document.createElement('a');a.href=url;a.download='joining-document';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));
+  }
+  gate();
+})();

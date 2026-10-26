@@ -1,0 +1,107 @@
+frappe.pages['joining'].on_page_load = function(wrapper) {
+  const page = frappe.ui.make_app_page({parent:wrapper,title:'Joining',single_column:true});
+  frappe.require('/assets/sr_hrms/css/joining.css');
+  const host = $('<div class="joining-shell"></div>').appendTo(page.main);
+  const esc = v => frappe.utils.escape_html(String(v ?? ''));
+  let overview, app;
+  const previewURLs=new Set();
+  function clearPreviews(){previewURLs.forEach(url=>URL.revokeObjectURL(url));previewURLs.clear();}
+  const call = async (method,args={}) => (await frappe.call({method:'sr_hrms.services.joining.'+method,args})).message;
+  const run = async action => {host.addClass('busy');try {await action();}finally{host.removeClass('busy');}};
+  const btn = (label, action, secondary=true) => `<button class="${secondary?'secondary':''}" data-action="${action}">${label}</button>`;
+  async function dashboard() {
+    clearPreviews();app=null;overview=await call('overview');
+    host.html(`<div class="eyebrow">People / Onboarding</div><h1>Welcome your next teammate</h1><p class="muted">Invite, verify and prepare employees for their first day.</p><div class="actions">${overview.admin?btn('New invitation','new',false)+btn('Joining settings','settings')+btn('Checklist templates','templates'):''}${btn('Refresh','refresh')}</div>${!overview.enabled?'<div class="notice">Joining is disabled. Review settings before enabling live invitations.</div>':''}${!overview.email_ready?'<div class="notice">Outgoing email is not configured. Invitations cannot be sent yet.</div>':''}<div class="notice" id="join-scanner-status" role="status">Checking document scanner...</div><div class="stats">${[['Applications',overview.rows.length],['Awaiting review',overview.rows.filter(x=>['Submitted','Resubmitted','Under Review'].includes(x.status)).length],['Approved',overview.rows.filter(x=>x.status==='Approved').length],['Converted',overview.rows.filter(x=>x.status==='Converted').length]].map(([title,count])=>`<div class="stat">${title}<strong>${count}</strong></div>`).join('')}</div><section class="card"><div class="grid"><label>Find candidate<input id="join-search" placeholder="Name or email"></label><label>Status<select id="join-filter"><option value="">All statuses</option>${['Draft','Submitted','Under Review','Changes Requested','Resubmitted','Approved','Converted','Rejected','Withdrawn'].map(x=>`<option>${x}</option>`).join('')}</select></label></div><div class="table-wrap"><table><thead><tr><th>Candidate</th><th>Joining date</th><th>Status</th><th>Invitation</th><th></th></tr></thead><tbody id="join-rows"></tbody></table></div></section>`);
+    const rows=()=>{const search=host.find('#join-search').val().toLowerCase(),status=host.find('#join-filter').val();const data=overview.rows.filter(x=>(!status||x.status===status)&&`${x.candidate_name} ${x.email}`.toLowerCase().includes(search));host.find('#join-rows').html(data.map(x=>`<tr><td><strong>${esc(x.candidate_name)}</strong><br><span class="small muted">${esc(x.email)}</span></td><td>${esc(x.joining_date)}</td><td><span class="badge">${esc(x.status)}</span></td><td>${x.revoked?'Closed / revoked':esc(x.delivery_status)}${x.expires_on?`<br><small>Expires ${esc(String(x.expires_on).slice(0,16))}</small>`:''}</td><td><button class="secondary open-app" data-name="${esc(x.name)}">Review</button></td></tr>`).join('')||'<tr><td colspan="5">No applications match. Create an invitation to get started.</td></tr>');host.find('.open-app').on('click',function(){run(()=>open(this.dataset.name));});};
+    host.find('#join-search').on('input',rows);host.find('#join-filter').on('change',rows);rows();bind();
+    // Keep the list usable while ClamAV loads its signature database.
+    const scannerNotice=host.find('#join-scanner-status');
+    call('scanner_status').then(result=>{
+      if(result.ready)scannerNotice.remove();
+      else scannerNotice.text('Document scanner is unavailable. Uploads are blocked until ClamAV is configured.');
+    }).catch(()=>scannerNotice.text('Could not check document scanner status. Refresh to retry; uploads are still scanned.'));
+  }
+  async function open(name){app=await call('get_application',{name});detail();}
+  function detail() {
+    clearPreviews();
+    const editable=!['Converted','Rejected','Withdrawn'].includes(app.status);
+    host.html(`<div class="eyebrow">Joining application</div><h1>${esc(app.candidate_name)}</h1><p class="muted">${esc(app.email)} · ${esc(app.category)} · Joining ${esc(app.joining_date)}</p><span class="badge">${esc(app.status)}</span><div class="actions">${btn('All applications','refresh')}${editable?btn('Send / resend invitation','send')+btn('Revoke link','revoke'):''}${['Submitted','Resubmitted'].includes(app.status)?btn('Start review','start',false):''}${app.status==='Under Review'?btn('Request corrections','corrections')+btn('Approve application','approve',false):''}${app.status==='Approved'?btn('Withdraw approval','withdraw_approval')+(overview.admin?btn('Create / link Employee','convert',false):''):''}${editable?btn('Reject','reject'):''}${overview.admin&&editable?btn('Assign reviewer','assign'):''}${app.employee?`<a class="button" href="/app/employee/${encodeURIComponent(app.employee)}">Open Employee</a>`:''}</div>${app.feedback?`<div class="notice">Candidate feedback: ${esc(app.feedback)}</div>`:''}<section class="card"><h2>Submitted information</h2><div class="grid">${Object.entries(overview.fields).map(([key,label])=>`<div><strong>${esc(label)}</strong><p>${esc(app.details[key]||'Not provided')}</p></div>`).join('')}</div></section><section class="card"><h2>Document review</h2><p class="muted">Mandatory approval items must be verified before conversion. Joining-day items remain visibly outstanding.</p>${app.documents.map(d=>`<article class="doc"><div class="doc-head"><div><h3>${esc(d.label)}</h3><small>${d.required?'Required':'If applicable'} · ${esc(d.stage)}</small></div><span class="badge ${['Verified','Waived','Not Applicable'].includes(d.status)?'good':''}">${esc(d.status)}</span></div>${d.reason?`<p>Review: ${esc(d.reason)}</p>`:''}${d.candidate_reason?`<div class="notice">Candidate explanation: ${esc(d.candidate_reason)}</div>`:''}${d.verified_by?`<p class="small muted">Reviewed by ${esc(d.verified_by)} · ${esc(d.verified_on)}</p>`:''}<div class="actions">${d.versions.map((v,i)=>`<button class="secondary preview-document" data-code="${d.code}" data-version="${i}" aria-expanded="false">Preview ${i===d.versions.length-1?'latest':'version '+(i+1)}</button><button class="secondary download" data-code="${d.code}" data-version="${i}">Download ${i===d.versions.length-1?'latest':'version '+(i+1)}</button>`).join('')}${['Under Review','Approved','Converted'].includes(app.status)?d.code==='physical_photos'?`<button class="secondary item-action" data-code="${d.code}" data-command="photos">Received ${d.received_count||0}/4 — update</button>`:(app.status==='Under Review'||d.stage==='Joining')?['verify','reject_item',...(overview.admin&&d.waivable?['waive','not_applicable']:[])].map(a=>`<button class="secondary item-action" data-code="${d.code}" data-command="${a}">${({verify:'Verify',reject_item:'Reject evidence',waive:'Waive',not_applicable:'Not applicable'})[a]}</button>`).join(''):'':''}</div>${['Under Review','Approved','Converted'].includes(app.status)&&(app.status==='Under Review'||d.stage==='Joining')&&d.code!=='physical_photos'&&!['Verified','Waived','Not Applicable'].includes(d.status)?`<label class="small">Collect document securely<input type="file" accept=".pdf,.png,.jpg,.jpeg" data-hr-upload="${d.code}"></label>`:''}</article>`).join('')}</section><section class="card"><details><summary>Activity history (${app.events.length} recent events)</summary>${app.events.map(e=>`<p><strong>${esc(e.action)}</strong> · ${esc(e.actor)} · ${esc(String(e.creation).slice(0,16))}${e.reason?`<br>${esc(e.reason)}`:''}</p>`).join('')}</details></section>`);
+    bind();
+    host.find('.item-action').on('click',function(){const el=this;const fields=el.dataset.command==='photos'?[{fieldname:'value',label:'Physical photographs received (0–4)',fieldtype:'Int',reqd:1}]:el.dataset.command==='verify'?[]:[{fieldname:'reason',label:'Reason / correction instructions',fieldtype:'Small Text',reqd:1}];if(fields.length)frappe.prompt(fields,v=>run(()=>review(el.dataset.command,{code:el.dataset.code,...v})),'Document review');else run(()=>review(el.dataset.command,{code:el.dataset.code}));});
+    host.find('[data-hr-upload]').on('change',function(){const el=this;run(async()=>{const file=el.files[0];if(!file)return;if(file.size>20*1024*1024){frappe.throw('File exceeds upload limit.');return;}const content=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});app=await call('hr_upload',{name:app.name,revision:app.revision,code:el.dataset.hrUpload,filename:file.name,content});detail();});});
+    host.find('.preview-document').on('click',async function(){
+      const button=this, article=$(button).closest('.doc');
+      const existing=article.find('.document-preview');
+      if(existing.length && existing.attr('data-version')===button.dataset.version){
+        const url=existing.data('object-url');if(url){URL.revokeObjectURL(url);previewURLs.delete(url);}
+        existing.remove();button.setAttribute('aria-expanded','false');return;
+      }
+      const previousURL=existing.data('object-url');if(previousURL){URL.revokeObjectURL(previousURL);previewURLs.delete(previousURL);}
+      existing.remove();article.find('.preview-document').attr('aria-expanded','false');
+      const panel=$('<div class="document-preview" role="region" aria-label="Document preview"></div>').attr('data-version',button.dataset.version);
+      panel.text('Loading secure preview...');article.find('.actions').first().before(panel);
+      button.disabled=true;button.setAttribute('aria-expanded','true');
+      const current=app, item=current.documents.find(d=>d.code===button.dataset.code);
+      try{
+        const res=await fetch('/api/method/sr_hrms.services.joining.download',{method:'POST',headers:{'Content-Type':'application/json','X-Frappe-CSRF-Token':frappe.csrf_token},body:JSON.stringify({name:current.name,code:button.dataset.code,version:button.dataset.version})});
+        if(!res.ok)throw new Error('Preview could not load. Refresh and check your access.');
+        const filename=item.versions[Number(button.dataset.version)].filename;
+        const ext=filename.split('.').pop().toLowerCase();
+        const type=({pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg'})[ext];
+        if(!type)throw new Error('This document type cannot be previewed.');
+        const data=await res.arrayBuffer();
+        if(!panel[0].isConnected)return;
+        const url=URL.createObjectURL(new Blob([data],{type}));previewURLs.add(url);panel.data('object-url',url).empty();
+        $('<p class="small"></p>').text(filename).appendTo(panel);
+        const media=document.createElement(ext==='pdf'?'iframe':'img');
+        media.src=url;media.style.width='100%';media.style.border='0';
+        if(ext==='pdf'){media.title='PDF preview: '+item.label;media.style.height='650px';}
+        else{media.alt='Document preview: '+item.label;media.style.maxHeight='650px';media.style.objectFit='contain';}
+        panel.append(media);
+        if(ext==='pdf')$('<p class="small muted"></p>').text('Use the PDF controls to zoom or change pages. If your browser cannot display PDFs, use Download.').appendTo(panel);
+      }catch(error){panel.text(error.message);}finally{button.disabled=false;}
+    });
+    host.find('.download').on('click',async function(){const res=await fetch('/api/method/sr_hrms.services.joining.download',{method:'POST',headers:{'Content-Type':'application/json','X-Frappe-CSRF-Token':frappe.csrf_token},body:JSON.stringify({name:app.name,code:this.dataset.code,version:this.dataset.version})});if(!res.ok){frappe.msgprint('Download failed. Refresh and retry.');return;}const url=URL.createObjectURL(await res.blob());const a=document.createElement('a');a.href=url;a.download='joining-document';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+  }
+  async function review(action,extra={}){app=await call('review',{name:app.name,revision:app.revision,action,...extra});detail();}
+  function bind(){host.find('[data-action]').on('click',function(){const action=this.dataset.action;
+    if(action==='refresh')return run(dashboard);
+    if(action==='settings')return frappe.set_route('Form','Joining Settings');
+    if(action==='templates')return frappe.set_route('List','Joining Checklist Template');
+    if(action==='new')return create();
+    if(action==='send')return frappe.confirm('Send a joining invitation to this candidate? Resending invalidates previous links.',()=>run(async()=>{app=await call('send_invitation',{name:app.name,revision:app.revision});detail();frappe.show_alert('Invitation queued. Check Email Queue for delivery.');}));
+    if(action==='convert')return run(conversion);
+    if(action==='assign')return frappe.prompt([{fieldname:'value',label:'HR reviewer',fieldtype:'Link',options:'User',reqd:1}],v=>run(()=>review(action,v)),'Assign reviewer');
+    if(['corrections','reject','withdraw_approval','revoke'].includes(action))return frappe.prompt([{fieldname:'reason',label:'Reason',fieldtype:'Small Text',reqd:1}],v=>run(()=>review(action,v)),'Review action');
+    return run(()=>review(action));
+  });}
+  function create(){frappe.prompt([
+    {fieldname:'candidate_name',label:'Candidate name',fieldtype:'Data',reqd:1},
+    {fieldname:'email',label:'Candidate email',fieldtype:'Data',options:'Email',reqd:1},
+    {fieldname:'joining_date',label:'Proposed joining date',fieldtype:'Date',reqd:1},
+    {fieldname:'category',label:'Candidate category',fieldtype:'Select',options:'Fresher\nExperienced',default:'Fresher'},
+    {fieldname:'department',label:'Department',fieldtype:'Link',options:'Department'},
+    {fieldname:'designation',label:'Designation',fieldtype:'Link',options:'Designation'},
+    {fieldname:'reviewer',label:'Assigned HR reviewer',fieldtype:'Link',options:'User',default:frappe.session.user,reqd:1},
+    {fieldname:'template',label:'Checklist template',fieldtype:'Select',options:overview.templates.map(t=>t.name).join('\n'),default:overview.templates[0]?.name,reqd:1}
+  ],v=>run(async()=>{app=await call('create_invitation',{values:JSON.stringify(v)});detail();}),'New joining invitation','Create draft');}
+  async function conversion(){const preview=await call('conversion_preview',{name:app.name});frappe.prompt([
+    {fieldname:'notice',fieldtype:'HTML',options:`<p>${esc(preview.note)}</p>${preview.matches.length?'<p>Possible existing employees: '+preview.matches.map(x=>esc(x.name+' — '+x.employee_name)).join(', ')+'</p>':''}`},
+    {fieldname:'employee_code',label:'New employee code (leave blank when linking)',fieldtype:'Data'},
+    {fieldname:'existing_employee',label:'Or link existing Employee (preserve existing fields)',fieldtype:'Link',options:'Employee'}
+  ],v=>run(async()=>{app=await call('convert',{name:app.name,revision:app.revision,...v});detail();frappe.show_alert('Employee linked. Complete remaining onboarding setup.');}),'Review Employee conversion','Confirm conversion');}
+  wrapper.clear_joining_previews = clearPreviews;
+  wrapper.refresh_joining = () => run(dashboard);
+  run(dashboard);
+};
+
+frappe.pages['joining'].on_page_show = function(wrapper) {
+  // Frappe retains page instances when navigating to settings and back.
+  // Reload readiness instead of showing the settings captured on first visit.
+  if (wrapper.joining_was_shown && wrapper.refresh_joining) wrapper.refresh_joining();
+  wrapper.joining_was_shown = true;
+};
+
+frappe.pages['joining'].on_page_hide = function(wrapper) {
+  wrapper.clear_joining_previews?.();
+};

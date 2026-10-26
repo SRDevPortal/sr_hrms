@@ -1,0 +1,382 @@
+import unittest, re, json, base64
+from unittest.mock import patch
+import frappe
+from sr_hrms.services import joining as j
+
+class JoiningTests(unittest.TestCase):
+
+    def test_overview_does_not_wait_for_antivirus(self):
+        with patch.object(j, 'scanner_ready', side_effect=AssertionError('Blocking scan in overview')):
+            result = j.overview()
+        self.assertIsNone(result['scanner_ready'])
+        self.assertIn('rows', result)
+
+    def test_scanner_status_caches_health_and_rechecks_after_expiry(self):
+        key = 'joining:scanner-health:v1'
+        cache = frappe.cache()
+        cache.delete_value(key)
+        try:
+            with patch.object(j, 'scanner_ready', return_value=True) as probe:
+                self.assertTrue(j.scanner_status()['ready'])
+                self.assertTrue(j.scanner_status()['ready'])
+                probe.assert_called_once()
+            cache.delete_value(key)
+            with patch.object(j, 'scanner_ready', return_value=False) as probe:
+                self.assertFalse(j.scanner_status()['ready'])
+                self.assertFalse(j.scanner_status()['ready'])
+                probe.assert_called_once()
+        finally:
+            cache.delete_value(key)
+
+    def test_guest_cannot_probe_scanner_status(self):
+        frappe.set_user('Guest')
+        with self.assertRaises(frappe.PermissionError):
+            j.scanner_status()
+
+    def test_invitation_uses_public_host_without_internal_port(self):
+        with patch.dict(frappe.conf, {'host_name':'https://example.invalid', 'webserver_port':8021}):
+            j.send_invitation(self.app['name'], self.app['revision'])
+        body = self.mail.call_args.kwargs['message']
+        self.assertIn('https://example.invalid/join#', body)
+        self.assertNotIn('example.invalid:8021', body)
+
+    def test_invitation_email_escapes_names_and_includes_steps(self):
+        from sr_hrms.services.joining_email import invitation, verification
+        doc = frappe._dict(company='Example & Co', candidate_name='<script>alert(1)</script>', joining_date='2026-11-01', expires_on='2026-11-02')
+        body = invitation(doc, 'https://example.invalid/join#synthetic-token')
+        self.assertIn('https://example.invalid/join#synthetic-token', body)
+        self.assertNotIn('<script>', body)
+        self.assertIn('Example &amp; Co', body)
+        self.assertIn('01 Nov 2026', body)
+        self.assertIn('02 Nov 2026', body)
+        self.assertIn('save your progress', body)
+        self.assertIn('code is 123456', verification('123456'))
+
+    def test_wrong_otp_attempts_are_exhausted(self):
+        self.app = j.send_invitation(self.app['name'], self.app['revision'])
+        token = re.search('/join#([^"<]+)', self.mail.call_args.kwargs['message']).group(1)
+        j.request_code(token)
+        code = re.search(r'code is (\d{6})', self.mail.call_args.kwargs['message']).group(1)
+        wrong = '111111' if code != '111111' else '222222'
+        for _ in range(5):
+            with self.assertRaises(frappe.PermissionError):
+                j.verify_code(token, wrong)
+        with self.assertRaises(frappe.RateLimitExceededError):
+            j.verify_code(token, code)
+
+    def test_expired_candidate_session_denies_read_and_write(self):
+        session = self.login()
+        frappe.cache().delete_value('joining:session:' + j.digest(session))
+        with self.assertRaises(frappe.PermissionError):
+            j.candidate_view(session)
+        with self.assertRaises(frappe.PermissionError):
+            j.candidate_save(session, self.app['revision'], {'first_name':'Changed'})
+
+    def test_upload_encoding_size_and_item_guards(self):
+        session = self.login()
+        for code, content in [('aadhaar', ''), ('aadhaar', '%%%'), ('unknown', 'YQ=='), ('physical_photos', 'YQ==')]:
+            with self.subTest(code=code, content=content), self.assertRaises(frappe.ValidationError):
+                j.upload(session, self.app['revision'], code, 'test.png', content)
+        with patch.object(j, 'settings', return_value=frappe._dict(upload_limit_mb=1)):
+            with self.assertRaises(frappe.ValidationError):
+                j.upload(session, self.app['revision'], 'aadhaar', 'test.png', 'A' * 1500000)
+
+    def test_invalid_document_versions(self):
+        session = self.login()
+        with patch.object(j, 'scan_content'):
+            self.app = j.upload(session, self.app['revision'], 'aadhaar', 'test.png', base64.b64encode(b'version guard fixture').decode())
+        for version in ('wrong', '1.5', -2, 999, None):
+            with self.subTest(version=version), self.assertRaises(frappe.ValidationError):
+                j.download(self.app['name'], 'aadhaar', version=version, session=session)
+
+    def test_invalid_physical_photo_counts(self):
+        doc = frappe.get_doc(j.APP, self.app['name'])
+        doc.status = 'Under Review'
+        j.save(doc, 'Synthetic review fixture')
+        for value in (-1, 5, 'abc', 1.5, '', None):
+            with self.subTest(value=value), self.assertRaises(frappe.ValidationError):
+                j.review(doc.name, doc.revision, 'photos', code='physical_photos', value=value)
+
+    def test_review_requires_evidence_and_reason(self):
+        doc = frappe.get_doc(j.APP, self.app['name'])
+        for action in ('approve', 'start'):
+            with self.assertRaises(frappe.ValidationError):
+                j.review(doc.name, doc.revision, action)
+        doc.status = 'Under Review'
+        j.save(doc, 'Synthetic review fixture')
+        for action, code in [('verify', 'aadhaar'), ('reject_item', 'aadhaar'), ('waive', 'pan'), ('corrections', None), ('reject', None)]:
+            with self.subTest(action=action), self.assertRaises(frappe.ValidationError):
+                j.review(doc.name, doc.revision, action, code=code)
+
+    def test_experienced_full_checklist_to_employee(self):
+        self.app = j.create_invitation(dict(candidate_name='Experienced Test', email='experienced-' + frappe.generate_hash(length=8) + '@example.invalid', joining_date='2026-11-01', category='Experienced', template='Standard Joining'))
+        session = self.login()
+        self.assertEqual(len(self.app['documents']), 17)
+        self.app = j.candidate_save(session, self.app['revision'], dict(first_name='Experienced', date_of_birth='1990-01-01', gender='Male', mobile_no='9999999999', address='Synthetic address', emergency_name='Friend', emergency_relationship='Friend', emergency_phone='9999999998'))
+        required = [i['code'] for i in self.app['documents'] if i['required'] and i['stage'] != 'Joining']
+        self.assertTrue({'salary_1','salary_2','salary_3','statement_1','statement_2','statement_3','experience'} <= set(required))
+        # File validation/ClamAV has separate real integration coverage.
+        with patch.object(j, 'scan_content'):
+            for code in required:
+                self.app = j.upload(session, self.app['revision'], code, 'synthetic.png', base64.b64encode(('synthetic-' + code + frappe.generate_hash(length=8)).encode()).decode())
+        self.app = j.submit(session, self.app['revision'])
+        self.app = j.review(self.app['name'], self.app['revision'], 'start')
+        for code in required:
+            self.app = j.review(self.app['name'], self.app['revision'], 'verify', code=code)
+        self.app = j.review(self.app['name'], self.app['revision'], 'approve')
+        self.app = j.convert(self.app['name'], self.app['revision'], employee_code='JOIN-' + frappe.generate_hash(length=6))
+        self.assertEqual(self.app['status'], 'Converted')
+        employee = frappe.get_doc('Employee', self.app['employee'])
+        self.assertFalse(employee.user_id)
+        self.assertEqual(employee.custom_sr_status, 'Pending Onboarding')
+
+    def test_scanner_readiness_requires_successful_scan(self):
+        with patch.object(j.shutil, 'which', return_value=None):
+            self.assertFalse(j.scanner_ready())
+        with patch.object(j.shutil, 'which', return_value='/usr/bin/clamscan'), patch.object(j.subprocess, 'run') as scan:
+            for code in (1, 2):
+                scan.return_value.returncode = code
+                self.assertFalse(j.scanner_ready())
+            scan.return_value.returncode = 0
+            self.assertTrue(j.scanner_ready())
+            scan.side_effect = j.subprocess.TimeoutExpired('clamscan', 15)
+            self.assertFalse(j.scanner_ready())
+            scan.side_effect = OSError('Scanner unavailable')
+            self.assertFalse(j.scanner_ready())
+
+    def test_disabled_delivery_still_allows_hr_drafts(self):
+        self.config.enabled = 0
+        self.config.save(ignore_permissions=True)
+        result = j.create_invitation(dict(candidate_name='Draft only', email='draft-' + frappe.generate_hash(length=8) + '@example.invalid', joining_date='2026-11-01', template='Standard Joining'))
+        self.assertEqual(result['status'], 'Draft')
+        self.assertEqual(result['delivery_status'], 'Not Sent')
+        with self.assertRaises(frappe.ValidationError):
+            j.send_invitation(result['name'], result['revision'])
+
+    def test_verification_is_single_use_and_rate_limited(self):
+        self.app = j.send_invitation(self.app['name'], self.app['revision'])
+        token = re.search('/join#([^"<]+)', self.mail.call_args.kwargs['message']).group(1)
+        j.request_code(token)
+        code = re.search('code is (\\d{6})', self.mail.call_args.kwargs['message']).group(1)
+        j.verify_code(token, code)
+        with self.assertRaises(frappe.PermissionError):
+            j.verify_code(token, code)
+        key = 'synthetic-limit-' + frappe.generate_hash(length=16)
+        j.limited(key, 1, 60)
+        with self.assertRaises(frappe.RateLimitExceededError):
+            j.limited(key, 1, 60)
+
+    def test_unassigned_hr_and_disabled_settings(self):
+        with patch.object(j, 'is_admin', return_value=False), patch.object(frappe, 'get_roles', return_value=['HR HRO']):
+            frappe.session.user = 'unassigned@example.invalid'
+            with self.assertRaises(frappe.PermissionError):
+                j.get_application(self.app['name'])
+            self.assertIn('reviewer=', j.query())
+        frappe.set_user('Administrator')
+        self.config.enabled = 0
+        self.config.save(ignore_permissions=True)
+        with self.assertRaises(frappe.ValidationError):
+            j.request_code('invalid')
+
+    def test_deferred_document_collect_and_review_after_conversion(self):
+        doc = frappe.get_doc(j.APP, self.app['name'])
+        items = json.loads(doc.documents)
+        item = next(i for i in items if i['code'] == 'experience')
+        item.update(stage='Joining', status='Missing')
+        doc.documents = json.dumps(items)
+        doc.status = 'Converted'
+        j.save(doc, 'Synthetic deferred fixture')
+        with patch.object(j, 'scan_content'):
+            result = j.hr_upload(doc.name, doc.revision, 'experience', 'synthetic.png', base64.b64encode(b'synthetic deferred evidence').decode())
+        result = j.review(doc.name, result['revision'], 'verify', code='experience')
+        self.assertEqual(next(i for i in result['documents'] if i['code'] == 'experience')['status'], 'Verified')
+        with self.assertRaises(frappe.ValidationError):
+            j.review(doc.name, result['revision'], 'reject_item', code='aadhaar', reason='Not a deferred item')
+
+    def test_otp_resend_revokes_previous_session(self):
+        session = self.login()
+        j.send_invitation(self.app['name'], self.app['revision'])
+        with self.assertRaises(frappe.PermissionError):
+            j.candidate_view(session)
+
+    def setUp(self):
+        frappe.set_user('Administrator')
+        self.previous_test_flag = frappe.flags.in_test
+        self.previous_ip = getattr(frappe.local, 'request_ip', None)
+        frappe.local.request_ip = 'joining-test-' + frappe.generate_hash(length=16)
+        frappe.flags.in_test = True
+        self.mail_patch = patch.object(frappe, 'sendmail')
+        self.mail = self.mail_patch.start()
+        self.config = j.settings()
+        self.config.enabled = 1
+        self.config.policy_reviewed = 1
+        self.config.save(ignore_permissions=True)
+        self.app = j.create_invitation(dict(candidate_name='Joining Test', email='joining-' + frappe.generate_hash(length=8) + '@example.invalid', joining_date='2026-11-01', category='Fresher', template='Standard Joining'))
+
+    def tearDown(self):
+        self.mail_patch.stop()
+        frappe.db.rollback()
+        frappe.clear_cache()
+        frappe.flags.in_test = self.previous_test_flag
+        frappe.local.request_ip = self.previous_ip
+
+    def login(self):
+        self.app = j.send_invitation(self.app['name'], self.app['revision'])
+        token = re.search('/join#([^"<]+)', self.mail.call_args.kwargs['message']).group(1)
+        j.request_code(token)
+        code = re.search('code is (\\d{6})', self.mail.call_args.kwargs['message']).group(1)
+        result = j.verify_code(token, code)
+        self.app = result['application']
+        return result['session']
+
+    def test_form_submit_review_and_exception_guards(self):
+        session = self.login()
+        data = dict(first_name='Joining', last_name='Test', date_of_birth='2000-01-01', gender='Male', mobile_no='9999999999', address='Synthetic address', emergency_name='Test Contact', emergency_relationship='Friend', emergency_phone='9999999998')
+        self.app = j.candidate_save(session, self.app['revision'], data)
+        with self.assertRaises(frappe.ValidationError):
+            j.submit(session, self.app['revision'])
+        for row in self.app['documents']:
+            if row['required'] and row['status'] == 'Missing' and (row['stage'] != 'Joining'):
+                self.app = j.candidate_exception(session, self.app['revision'], row['code'], 'Pending evidence')
+        self.app = j.submit(session, self.app['revision'])
+        self.assertEqual(self.app['status'], 'Submitted')
+        with self.assertRaises(frappe.ValidationError):
+            j.candidate_save(session, self.app['revision'], data)
+        self.app = j.review(self.app['name'], self.app['revision'], 'start')
+        with self.assertRaises(frappe.ValidationError):
+            j.review(self.app['name'], self.app['revision'], 'approve')
+        with self.assertRaises(frappe.ValidationError):
+            j.review(self.app['name'], self.app['revision'], 'waive', code='aadhaar', reason='Testing')
+        self.app = j.review(self.app['name'], self.app['revision'], 'corrections', reason='Please upload missing evidence')
+        self.assertEqual(j.candidate_view(session)['status'], 'Changes Requested')
+
+    def test_revocation_and_direct_write(self):
+        session = self.login()
+        doc = frappe.get_doc(j.APP, self.app['name'])
+        with self.assertRaises(frappe.PermissionError):
+            doc.save(ignore_permissions=True)
+        self.app = j.review(self.app['name'], self.app['revision'], 'revoke', reason='Test')
+        with self.assertRaises(frappe.PermissionError):
+            j.candidate_view(session)
+
+    def test_conversion_has_no_login_and_is_idempotent(self):
+        session = self.login()
+        self.app = j.candidate_save(session, self.app['revision'], dict(first_name='Joining', date_of_birth='2000-01-01', gender='Male', mobile_no='9999999999', address='Test address', emergency_name='Friend', emergency_relationship='Friend', emergency_phone='9999999998'))
+        doc = frappe.get_doc(j.APP, self.app['name'])
+        doc.status = 'Approved'
+        j.save(doc, 'Test fixture approval')
+        result = j.convert(doc.name, doc.revision, employee_code='JOIN-' + frappe.generate_hash(length=6))
+        self.assertEqual(result['status'], 'Converted')
+        employee = frappe.get_doc('Employee', result['employee'])
+        self.assertFalse(employee.user_id)
+        self.assertEqual(employee.custom_sr_status, 'Pending Onboarding')
+        self.assertEqual(j.convert(doc.name, doc.revision)['employee'], employee.name)
+
+    def test_guest_cannot_read_hr_records(self):
+        session = self.login()
+        frappe.set_user('Guest')
+        with self.assertRaises(frappe.PermissionError):
+            j.get_application(self.app['name'])
+        self.assertEqual(j.candidate_view(session)['name'], self.app['name'])
+        with self.assertRaises(frappe.ValidationError):
+            j.candidate_save(session, self.app['revision'], {'status': 'Approved'})
+
+    def test_duplicate_invitation_and_snapshot(self):
+        with self.assertRaises(frappe.ValidationError):
+            j.create_invitation(dict(candidate_name='Duplicate', email=self.app['email'], joining_date='2026-11-01', template='Standard Joining'))
+        template = frappe.get_doc('Joining Checklist Template', 'Standard Joining')
+        rows = json.loads(template.requirements)
+        rows[0]['label'] = 'Changed template'
+        template.requirements = json.dumps(rows)
+        template.save(ignore_permissions=True)
+        self.assertNotEqual(j.get_application(self.app['name'])['documents'][0]['label'], 'Changed template')
+
+    def test_stale_revision_and_bad_details(self):
+        session = self.login()
+        with self.assertRaises(frappe.ValidationError):
+            j.candidate_save(session, self.app['revision'] - 1, {})
+        with self.assertRaises(frappe.ValidationError):
+            j.candidate_save(session, self.app['revision'], {'date_of_birth': '2099-01-01'})
+        with self.assertRaises(frappe.ValidationError):
+            j.candidate_save(session, self.app['revision'], {'ifsc_code': 'invalid'})
+
+    def test_upload_validation_and_fail_closed_scanner(self):
+        with self.assertRaises(frappe.ValidationError):
+            j.scan_content(b'not a pdf', 'test.pdf')
+        with self.assertRaises(frappe.ValidationError):
+            j.scan_content(b'anything', 'test.exe')
+        from PIL import Image
+        import io
+        stream = io.BytesIO()
+        Image.new('RGB', (4, 4)).save(stream, format='PNG')
+        with patch.object(j.shutil, 'which', return_value=None):
+            with self.assertRaises(frappe.ValidationError):
+                j.scan_content(stream.getvalue(), 'photo.png')
+
+    def test_upload_replace_and_foreign_download(self):
+        session = self.login()
+        with patch.object(j, 'scan_content'):
+            self.app = j.upload(session, self.app['revision'], 'aadhaar', 'test.png', base64.b64encode(b'synthetic scan fixture').decode())
+        self.assertEqual(next((i for i in self.app['documents'] if i['code'] == 'aadhaar'))['status'], 'Uploaded')
+        with self.assertRaises(frappe.PermissionError):
+            j.download('another-application', 'aadhaar', session=session)
+        doc = frappe.get_doc(j.APP, self.app['name'])
+        doc.status = 'Under Review'
+        j.save(doc, 'Test review fixture')
+        self.app = j.review(doc.name, doc.revision, 'verify', code='aadhaar')
+        self.app = j.review(doc.name, self.app['revision'], 'corrections', reason='Please correct details')
+        with patch.object(j, 'scan_content'):
+            with self.assertRaises(frappe.ValidationError):
+                j.upload(session, self.app['revision'], 'aadhaar', 'test.png', base64.b64encode(b'other').decode())
+
+    def test_template_rejects_duplicate_codes(self):
+        template = frappe.get_doc('Joining Checklist Template', 'Standard Joining')
+        rows = json.loads(template.requirements)
+        rows.append(dict(rows[0]))
+        template.requirements = json.dumps(rows)
+        with self.assertRaises(frappe.ValidationError):
+            template.save(ignore_permissions=True)
+
+    def test_expired_link_and_wrong_otp(self):
+        session = self.login()
+        with self.assertRaises(frappe.PermissionError):
+            j.verify_code('invalid', '000000')
+        frappe.db.set_value(j.APP, self.app['name'], 'expires_on', '2000-01-01')
+        with self.assertRaises(frappe.PermissionError):
+            j.candidate_view(session)
+
+    def test_sensitive_alternative_change_resets_verification(self):
+        session = self.login()
+        doc = frappe.get_doc(j.APP, self.app['name'])
+        items = json.loads(doc.documents)
+        next((i for i in items if i['code'] == 'bank'))['status'] = 'Verified'
+        doc.documents = json.dumps(items)
+        j.save(doc, 'Test fixture')
+        result = j.candidate_save(session, doc.revision, {'bank_account_number': '12345678'})
+        self.assertEqual(next((i for i in result['documents'] if i['code'] == 'bank'))['status'], 'Under Review')
+
+    def test_new_employee_activation_waits_for_joining_tasks(self):
+        employee = frappe._dict(name='SYNTHETIC', custom_sr_status='Active')
+        with patch.object(frappe.db, 'exists', return_value=True), patch.object(frappe.db, 'get_value', side_effect=['application', json.dumps([{'code': 'bank', 'label': 'Bank details', 'required': 1, 'status': 'Missing'}])]):
+            with self.assertRaises(frappe.ValidationError):
+                j.employee_activation_guard(employee)
+
+    def test_full_bank_alternative_review_and_conversion(self):
+        session = self.login()
+        doc = frappe.get_doc(j.APP, self.app['name'])
+        items = json.loads(doc.documents)
+        doc.documents = json.dumps([i for i in items if i['code'] in ('bank', 'physical_photos')])
+        j.save(doc, 'Synthetic small checklist')
+        self.app = j.candidate_save(session, doc.revision, dict(first_name='Joining', date_of_birth='2000-01-01', gender='Male', mobile_no='9999999999', address='Test address', emergency_name='Friend', emergency_relationship='Friend', emergency_phone='9999999998', bank_holder='Joining', bank_account_number='123456789', ifsc_code='SBIN0001234'))
+        self.app = j.submit(session, self.app['revision'])
+        self.app = j.review(doc.name, self.app['revision'], 'start')
+        self.app = j.review(doc.name, self.app['revision'], 'verify', code='bank')
+        self.app = j.review(doc.name, self.app['revision'], 'approve')
+        self.app = j.convert(doc.name, self.app['revision'], employee_code='JOIN-' + frappe.generate_hash(length=6))
+        employee = frappe.get_doc('Employee', self.app['employee'])
+        self.assertEqual(employee.custom_sr_ifsc, 'SBIN0001234')
+        self.assertTrue(employee.custom_sr_emergency_contacts)
+        # Missing physical photographs must not prevent activation.
+        j.employee_activation_guard(frappe._dict(name=employee.name, custom_sr_status='Active'))
+        self.app = j.review(doc.name, self.app['revision'], 'photos', code='physical_photos', value=4)
+        j.employee_activation_guard(frappe._dict(name=employee.name, custom_sr_status='Active'))

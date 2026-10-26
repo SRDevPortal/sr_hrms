@@ -53,6 +53,12 @@ before_migrate = "sr_hrms.setup.deployment_migration.before_migrate"
 after_install = ["sr_hrms.install.after_install", "sr_hrms.setup.hrms_navigation.install", "sr_hrms.setup.admin_salary_permissions.install"]
 after_migrate = ["sr_hrms.install.after_migrate", "sr_hrms.setup.hrms_navigation.install", "sr_hrms.setup.admin_salary_permissions.install", "sr_hrms.setup.deployment_migration.repair_company_permission_scripts", "sr_hrms.setup.deployment_migration.verify"]
 before_tests = "sr_hrms.single_company.prepare_legacy_regression_tests"
+after_install.append('sr_hrms.setup.admin_email_permissions.install')
+after_migrate.append('sr_hrms.setup.admin_email_permissions.install')
+after_install.append('sr_hrms.setup.staff_employee_access.install')
+after_migrate.append('sr_hrms.setup.staff_employee_access.install')
+after_install.append('sr_hrms.setup.employee_activation.install')
+after_migrate.append('sr_hrms.setup.employee_activation.install')
 boot_session = "sr_hrms.single_company.boot_session"
 override_whitelisted_methods = {"frappe.apps.get_apps": "sr_hrms.app_launcher.get_apps"}
 update_website_context = "sr_hrms.app_launcher.update_website_context"
@@ -172,13 +178,14 @@ doc_events = {
         "on_trash": "sr_hrms.single_company.protect_delete",
     },
     "User": {
+        "on_update": "sr_hrms.setup.staff_employee_access.repair_user",
         "after_insert": "sr_hrms.services.employee_login.provision_user_employee",
         "before_validate": "sr_hrms.single_company.validate_user",
         "validate": "sr_hrms.single_company.validate_user",
     },
     "Employee Transfer": {"before_insert": "sr_hrms.single_company.validate_document"},
     "User Permission": {
-        "validate": "sr_hrms.access.policies.validate_company_user_permission",
+        "validate": ["sr_hrms.access.policies.validate_company_user_permission", "sr_hrms.setup.staff_employee_access.validate_employee_restriction"],
     },
     "DocShare": {"validate": "sr_hrms.access.policies.validate_hrms_share"},
 }
@@ -264,3 +271,19 @@ doctype_js['Company'] = 'public/js/native_company_form.js'
 # Keep the single HRMS launcher fresh without rebuilding unrelated assets.
 _hrms_entry_version = sha256((Path(__file__).parent / "public/js/hrms_entry.js").read_bytes()).hexdigest()[:12]
 app_include_js.append(f"/assets/sr_hrms/js/hrms_entry.js?v={_hrms_entry_version}")
+
+# Joining records are mutated only through scoped workflow endpoints.
+after_install.append('sr_hrms.services.joining.bootstrap')
+after_migrate.append('sr_hrms.services.joining.bootstrap')
+permission_query_conditions['Joining Application'] = 'sr_hrms.services.joining.query'
+has_permission['Joining Application'] = 'sr_hrms.services.joining.permitted'
+for _joining_dt in ('Joining Application', 'Joining Review Event'):
+    doc_events[_joining_dt] = {event: 'sr_hrms.services.joining.guard' for event in ('validate', 'on_trash')}
+doc_events['Joining Settings'] = {'validate': 'sr_hrms.services.joining.validate_settings'}
+doc_events['Joining Checklist Template'] = {'validate': 'sr_hrms.services.joining.validate_template'}
+scheduler_events.setdefault('daily', []).append('sr_hrms.services.joining.reminders')
+_employee_validate_hooks = doc_events.setdefault('Employee', {}).get('validate', [])
+if isinstance(_employee_validate_hooks, str):
+    _employee_validate_hooks = [_employee_validate_hooks]
+doc_events['Employee']['validate'] = list(_employee_validate_hooks) + ['sr_hrms.services.joining.employee_activation_guard']
+doctype_js['Joining Checklist Template'] = 'public/js/joining_template.js'

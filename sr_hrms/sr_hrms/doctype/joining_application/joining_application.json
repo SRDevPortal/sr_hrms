@@ -1,0 +1,178 @@
+{
+ "doctype": "DocType",
+ "name": "Joining Application",
+ "module": "SR HRMS",
+ "engine": "InnoDB",
+ "autoname": "hash",
+ "field_order": [
+  "candidate_name",
+  "company",
+  "email",
+  "category",
+  "joining_date",
+  "department",
+  "designation",
+  "reviewer",
+  "template",
+  "status",
+  "employee",
+  "details",
+  "documents",
+  "feedback",
+  "internal_notes",
+  "token_hash",
+  "generation",
+  "revision",
+  "expires_on",
+  "revoked",
+  "delivery_status",
+  "last_reminded"
+ ],
+ "fields": [
+  {
+   "fieldname": "candidate_name",
+   "fieldtype": "Data",
+   "label": "Candidate Name",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "email",
+   "fieldtype": "Data",
+   "label": "Email",
+   "reqd": 1
+  },
+  {
+   "fieldname": "category",
+   "fieldtype": "Select",
+   "label": "Category",
+   "options": "Fresher\nExperienced"
+  },
+  {
+   "fieldname": "joining_date",
+   "fieldtype": "Date",
+   "label": "Joining Date"
+  },
+  {
+   "fieldname": "department",
+   "fieldtype": "Link",
+   "label": "Department",
+   "options": "Department"
+  },
+  {
+   "fieldname": "designation",
+   "fieldtype": "Link",
+   "label": "Designation",
+   "options": "Designation"
+  },
+  {
+   "fieldname": "reviewer",
+   "fieldtype": "Link",
+   "label": "Reviewer",
+   "options": "User"
+  },
+  {
+   "fieldname": "template",
+   "fieldtype": "Link",
+   "label": "Template",
+   "options": "Joining Checklist Template"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Draft\nSubmitted\nUnder Review\nChanges Requested\nResubmitted\nApproved\nConverted\nRejected\nWithdrawn",
+   "default": "Draft",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Employee",
+   "options": "Employee"
+  },
+  {
+   "fieldname": "details",
+   "fieldtype": "Code",
+   "label": "Details",
+   "options": "JSON"
+  },
+  {
+   "fieldname": "documents",
+   "fieldtype": "Code",
+   "label": "Documents",
+   "options": "JSON"
+  },
+  {
+   "fieldname": "feedback",
+   "fieldtype": "Small Text",
+   "label": "Feedback"
+  },
+  {
+   "fieldname": "internal_notes",
+   "fieldtype": "Small Text",
+   "label": "Internal Notes"
+  },
+  {
+   "fieldname": "token_hash",
+   "fieldtype": "Data",
+   "label": "Token Hash",
+   "hidden": 1
+  },
+  {
+   "fieldname": "generation",
+   "fieldtype": "Int",
+   "label": "Generation",
+   "hidden": 1
+  },
+  {
+   "fieldname": "revision",
+   "fieldtype": "Int",
+   "label": "Revision",
+   "read_only": 1
+  },
+  {
+   "fieldname": "expires_on",
+   "fieldtype": "Datetime",
+   "label": "Expires On"
+  },
+  {
+   "fieldname": "revoked",
+   "fieldtype": "Check",
+   "label": "Revoked"
+  },
+  {
+   "fieldname": "delivery_status",
+   "fieldtype": "Data",
+   "label": "Delivery Status",
+   "default": "Not Sent"
+  },
+  {
+   "fieldname": "last_reminded",
+   "fieldtype": "Datetime",
+   "label": "Last Reminded"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Admin HRO",
+   "read": 1
+  },
+  {
+   "role": "HR HRO",
+   "read": 1
+  },
+  {
+   "role": "HR Manager HRO",
+   "read": 1
+  }
+ ],
+ "track_changes": 0
+}

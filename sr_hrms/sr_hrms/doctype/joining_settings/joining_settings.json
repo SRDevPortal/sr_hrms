@@ -10,9 +10,17 @@
   "invitation_days",
   "upload_limit_mb",
   "reminder_days",
-  "retention_policy"
+  "retention_policy",
+  "require_virus_scan"
  ],
  "fields": [
+  {
+   "fieldname": "require_virus_scan",
+   "fieldtype": "Check",
+   "label": "Require antivirus scan for document uploads",
+   "default": "0",
+   "description": "Optional ClamAV scanning. When disabled, private storage, file format and access validation still apply."
+  },
   {
    "fieldname": "enabled",
    "fieldtype": "Check",

@@ -134,6 +134,10 @@ def view(doc, candidate=False):
     return data
 
 
+def scanning_required():
+    return bool(settings().get('require_virus_scan'))
+
+
 def scanner_ready():
     """An installed binary alone does not mean its signatures are usable."""
     scanner = shutil.which('clamscan')
@@ -152,13 +156,15 @@ def scanner_ready():
 
 @frappe.whitelist()
 def scanner_status():
-    """Informational health check; uploads always perform their own scan."""
+    """Report whether optional scanning is required and available."""
     require_hr()
+    if not scanning_required():
+        return {'ready': True, 'required': False, 'scanning_enabled': False}
     cache = frappe.cache()
-    key = 'joining:scanner-health:v1'
+    key = 'joining:scanner-health:v2'
     result = cache.get_value(key, expires=True)
     if result is None:
-        result = {'ready': scanner_ready()}
+        result = {'ready': scanner_ready(), 'required': True, 'scanning_enabled': True}
         cache.set_value(key, result, expires_in_sec=60)
     return result
 
@@ -390,6 +396,8 @@ def scan_content(content, filename):
             image.verify()
         except Exception:
             frappe.throw('This image is invalid.')
+    if not scanning_required():
+        return
     scanner = shutil.which('clamscan')
     if not scanner:
         frappe.throw('Document scanner is unavailable. HR must configure it before uploads.')

@@ -18,9 +18,9 @@ frappe.pages['joining'].on_page_load = function(wrapper) {
     // Keep the list usable while ClamAV loads its signature database.
     const scannerNotice=host.find('#join-scanner-status');
     call('scanner_status').then(result=>{
-      if(result.ready)scannerNotice.remove();
+      if(result.required===false||result.ready)scannerNotice.remove();
       else scannerNotice.text('Document scanner is unavailable. Uploads are blocked until ClamAV is configured.');
-    }).catch(()=>scannerNotice.text('Could not check document scanner status. Refresh to retry; uploads are still scanned.'));
+    }).catch(()=>scannerNotice.text('Could not check upload settings. Refresh to retry.'));
   }
   async function open(name){app=await call('get_application',{name});detail();}
   function detail() {

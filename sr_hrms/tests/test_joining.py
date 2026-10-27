@@ -22,8 +22,9 @@ class JoiningTests(unittest.TestCase):
         self.assertIsNone(result['scanner_ready'])
         self.assertIn('rows', result)
 
-    def test_scanner_status_caches_health_and_rechecks_after_expiry(self):
-        key = 'joining:scanner-health:v1'
+    @patch.object(j, 'scanning_required', return_value=True)
+    def test_scanner_status_caches_health_and_rechecks_after_expiry(self, required):
+        key = 'joining:scanner-health:v2'
         cache = frappe.cache()
         cache.delete_value(key)
         try:
@@ -312,7 +313,8 @@ class JoiningTests(unittest.TestCase):
         with self.assertRaises(frappe.ValidationError):
             j.candidate_save(session, self.app['revision'], {'ifsc_code': 'invalid'})
 
-    def test_upload_validation_and_fail_closed_scanner(self):
+    @patch.object(j, 'scanning_required', return_value=True)
+    def test_upload_validation_and_fail_closed_scanner(self, required):
         with self.assertRaises(frappe.ValidationError):
             j.scan_content(b'not a pdf', 'test.pdf')
         with self.assertRaises(frappe.ValidationError):
@@ -324,6 +326,36 @@ class JoiningTests(unittest.TestCase):
         with patch.object(j.shutil, 'which', return_value=None):
             with self.assertRaises(frappe.ValidationError):
                 j.scan_content(stream.getvalue(), 'photo.png')
+
+    @patch.object(j, 'scanning_required', return_value=False)
+    def test_optional_scanning_preserves_file_validation(self, required):
+        from PIL import Image
+        import io
+        stream = io.BytesIO()
+        Image.new('RGB', (4, 4)).save(stream, format='PNG')
+        with patch.object(j.subprocess, 'run', side_effect=AssertionError('Scanner should not run')):
+            j.scan_content(stream.getvalue(), 'photo.png')
+            self.assertFalse(j.scanner_status()['scanning_enabled'])
+            self.assertFalse(j.scanner_status()['required'])
+            for raw, filename in [(b'bad', 'photo.png'), (b'bad', 'document.pdf'), (b'bad', 'run.exe')]:
+                with self.assertRaises(frappe.ValidationError):
+                    j.scan_content(raw, filename)
+
+    @patch.object(j, 'scanning_required', return_value=False)
+    def test_candidate_upload_without_scanner_is_private(self, required):
+        from PIL import Image
+        import io
+        stream = io.BytesIO()
+        Image.new('RGB', (4, 4)).save(stream, format='PNG')
+        session = self.login()
+        with patch.object(j.subprocess, 'run', side_effect=AssertionError('Scanner should not run')):
+            result = j.upload(session, self.app['revision'], 'aadhaar', 'photo.png', base64.b64encode(stream.getvalue()).decode())
+        self.assertEqual(next(i for i in result['documents'] if i['code']=='aadhaar')['status'], 'Uploaded')
+        files = frappe.get_all('File', filters={'attached_to_doctype':j.APP, 'attached_to_name':self.app['name']}, fields=['is_private'])
+        self.assertTrue(files)
+        self.assertTrue(all(f.is_private for f in files))
+        with self.assertRaises(frappe.PermissionError):
+            j.download('another-application', 'aadhaar', session=session)
 
     def test_upload_replace_and_foreign_download(self):
         session = self.login()

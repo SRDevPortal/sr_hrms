@@ -1,0 +1,19 @@
+{
+ "doctype": "Page",
+ "name": "warnings-pip",
+ "page_name": "warnings-pip",
+ "title": "Warnings & PIP",
+ "module": "SR HRMS",
+ "standard": "Yes",
+ "roles": [
+  {
+   "role": "Admin HRO"
+  },
+  {
+   "role": "HR HRO"
+  },
+  {
+   "role": "Employee HRO"
+  }
+ ]
+}

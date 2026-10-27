@@ -38,6 +38,8 @@ doctype_list_js = {"User": "public/js/user_list.js", "Employee": "public/js/nati
     "Leave Application": "public/js/native_leave_application_list.js",
     "Salary Structure Assignment": "public/js/native_salary_structure_assignment_list.js"}
 doctype_js = {"Employee": "public/js/native_employee_form.js"}
+doctype_js["User"] = "public/js/native_user_form.js"
+after_request = ["sr_hrms.services.clearance_links.preserve_login_destination"]
 doctype_js["Leave Type"] = "public/js/native_leave_type_form.js"
 doctype_js["Leave Policy"] = "public/js/native_leave_policy_form.js"
 doctype_js["Shift Assignment"] = "public/js/native_shift_assignment_form.js"
@@ -55,6 +57,10 @@ after_migrate = ["sr_hrms.install.after_migrate", "sr_hrms.setup.hrms_navigation
 before_tests = "sr_hrms.single_company.prepare_legacy_regression_tests"
 after_install.append('sr_hrms.setup.admin_email_permissions.install')
 after_migrate.append('sr_hrms.setup.admin_email_permissions.install')
+
+after_install.append('sr_hrms.setup.staff_user_permissions.install')
+
+after_migrate.append('sr_hrms.setup.staff_user_permissions.install')
 after_install.append('sr_hrms.setup.staff_employee_access.install')
 after_migrate.append('sr_hrms.setup.staff_employee_access.install')
 after_install.append('sr_hrms.setup.employee_activation.install')
@@ -287,3 +293,40 @@ if isinstance(_employee_validate_hooks, str):
     _employee_validate_hooks = [_employee_validate_hooks]
 doc_events['Employee']['validate'] = list(_employee_validate_hooks) + ['sr_hrms.services.joining.employee_activation_guard']
 doctype_js['Joining Checklist Template'] = 'public/js/joining_template.js'
+
+permission_query_conditions['Employee Performance Case'] = 'sr_hrms.services.performance.query'
+has_permission['Employee Performance Case'] = 'sr_hrms.services.performance.permitted'
+doc_events['Employee Performance Case'] = {event: 'sr_hrms.services.performance.guard' for event in ('validate', 'on_trash')}
+doc_events['Performance Settings'] = {'validate':'sr_hrms.services.performance.validate_settings'}
+scheduler_events.setdefault('daily', []).append('sr_hrms.services.performance.reminders')
+
+# Appointment terms are immutable outside the scoped workflow.
+for _appointment_dt in ('Employee Appointment Letter', 'Appointment Letter Template'):
+    permission_query_conditions[_appointment_dt] = 'sr_hrms.services.appointments.query'
+    has_permission[_appointment_dt] = 'sr_hrms.services.appointments.permitted'
+    doc_events[_appointment_dt] = {event: 'sr_hrms.services.appointments.guard' for event in ('validate', 'on_trash')}
+
+for _asset_dt in ("HR Asset Record", "HR Asset Settings"):
+    permission_query_conditions[_asset_dt] = "sr_hrms.services.assets.query"
+    has_permission[_asset_dt] = "sr_hrms.services.assets.permitted"
+    doc_events[_asset_dt] = {event: "sr_hrms.services.assets.guard" for event in ("validate", "on_trash")}
+
+for _clearance_dt in ("HR Clearance Case", "HR Clearance Settings"):
+    permission_query_conditions[_clearance_dt] = "sr_hrms.services.assets.query"
+    has_permission[_clearance_dt] = "sr_hrms.services.assets.permitted"
+    doc_events[_clearance_dt] = {event: "sr_hrms.services.clearance.guard" for event in ("validate", "on_trash")}
+doc_events.setdefault("Employee Separation", {})["validate"] = "sr_hrms.services.clearance.validate_separation"
+scheduler_events["daily"].append("sr_hrms.services.clearance.reminders")
+
+after_install.append("sr_hrms.services.letterheads.install")
+after_migrate.append("sr_hrms.services.letterheads.install")
+
+for _request_dt in ('HR Employee Request', 'HR Request Settings'):
+    permission_query_conditions[_request_dt] = 'sr_hrms.services.employee_requests.query'
+    has_permission[_request_dt] = 'sr_hrms.services.employee_requests.permitted'
+    doc_events[_request_dt] = {event:'sr_hrms.services.employee_requests.guard' for event in ('validate','on_trash')}
+
+after_migrate.append("sr_hrms.services.public_links.repair_notification_links")
+
+after_install.append("sr_hrms.setup.staff_operational_permissions.install")
+after_migrate.append("sr_hrms.setup.staff_operational_permissions.install")

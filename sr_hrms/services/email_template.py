@@ -22,8 +22,8 @@ def notification_html(row, *, preview=False):
         for line in (row.message or '').splitlines() if line.strip())
     action = ''
     if row.get('reference_doctype') and row.get('reference_name') and not preview:
-        path = '/app/' + frappe.scrub(row.reference_doctype).replace('_', '-') + '/' + quote(row.reference_name, safe='')
-        url = get_url(path)
+        from sr_hrms.services.public_links import record_path, login_url
+        url = login_url(record_path(row.reference_doctype,row.reference_name))
         if url.startswith(('https://', 'http://')):
             action = f'<p style="margin:24px 0 8px"><a href="{escape_html(url)}" style="background:#2563eb;color:#ffffff;text-decoration:none;padding:13px 22px;border-radius:6px;display:inline-block;font-weight:600">Open in SR HRMS</a></p>'
     label = 'DESIGN PREVIEW · NO ACTION REQUIRED' if preview else 'HR HRO NOTIFICATION'

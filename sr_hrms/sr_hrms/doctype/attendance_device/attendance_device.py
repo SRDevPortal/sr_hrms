@@ -1,3 +1,4 @@
+from sr_hrms.single_company import can_manage_operational_document
 from sr_hrms.single_company import is_admin
 import re
 from hashlib import sha256
@@ -51,7 +52,7 @@ class AttendanceDevice(Document):
             frappe.throw(_("Device Time Zone is not a valid IANA time zone."))
 
     def on_trash(self):
-        if not is_admin():
+        if not can_manage_operational_document(self):
             frappe.throw(
                 _("Attendance Devices cannot be deleted; mark them Inactive instead."),
                 frappe.PermissionError,

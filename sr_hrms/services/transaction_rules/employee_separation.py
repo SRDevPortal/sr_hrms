@@ -164,6 +164,8 @@ class Rules(Document):
 
     @frappe.whitelist(methods=["POST"])
     def complete_exit(self, payment_reference, payment_date):
+        from sr_hrms.services.employee_requests import assert_exit_ready
+        assert_exit_ready(self.employee)
         self._lock({"Settlement Approved"})
         if not (payment_reference or "").strip() or not payment_date:
             frappe.throw(_("Record the payment or recovery reference and date."))

@@ -1,3 +1,4 @@
+from sr_hrms.single_company import can_manage_operational_document
 from sr_hrms.single_company import is_admin
 from datetime import date
 
@@ -145,5 +146,5 @@ class PayrollRule(Document):
         self.save(ignore_permissions=True)
 
     def on_trash(self):
-        if self.status not in {"Draft", "Rejected"} and not is_admin():
+        if self.status not in {"Draft", "Rejected"} and not can_manage_operational_document(self):
             frappe.throw(_("Only Draft or Rejected rules can be deleted."), frappe.PermissionError)

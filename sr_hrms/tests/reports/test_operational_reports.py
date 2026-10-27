@@ -24,7 +24,7 @@ class TestOperationalReports(FrappeTestCase):
         self.company_b = create_company("Report B")
         self.employee_a = create_employee(self.company_a, create_company_masters(self.company_a))
         self.employee_b = create_employee(self.company_b, create_company_masters(self.company_b))
-        self.hr_user = create_user("HR User HRO")
+        self.hr_user = create_user("HR HRO")
         assign_company(self.hr_user, self.company_a)
         frappe.clear_cache(user=self.hr_user.name)
 

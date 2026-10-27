@@ -122,6 +122,9 @@ def validate_user(doc, method=None):
     if role:
         doc.append("roles", {"role": role})
         doc.user_type = "System User"
+        # HRMS invitations belong to the explicit employee activation flow.
+        # Enforce this server-side as imports/API calls bypass the User form.
+        doc.send_welcome_email = 0
 
 
 def boot_session(bootinfo):
@@ -199,3 +202,12 @@ This never edits the site's configuration or changes running HTTP workers.
         frappe.db.set_value("Role", role, "disabled", 0)
     from sr_hrms.tests.shared.base import isolate_legacy_defaults
     isolate_legacy_defaults()
+
+
+def can_manage_operational_document(doc, user=None):
+    """Staff parity for operational controller guards, never administration."""
+    user = user or frappe.session.user
+    if is_admin(user):
+        return True
+    return ("HR HRO" in frappe.get_roles(user)
+            and bool(company()) and doc.get("company") == company())

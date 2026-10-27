@@ -16,3 +16,15 @@ sr_hrms.is_hro_route = function() {
 sr_hrms.hro_routes['joining'] = 'joining';
 sr_hrms.hro_routes['joining-settings'] = 'joining-settings';
 sr_hrms.hro_routes['joining-checklist-template'] = 'joining-checklist-template';
+sr_hrms.hro_routes['warnings-pip'] = 'warnings-pip';
+sr_hrms.hro_routes['performance-settings'] = 'performance-settings';
+
+sr_hrms.hro_routes['appointment-letters'] = 'appointment-letters';
+
+sr_hrms.hro_routes['asset-management'] = 'asset-management';
+
+sr_hrms.hro_routes['exit-clearance'] = 'exit-clearance';
+
+sr_hrms.hro_routes['letterhead-studio'] = 'letterhead-studio';
+
+sr_hrms.hro_routes['employee-requests'] = 'employee-requests';

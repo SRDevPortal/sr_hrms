@@ -1,0 +1,93 @@
+{
+  "doctype": "DocType",
+  "name": "HR Employee Request",
+  "module": "SR HRMS",
+  "engine": "InnoDB",
+  "autoname": "hash",
+  "track_changes": 1,
+  "field_order": [
+    "company",
+    "employee",
+    "kind",
+    "status",
+    "approver",
+    "effective_date",
+    "revision",
+    "details",
+    "first_approver",
+    "hr_approver"
+  ],
+  "fields": [
+    {
+      "fieldname": "company",
+      "label": "Company",
+      "fieldtype": "Link",
+      "options": "Company"
+    },
+    {
+      "fieldname": "employee",
+      "label": "Employee",
+      "fieldtype": "Link",
+      "options": "Employee"
+    },
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "approver",
+      "label": "Approver",
+      "fieldtype": "Link",
+      "options": "User"
+    },
+    {
+      "fieldname": "effective_date",
+      "label": "Effective Date",
+      "fieldtype": "Date"
+    },
+    {
+      "fieldname": "revision",
+      "label": "Revision",
+      "fieldtype": "Int"
+    },
+    {
+      "fieldname": "details",
+      "label": "Details",
+      "fieldtype": "Long Text"
+    },
+    {
+      "fieldname": "first_approver",
+      "label": "First Approver",
+      "fieldtype": "Link",
+      "options": "User",
+      "search_index": 1
+    },
+    {
+      "fieldname": "hr_approver",
+      "label": "Hr Approver",
+      "fieldtype": "Link",
+      "options": "User",
+      "search_index": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1
+    },
+    {
+      "role": "Admin HRO",
+      "read": 1
+    },
+    {
+      "role": "HR HRO",
+      "read": 1
+    }
+  ]
+}

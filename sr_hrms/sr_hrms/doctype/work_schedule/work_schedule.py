@@ -1,3 +1,4 @@
+from sr_hrms.single_company import can_manage_operational_document
 from sr_hrms.single_company import is_admin
 import frappe
 from frappe import _
@@ -57,5 +58,5 @@ class WorkSchedule(Document):
             frappe.throw(_("Work Schedule must contain at least one working day."))
 
     def on_trash(self):
-        if not is_admin():
+        if not can_manage_operational_document(self):
             frappe.throw(_("Work Schedules cannot be deleted; disable them instead."), frappe.PermissionError)

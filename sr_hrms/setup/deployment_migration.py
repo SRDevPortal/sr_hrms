@@ -141,3 +141,14 @@ def repair_company_permission_scripts():
 
 def native_company_permission_script(script):
     return script.replace("`tabCompany HRO`", "`tabCompany`")
+
+
+def verify_release(expected_app_path):
+    """Stop deployment before maintenance/backup if bench imports another checkout."""
+    from pathlib import Path
+    actual = Path(frappe.get_app_path("sr_hrms")).resolve()
+    expected = Path(expected_app_path).resolve()
+    if actual != expected:
+        frappe.throw(f"Wrong HRMS checkout: bench imports {actual}; deployment expects {expected}. "
+                     "Correct the bench environment before migrating.")
+    return {"app_path": str(actual)}

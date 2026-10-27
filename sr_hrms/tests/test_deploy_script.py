@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -17,6 +18,8 @@ class DeployScriptTests(unittest.TestCase):
         (self.bench / "sites/example.test").mkdir(parents=True)
         (self.bench / "sites/example.test/site_config.json").write_text("{}")
         (self.bench / "apps/sr_hrms").mkdir(parents=True)
+        (self.bench / "env/bin").mkdir(parents=True)
+        (self.bench / "env/bin/python").symlink_to(sys.executable)
         self.log = self.root / "calls.jsonl"
         fake = self.root / "bench"
         fake.write_text("#!/usr/bin/env python3\n"
@@ -37,7 +40,7 @@ class DeployScriptTests(unittest.TestCase):
     def test_runs_backup_migration_build_and_verification_in_order(self):
         result = self.run_deploy()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.calls(), [
+        self.assertEqual(self.calls()[1:], [
             ["--site", "example.test", "set-maintenance-mode", "on"],
             ["--site", "example.test", "set-config", "pause_scheduler", "1", "--parse"],
             ["--site", "example.test", "backup", "--with-files"],
@@ -57,13 +60,13 @@ class DeployScriptTests(unittest.TestCase):
     def test_backup_failure_prevents_migration(self):
         self.env["FAIL_STEP"] = "backup"
         self.assertEqual(self.run_deploy().returncode, 7)
-        self.assertEqual(len(self.calls()), 3)
+        self.assertEqual(len(self.calls()), 4)
 
     def test_migration_failure_prevents_build_and_success(self):
         self.env["FAIL_STEP"] = "migrate"
         result = self.run_deploy()
         self.assertEqual(result.returncode, 7)
-        self.assertEqual(len(self.calls()), 4)
+        self.assertEqual(len(self.calls()), 5)
         self.assertNotIn("succeeded", result.stdout)
 
     def test_rejects_wildcards_traversal_and_missing_sites(self):
@@ -78,11 +81,12 @@ class DeployScriptTests(unittest.TestCase):
             self.assertNotEqual(self.run_deploy().returncode, 0)
         self.assertEqual(self.calls(), [])
 
-    def test_failed_verification_fails_the_deployment(self):
+    def test_wrong_checkout_prevents_maintenance_and_migration(self):
         self.env["FAIL_STEP"] = "execute"
         result = self.run_deploy()
         self.assertEqual(result.returncode, 7)
         self.assertNotIn("succeeded", result.stdout)
+        self.assertEqual(len(self.calls()), 1)
 
 
 if __name__ == "__main__":

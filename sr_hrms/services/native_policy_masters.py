@@ -32,13 +32,26 @@ class NativeLeaveType(ScopedLabel, LeaveTypeRules, LeaveType):
 
 
 class NativeSalaryComponent(ScopedLabel, SalaryComponentRules, SalaryComponent):
+    def native_label(self):
+        # Native HRMS requires a globally unique title; retain the friendly,
+        # company-scoped component_name and all existing link IDs.
+        if not self.company:return self.component_name
+        if not self.is_new():
+            old=frappe.db.get_value('Salary Component',self.name,['component_name','salary_component'],as_dict=True)
+            if old and old.component_name==self.component_name:return old.salary_component
+        import hashlib
+        title=self.component_name+' - '+self.company
+        if len(title)<=140:return title
+        suffix=hashlib.sha256(title.encode()).hexdigest()[:12]
+        return title[:125]+' ['+suffix+']'
+
     def autoname(self):
         if self.company and self.component_name:
             self.name = frappe.generate_hash(length=10)
 
     def before_naming(self):
         if self.component_name:
-            self.salary_component = self.component_name
+            self.salary_component = self.native_label()
             if not self.name:
                 self.name = frappe.generate_hash(length=10)
 
@@ -51,7 +64,7 @@ class NativeSalaryComponent(ScopedLabel, SalaryComponentRules, SalaryComponent):
             self.component_name = self.salary_component
             self.abbr = self.salary_component_abbr
         SalaryComponentRules.before_validate(self)
-        self.salary_component = self.component_name
+        self.salary_component = self.native_label()
         self.salary_component_abbr = self.abbr
         SalaryComponent.before_validate(self)
 

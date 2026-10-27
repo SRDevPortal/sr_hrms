@@ -20,9 +20,12 @@ def event_permission(doc, user=None, ptype=None, **kwargs):
     if user == 'Administrator': return True
     roles = frappe.get_roles(user)
     if doc.company != company(): return False
-    if 'Admin HRO' in roles: return True
-    if ptype in {'read','select'}: return doc.audience == 'Everyone' or bool({'HR HRO','Admin HRO'} & set(roles))
-    return 'HR HRO' in roles and ptype in {'create','write'}
+    if {'HR HRO', 'Admin HRO'} & set(roles):
+        # DocPerm still controls available operations; this hook enforces scope
+        # without imposing a second, different operational policy on HR.
+        return True
+    return ('Employee HRO' in roles and ptype in {'read', 'select'}
+            and doc.audience == 'Everyone')
 
 
 @frappe.whitelist()

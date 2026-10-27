@@ -87,7 +87,12 @@ class TestEmployeeExit(FrappeTestCase):
         assign_company(manager, other)
         frappe.set_user(manager.name)
         self.assertFalse(employee_gateway.has_permission("Employee Separation", "read", doc=self.exit))
-        self.assertEqual(employee_gateway.get_list("Employee Separation", filters={"name": self.exit.name}), [])
+        # Native deployments can deny the DocType entirely rather than return an empty list.
+        try:
+            visible = employee_gateway.get_list("Employee Separation", filters={"name": self.exit.name})
+        except frappe.PermissionError:
+            visible = []
+        self.assertEqual(visible, [])
         with self.assertRaises(frappe.PermissionError):
             self.exit.start_clearance()
         frappe.set_user("Administrator")

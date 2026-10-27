@@ -45,6 +45,16 @@ class ActivationTests(unittest.TestCase):
     def activate(self, **kwargs):
         return activation.activate(self.employee.name, self.email, str(self.employee.modified), **kwargs)
 
+    def test_manual_user_creation_does_not_send_welcome_email(self):
+        from frappe.core.doctype.user.user import User
+        email = 'manual-' + frappe.generate_hash(length=10) + '@example.invalid'
+        with patch.object(User, 'send_welcome_mail_to_user', side_effect=AssertionError('Unexpected welcome email')):
+            user = frappe.get_doc(dict(doctype='User', email=email, first_name='Manual Test',
+                enabled=1, user_type='System User', hro_role='Employee HRO',
+                roles=[dict(role='Employee HRO')], send_welcome_email=1)).insert(ignore_permissions=True)
+        self.assertFalse(user.reload().send_welcome_email)
+        self.mail.assert_not_called()
+
     def test_activation_creates_employee_only_login_and_queues_invitation(self):
         with patch.dict(frappe.conf, {'host_name':'https://portal.example.invalid','webserver_port':8021}):
             result = self.activate()

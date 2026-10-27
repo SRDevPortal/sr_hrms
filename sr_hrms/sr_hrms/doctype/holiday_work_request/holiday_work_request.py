@@ -1,3 +1,4 @@
+from sr_hrms.single_company import can_manage_operational_document
 from sr_hrms.single_company import is_admin
 import math
 
@@ -289,5 +290,5 @@ class HolidayWorkRequest(Document):
         self.save(ignore_permissions=True)
 
     def on_trash(self):
-        if not is_admin():
+        if not can_manage_operational_document(self):
             frappe.throw(_("Comp Off Requests cannot be deleted."), frappe.PermissionError)

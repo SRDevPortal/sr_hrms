@@ -132,6 +132,16 @@ frappe.ui.form.on("Employee", {
 
 // Activation is an explicit HR action, separate from ordinary Employee saves.
 frappe.ui.form.on('Employee', {
+  refresh(frm) {
+    if(!frm.is_new() && (frappe.session.user==='Administrator' || frappe.user.has_role('Admin HRO') || frappe.user.has_role('HR HRO'))){
+      frm.add_custom_button(__('Warnings & PIP'),()=>{
+        window.location.href='/app/warnings-pip?employee='+encodeURIComponent(frm.doc.name);
+      },__('View'));
+    }
+  }
+});
+
+frappe.ui.form.on('Employee', {
   async refresh(frm) {
     if(frm.is_new() || !frappe.boot.hro_company || !['Pending Onboarding','Active','On Leave'].includes(frm.doc.custom_sr_status))return;
     if(frappe.session.user!=='Administrator' && !frappe.user.has_role('Admin HRO') && !frappe.user.has_role('HR HRO'))return;

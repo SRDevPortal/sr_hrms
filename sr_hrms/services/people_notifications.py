@@ -19,7 +19,7 @@ def message_permission(doc,user=None,ptype=None,**kwargs):
     return doc.recipient==(user or frappe.session.user) and ptype=='read'
 
 
-def send_once(key,recipient,subject,message,reference=None):
+def send_once(key,recipient,subject,message,reference=None,send_email=True):
     if not recipient or not employee_gateway.get_value('User',recipient,'enabled'): return
     name=hashlib.sha256((key+'|'+recipient).encode()).hexdigest()
     if employee_gateway.exists('HR Message',name): return
@@ -34,11 +34,14 @@ def send_once(key,recipient,subject,message,reference=None):
             frappe.db.rollback(save_point='hr_message_create')
             return
         # Stable name also makes in-app insertion replay safe.
+        from sr_hrms.services.public_links import record_path
+        target=record_path(row.reference_doctype,row.reference_name) if row.reference_doctype and row.reference_name else None
         if not employee_gateway.exists('Notification Log',name):
             employee_gateway.get_doc(dict(doctype='Notification Log',subject=subject,email_content=escape_html(message),
                 for_user=recipient,from_user='Administrator',type='Alert',
-                document_type=row.reference_doctype,document_name=row.reference_name)).insert(ignore_permissions=True,set_name=name)
-        queue_email(row)
+                document_type=row.reference_doctype,document_name=row.reference_name,link=target)).insert(ignore_permissions=True,set_name=name)
+        if send_email:queue_email(row)
+        else:frappe.db.set_value('HR Message',row.name,'email_status','Skipped')
     finally: service_write.reset(token)
 
 
@@ -67,12 +70,7 @@ def queue_email(row):
 
 
 def employee_saved(employee):
-    old=employee.get_doc_before_save()
-    if employee.user_id and (not old or not old.user_id):
-        from sr_hrms.services.email_settings import onboarding_content
-        subject, text = onboarding_content(employee)
-        for user in set(hr_users()+[employee.user_id]):
-            send_once('account:'+employee.name,user,subject,text,employee)
+    # Login invitations belong exclusively to explicit employee activation.
     notify_employee_dates(employee)
 
 

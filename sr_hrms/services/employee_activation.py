@@ -90,10 +90,8 @@ def activate(name, email, modified, resend=0):
         if doc.user_id != email:
             frappe.throw('Employee login could not be linked. No invitation was sent.')
         user = frappe.get_doc('User', email)
-        base = str(frappe.conf.get('host_name') or '').rstrip('/')
-        if not base:
-            from frappe.utils import get_url
-            base = get_url().rstrip('/')
+        from sr_hrms.services.public_links import public_url
+        base = public_url()
         if user.last_login:
             link = base + '/login'
             instruction = 'Your employee access is ready. Sign in using your existing password.'

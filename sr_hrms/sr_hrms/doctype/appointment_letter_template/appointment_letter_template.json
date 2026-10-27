@@ -1,0 +1,147 @@
+{
+  "doctype": "DocType",
+  "name": "Appointment Letter Template",
+  "module": "SR HRMS",
+  "engine": "InnoDB",
+  "autoname": "hash",
+  "field_order": [
+    "title",
+    "company",
+    "body",
+    "company_address",
+    "signatory",
+    "signatory_title",
+    "accent_color",
+    "expiry_days",
+    "email_notifications",
+    "approved_wording",
+    "revision",
+    "logo_data",
+    "letter_heading",
+    "footer_text",
+    "font_size",
+    "page_size",
+    "policies",
+    "policies_heading",
+    "layout_version",
+    "letter_kind"
+  ],
+  "fields": [
+    {
+      "fieldname": "title",
+      "fieldtype": "Data",
+      "label": "Template name"
+    },
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "label": "Company",
+      "options": "Company"
+    },
+    {
+      "fieldname": "body",
+      "fieldtype": "Long Text",
+      "label": "Letter wording",
+      "ignore_xss_filter": 1
+    },
+    {
+      "fieldname": "company_address",
+      "fieldtype": "Small Text",
+      "label": "Company address"
+    },
+    {
+      "fieldname": "signatory",
+      "fieldtype": "Link",
+      "label": "Authorized signatory",
+      "options": "User"
+    },
+    {
+      "fieldname": "signatory_title",
+      "fieldtype": "Data",
+      "label": "Signatory designation"
+    },
+    {
+      "fieldname": "accent_color",
+      "fieldtype": "Data",
+      "label": "Brand color"
+    },
+    {
+      "fieldname": "expiry_days",
+      "fieldtype": "Int",
+      "label": "Signing window (days)"
+    },
+    {
+      "fieldname": "email_notifications",
+      "fieldtype": "Check",
+      "label": "Email notifications"
+    },
+    {
+      "fieldname": "approved_wording",
+      "fieldtype": "Check",
+      "label": "Wording approved by HR"
+    },
+    {
+      "fieldname": "revision",
+      "fieldtype": "Int",
+      "label": "Revision"
+    },
+    {
+      "fieldname": "logo_data",
+      "fieldtype": "Long Text",
+      "label": "Logo image"
+    },
+    {
+      "fieldname": "letter_heading",
+      "fieldtype": "Data",
+      "label": "Letter heading"
+    },
+    {
+      "fieldname": "footer_text",
+      "fieldtype": "Small Text",
+      "label": "Footer text"
+    },
+    {
+      "fieldname": "font_size",
+      "fieldtype": "Int",
+      "label": "Font size"
+    },
+    {
+      "fieldname": "page_size",
+      "fieldtype": "Data",
+      "label": "Paper size"
+    },
+    {
+      "fieldname": "policies",
+      "fieldtype": "Long Text",
+      "label": "Policies on separate page",
+      "ignore_xss_filter": 1
+    },
+    {
+      "fieldname": "policies_heading",
+      "fieldtype": "Data",
+      "label": "Policies heading"
+    },
+    {
+      "fieldname": "layout_version",
+      "fieldtype": "Int",
+      "label": "Layout version"
+    },
+    {
+      "fieldname": "letter_kind",
+      "fieldtype": "Select",
+      "options": "Appointment Letter\nLetter of Intent",
+      "label": "Document type",
+      "default": "Appointment Letter"
+    }
+  ],
+  "permissions": [
+    {
+      "role": "Admin HRO",
+      "read": 1
+    },
+    {
+      "role": "HR HRO",
+      "read": 1
+    }
+  ]
+}

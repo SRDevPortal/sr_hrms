@@ -1,3 +1,4 @@
+from sr_hrms.single_company import can_manage_operational_document
 from sr_hrms.single_company import is_admin
 import frappe
 from frappe import _
@@ -31,5 +32,5 @@ class PayrollCycle(Document):
             )
 
     def on_trash(self):
-        if not is_admin():
+        if not can_manage_operational_document(self):
             frappe.throw(_("Payroll Periods cannot be deleted; close them instead."), frappe.PermissionError)

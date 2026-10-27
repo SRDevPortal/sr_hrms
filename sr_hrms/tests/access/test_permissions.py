@@ -25,7 +25,7 @@ class TestCompanyPermissions(FrappeTestCase):
         frappe.set_user("Administrator")
 
     def test_hr_user_cannot_access_another_company(self):
-        hr_user = create_user("HR User HRO")
+        hr_user = create_user("HR HRO")
         assign_company(hr_user, self.company_a)
         frappe.clear_cache(user=hr_user.name)
         frappe.set_user(hr_user.name)
@@ -65,23 +65,23 @@ class TestCompanyPermissions(FrappeTestCase):
             employee_gateway.has_permission("Company", ptype="read", doc=self.company_a, user=employee_user.name)
         )
 
-    def test_accounts_user_can_select_only_assigned_company_reference(self):
-        accounts_user = create_user("Accounts User HRO")
-        assign_company(accounts_user, self.company_a)
-        frappe.clear_cache(user=accounts_user.name)
+    def test_hr_can_select_only_assigned_company_reference(self):
+        hr_user = create_user("HR HRO")
+        assign_company(hr_user, self.company_a)
+        frappe.clear_cache(user=hr_user.name)
 
         self.assertTrue(
-            employee_gateway.has_permission("Company", ptype="select", doc=self.company_a, user=accounts_user.name)
+            employee_gateway.has_permission("Company", ptype="select", doc=self.company_a, user=hr_user.name)
         )
         self.assertFalse(
-            employee_gateway.has_permission("Company", ptype="select", doc=self.company_b, user=accounts_user.name)
+            employee_gateway.has_permission("Company", ptype="select", doc=self.company_b, user=hr_user.name)
         )
-        self.assertFalse(
-            employee_gateway.has_permission("Company", ptype="read", doc=self.company_a, user=accounts_user.name)
+        self.assertTrue(
+            employee_gateway.has_permission("Company", ptype="read", doc=self.company_a, user=hr_user.name)
         )
 
     def test_second_company_permission_is_rejected(self):
-        manager = create_user("HR Manager HRO")
+        manager = create_user("HR HRO")
         assign_company(manager, self.company_a)
         with self.assertRaises(frappe.ValidationError):
             assign_company(manager, self.company_b)
@@ -113,7 +113,7 @@ class TestCompanyPermissions(FrappeTestCase):
                 ).insert(ignore_permissions=True)
             )
 
-        manager = create_user("HR Manager HRO")
+        manager = create_user("HR HRO")
         assign_company(manager, self.company_a)
         frappe.clear_cache(user=manager.name)
         frappe.set_user(manager.name)
@@ -125,7 +125,7 @@ class TestCompanyPermissions(FrappeTestCase):
         self.assertNotIn(rules[1].name, [row.name for row in visible])
 
     def test_hrms_documents_cannot_be_shared_across_permissions(self):
-        recipient = create_user("HR User HRO")
+        recipient = create_user("HR HRO")
         assign_company(recipient, self.company_b)
         with self.assertRaises(frappe.ValidationError):
             employee_gateway.get_doc(
@@ -170,7 +170,7 @@ class TestCompanyPermissions(FrappeTestCase):
             "Leave Policy Assignment": ["employee.employee_name as employee_title", "leave_policy.policy_name as policy_title"],
             "Employee Biometric Mapping": ["employee.employee_name as employee_title", "attendance_device.device_name as device_title"],
         }
-        for role in ("HR Manager HRO", "HR User HRO"):
+        for role in ("HR HRO", "Admin HRO"):
             for company, other in ((self.company_a, self.company_b), (self.company_b, self.company_a)):
                 frappe.set_user("Administrator")
                 user = create_user(role)

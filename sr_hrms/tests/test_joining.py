@@ -5,6 +5,17 @@ from sr_hrms.services import joining as j
 
 class JoiningTests(unittest.TestCase):
 
+    def test_template_controls_doctor_documents(self):
+        from sr_hrms.services.joining_schema import checklist_snapshot, starter_requirements
+        general = checklist_snapshot(starter_requirements(), 'Fresher')
+        codes = {i['code'] for i in general}
+        self.assertNotIn('physical_photos', codes)
+        self.assertNotIn('doctor_internship', codes)
+        self.assertTrue({'photo', 'relative_aadhaar_front', 'relative_aadhaar_back'} <= codes)
+        rows = starter_requirements() + [dict(code='bams_marksheets', label='BAMS Marksheets',
+            applies='All', required=1, stage='Approval', waivable=1)]
+        self.assertIn('bams_marksheets', {i['code'] for i in checklist_snapshot(rows, 'Fresher')})
+
     def test_overview_does_not_wait_for_antivirus(self):
         with patch.object(j, 'scanner_ready', side_effect=AssertionError('Blocking scan in overview')):
             result = j.overview()
@@ -111,7 +122,7 @@ class JoiningTests(unittest.TestCase):
     def test_experienced_full_checklist_to_employee(self):
         self.app = j.create_invitation(dict(candidate_name='Experienced Test', email='experienced-' + frappe.generate_hash(length=8) + '@example.invalid', joining_date='2026-11-01', category='Experienced', template='Standard Joining'))
         session = self.login()
-        self.assertEqual(len(self.app['documents']), 17)
+        self.assertEqual(len(self.app['documents']), 18)
         self.app = j.candidate_save(session, self.app['revision'], dict(first_name='Experienced', date_of_birth='1990-01-01', gender='Male', mobile_no='9999999999', address='Synthetic address', emergency_name='Friend', emergency_relationship='Friend', emergency_phone='9999999998'))
         required = [i['code'] for i in self.app['documents'] if i['required'] and i['stage'] != 'Joining']
         self.assertTrue({'salary_1','salary_2','salary_3','statement_1','statement_2','statement_3','experience'} <= set(required))
@@ -166,12 +177,13 @@ class JoiningTests(unittest.TestCase):
         with self.assertRaises(frappe.RateLimitExceededError):
             j.limited(key, 1, 60)
 
-    def test_unassigned_hr_and_disabled_settings(self):
+    def test_company_hr_access_and_disabled_settings(self):
         with patch.object(j, 'is_admin', return_value=False), patch.object(frappe, 'get_roles', return_value=['HR HRO']):
             frappe.session.user = 'unassigned@example.invalid'
-            with self.assertRaises(frappe.PermissionError):
-                j.get_application(self.app['name'])
-            self.assertIn('reviewer=', j.query())
+            self.assertEqual(j.get_application(self.app['name'])['name'], self.app['name'])
+            self.assertNotIn('reviewer=', j.query())
+            foreign = frappe._dict(company='Different company', reviewer=frappe.session.user)
+            self.assertFalse(j.permitted(foreign))
         frappe.set_user('Administrator')
         self.config.enabled = 0
         self.config.save(ignore_permissions=True)
@@ -378,5 +390,27 @@ class JoiningTests(unittest.TestCase):
         self.assertTrue(employee.custom_sr_emergency_contacts)
         # Missing physical photographs must not prevent activation.
         j.employee_activation_guard(frappe._dict(name=employee.name, custom_sr_status='Active'))
-        self.app = j.review(doc.name, self.app['revision'], 'photos', code='physical_photos', value=4)
         j.employee_activation_guard(frappe._dict(name=employee.name, custom_sr_status='Active'))
+
+    def test_pagination_reaches_records_beyond_500(self):
+        source=frappe.get_doc(j.APP,self.app['name'])
+        for i in range(501):
+            doc=frappe.copy_doc(source)
+            doc.name='AUDIT-PAGE-'+frappe.generate_hash(length=15)
+            doc.candidate_name='Pagination candidate '+str(i)
+            doc.db_insert()
+        first=j.overview(search='Pagination candidate',page_length=100)
+        last=j.overview(search='Pagination candidate',start=500,page_length=100)
+        self.assertEqual(first['total'],501)
+        self.assertEqual(len(last['rows']),1)
+        self.assertGreaterEqual(first['stats']['total'],502)
+
+    def test_invitation_delivery_tracks_specific_queue(self):
+        doc=frappe._dict(name='TEST',invitation_email_queue='INVITE-QUEUE',delivery_status='Queued')
+        with patch.object(frappe.db,'get_value',return_value='Sent') as query:
+            self.assertEqual(j.invitation_delivery(doc),'Sent')
+            self.assertEqual(query.call_args.args,('Email Queue','INVITE-QUEUE','status'))
+        with patch.object(frappe.db,'get_value',return_value='Error'):
+            self.assertEqual(j.invitation_delivery(doc),'Failed')
+        with patch.object(frappe.db,'get_value',return_value=None):
+            self.assertEqual(j.invitation_delivery(doc),'Queue missing')

@@ -15,7 +15,7 @@ from pathlib import Path
 import frappe
 from frappe.utils import add_days, get_datetime, getdate, now_datetime, today, validate_email_address, get_url
 from sr_hrms.single_company import is_admin, require_admin, company
-from sr_hrms.services.joining_schema import FIELDS, REQUIRED, starter_requirements
+from sr_hrms.services.joining_schema import FIELDS, REQUIRED, starter_requirements, checklist_snapshot
 
 WRITE = ContextVar('joining_service_write', default=False)
 CONVERTING = ContextVar('joining_employee_conversion', default=False)
@@ -44,7 +44,7 @@ def require_hr():
 def permitted(doc, user=None, permission_type=None):
     user = user or frappe.session.user
     return bool(company() and doc.company == company() and (is_admin(user) or
-        (doc.reviewer == user and set(frappe.get_roles(user)) & {'HR HRO', 'HR Manager HRO'})))
+        (set(frappe.get_roles(user)) & {'HR HRO', 'HR Manager HRO'})))
 
 
 def query(user=None):
@@ -52,7 +52,7 @@ def query(user=None):
     if not company():
         return '1=0'
     condition = '`tabJoining Application`.company=' + frappe.db.escape(company())
-    if is_admin(user):
+    if is_admin(user) or set(frappe.get_roles(user)) & {'HR HRO', 'HR Manager HRO'}:
         return condition
     return condition + ' AND reviewer=' + frappe.db.escape(user) if set(frappe.get_roles(user)) & {'HR HRO', 'HR Manager HRO'} else '1=0'
 
@@ -121,14 +121,14 @@ def view(doc, candidate=False):
         department=doc.department, designation=doc.designation, reviewer=doc.reviewer,
         revision=doc.revision, expires_on=doc.expires_on, revoked=doc.revoked,
         employee=doc.employee, feedback=doc.feedback,
-        details=parse(doc.details, {}), documents=parse(doc.documents, []),
+        details=parse(doc.details, {}), documents=[i for i in parse(doc.documents, []) if i.get('code') != 'physical_photos'],
         genders=frappe.get_all('Gender', pluck='name'))
     for item in data['documents']:
         # Never expose storage URLs, internal scan paths or other applicants' IDs.
         for version in item.get('versions', []):
             version.pop('file_url', None)
     if not candidate:
-        data.update(delivery_status=doc.delivery_status, internal_notes=doc.internal_notes,
+        data.update(delivery_status=invitation_delivery(doc), internal_notes=doc.internal_notes,
             events=frappe.get_all('Joining Review Event', filters={'application': doc.name},
                 fields=['action', 'actor', 'reason', 'application_status', 'creation'], order_by='creation desc', limit=100))
     return data
@@ -163,15 +163,43 @@ def scanner_status():
     return result
 
 
+def invitation_delivery(doc):
+    queue=doc.get('invitation_email_queue')
+    if queue:
+        state=frappe.db.get_value('Email Queue',queue,'status')
+        return {'Not Sent':'Queued','Error':'Failed'}.get(state,state) if state else 'Queue missing'
+    if doc.delivery_status=='Not Sent':return 'Not Sent'
+    # Old records have no stored queue ID. Match the invitation MIME subject,
+    # not OTP/review messages which share the same application reference.
+    from email import message_from_string
+    from email.header import decode_header,make_header
+    rows=frappe.get_all('Email Queue',filters={'reference_doctype':APP,'reference_name':doc.name},fields=['status','message'],order_by='creation desc',limit_page_length=20)
+    for row in rows:
+        subject=str(make_header(decode_header(message_from_string(row.message or '').get('Subject',''))))
+        if subject.startswith('Welcome to ') and subject.endswith(' | Complete your joining details'):
+            return {'Not Sent':'Queued','Error':'Failed'}.get(row.status,row.status)
+    return doc.delivery_status
+
+
+
 @frappe.whitelist()
-def overview():
+def overview(start=0,page_length=25,search=None,status=None):
     require_hr()
-    config = settings()
-    rows = frappe.get_list(APP, fields=['name', 'candidate_name', 'email', 'status', 'category',
-        'joining_date', 'reviewer', 'delivery_status', 'revoked', 'expires_on', 'employee'],
-        order_by='modified desc', limit_page_length=500)
+    config=settings()
+    start=max(0,int(start or 0));page_length=max(1,min(100,int(page_length or 25)))
+    filters={'company':company()}
+    counts=frappe.get_list(APP,filters=filters,fields=['status','count(name) as total'],group_by='status',limit_page_length=0)
+    stats={'total':sum(x.total for x in counts),'review':sum(x.total for x in counts if x.status in ('Submitted','Resubmitted','Under Review')),'approved':sum(x.total for x in counts if x.status=='Approved'),'converted':sum(x.total for x in counts if x.status=='Converted')}
+    if status:filters['status']=status
+    args={}
+    if search:
+        term='%'+str(search).strip()[:140]+'%'
+        args['or_filters']={'candidate_name':['like',term],'email':['like',term],'name':['like',term]}
+    total=frappe.get_list(APP,filters=filters,fields=['count(name) as total'],**args)[0].total
+    rows=frappe.get_list(APP,filters=filters,fields=['name','candidate_name','email','status','category','joining_date','reviewer','delivery_status','revoked','expires_on','employee','invitation_email_queue'],order_by='modified desc,name desc',limit_start=start,limit_page_length=page_length,**args)
+    for row in rows:row.delivery_status=invitation_delivery(row)
     templates = frappe.get_all('Joining Checklist Template', fields=['name', 'title'], filters={'enabled': 1})
-    return dict(rows=rows, templates=templates, admin=is_admin(), enabled=config.enabled,
+    return dict(rows=rows,total=total,start=start,page_length=page_length,stats=stats, templates=templates, admin=is_admin(), manage=True, enabled=config.enabled,
         scanner_ready=None, email_ready=bool(frappe.db.exists('Email Account', {'enable_outgoing':1, 'default_outgoing':1})), fields=FIELDS,
         company=company(), settings={k:config.get(k) for k in
             ('invitation_days','upload_limit_mb','reminder_days','policy_reviewed')})
@@ -184,7 +212,7 @@ def get_application(name):
 
 @frappe.whitelist(methods=['POST'])
 def create_invitation(values):
-    require_admin()
+    require_hr()
     # Preparing a draft is safe even while invitation delivery is disabled.
     values = parse(values)
     email = validate_email_address(str(values.get('email', '')).strip().lower(), throw=True)
@@ -205,12 +233,7 @@ def create_invitation(values):
     category = values.get('category', 'Fresher')
     if category not in ('Fresher', 'Experienced'):
         frappe.throw('Choose Fresher or Experienced.')
-    items = []
-    for row in parse(template.requirements, []):
-        row = dict(row)
-        row.update(status='Not Applicable' if row['applies'] == 'Experienced' and category == 'Fresher' else 'Missing',
-            reason='Fresher checklist' if row['applies'] == 'Experienced' and category == 'Fresher' else '', versions=[])
-        items.append(row)
+    items = checklist_snapshot(parse(template.requirements, []), category)
     doc = frappe.get_doc(dict(doctype=APP, company=company(), candidate_name=values['candidate_name'],
         email=email, category=category, joining_date=getdate(values['joining_date']),
         department=values.get('department'), designation=values.get('designation'), reviewer=reviewer,
@@ -238,12 +261,16 @@ def send_invitation(name, revision):
     # Fragment is not transmitted in HTTP GET/referrer or access logs.
     # A configured public base URL is authoritative. Frappe get_url can append
     # the bench's internal webserver_port when generating background emails.
-    public_base = str(frappe.conf.get('host_name') or '').rstrip('/')
-    url = (public_base + '/join' if public_base else get_url('/join')) + '#' + token
+    from sr_hrms.services.public_links import public_url
+    url = public_url('/join') + '#' + token
     from sr_hrms.services.joining_email import invitation
-    frappe.sendmail(recipients=[doc.email], subject='Welcome to ' + str(doc.company) + ' | Complete your joining details',
+    queued = frappe.sendmail(recipients=[doc.email], subject='Welcome to ' + str(doc.company) + ' | Complete your joining details',
         message=invitation(doc, url),
         reference_doctype=APP, reference_name=doc.name, now=False)
+    queue_name=getattr(queued,'name',None)
+    if isinstance(queue_name,str):
+        doc.invitation_email_queue=queue_name
+        save(doc,'Invitation delivery linked')
     return view(doc)
 
 
@@ -508,7 +535,7 @@ def review(name, revision, action, code=None, reason='', value=None):
         doc.revoked = 1
         doc.generation += 1
     elif action == 'assign':
-        require_admin()
+        require_hr()
         if not frappe.db.get_value('User', value, 'enabled') or not (is_admin(value) or set(frappe.get_roles(value)) & {'HR HRO','HR Manager HRO'}):
             frappe.throw('Choose an enabled HR reviewer.')
         doc.reviewer = value
@@ -529,7 +556,7 @@ def review(name, revision, action, code=None, reason='', value=None):
             if doc.status in ('Approved','Converted') and item['stage'] != 'Joining':
                 frappe.throw('Only deferred joining items can change after approval.')
             if action in ('waive','not_applicable'):
-                require_admin()
+                require_hr()
                 if not reason or (item['required'] and not item.get('waivable')):
                     frappe.throw('This requirement cannot be waived, or a reason is missing.')
             if action == 'reject_item' and not reason:
@@ -560,7 +587,7 @@ def review(name, revision, action, code=None, reason='', value=None):
                 frappe.throw('Verify required documents first: ' + ', '.join(missing))
             doc.status = 'Approved'
         elif action == 'withdraw_approval':
-            require_admin()
+            require_hr()
             if doc.status != 'Approved' or not reason:
                 frappe.throw('Approval and a withdrawal reason are required.')
             doc.status = 'Under Review'
@@ -593,7 +620,7 @@ def notify_candidate(doc):
 @frappe.whitelist(methods=['POST'])
 def conversion_preview(name):
     doc = application(name)
-    require_admin()
+    require_hr()
     data = parse(doc.details, {})
     matches = frappe.get_all('Employee', or_filters={'personal_email':doc.email, 'employee_name':doc.candidate_name},
         filters={'company':doc.company}, fields=['name','employee_name','personal_email','status'], limit=20)
@@ -602,7 +629,7 @@ def conversion_preview(name):
 
 @frappe.whitelist(methods=['POST'])
 def convert(name, revision, employee_code=None, existing_employee=None):
-    require_admin()
+    require_hr()
     doc = application(name)
     if doc.status == 'Converted':
         return view(doc)
@@ -670,6 +697,9 @@ def bootstrap():
                 enabled=1, requirements=json.dumps(starter_requirements()))).insert(ignore_permissions=True)
     finally:
         WRITE.reset(token)
+    from sr_hrms.setup.joining_document_upgrade import execute, use_doctor_templates
+    execute()
+    use_doctor_templates()
 
 
 def validate_settings(doc, method=None):
@@ -701,13 +731,13 @@ def employee_activation_guard(doc, method=None):
 
 def validate_template(doc, method=None):
     if not WRITE.get():
-        require_admin()
+        require_hr()
     rows = parse(doc.requirements, [])
     codes = set()
     for row in rows:
         if not re.fullmatch(r'[a-z][a-z0-9_]{1,40}', row.get('code','')) or row['code'] in codes:
             frappe.throw('Each requirement needs a unique stable code.')
-        if row.get('applies') not in ('All','Experienced') or row.get('stage') not in ('Approval','Joining') or not row.get('label'):
+        if row.get('applies') not in ('All','Experienced','Doctor','BAMS','BHMS') or row.get('stage') not in ('Approval','Joining') or not row.get('label'):
             frappe.throw('Each requirement needs a label, applicability and due stage.')
         if row.get('required') not in (0,1) or row.get('waivable') not in (0,1):
             frappe.throw('Required and Allow waiver must be enabled or disabled.')

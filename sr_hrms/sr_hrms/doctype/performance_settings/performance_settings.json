@@ -1,0 +1,61 @@
+{
+ "doctype": "DocType",
+ "name": "Performance Settings",
+ "module": "SR HRMS",
+ "engine": "InnoDB",
+ "autoname": "hash",
+ "issingle": 1,
+ "field_order": [
+  "default_days",
+  "review_days",
+  "warning_categories",
+  "reminders",
+  "email_notifications"
+ ],
+ "fields": [
+  {
+   "fieldname": "default_days",
+   "fieldtype": "Int",
+   "label": "Default PIP Duration (days)",
+   "default": 30
+  },
+  {
+   "fieldname": "review_days",
+   "fieldtype": "Int",
+   "label": "Default Review Interval (days)",
+   "default": 7
+  },
+  {
+   "fieldname": "warning_categories",
+   "fieldtype": "Small Text",
+   "label": "Warning Categories (one per line)",
+   "default": "Performance\nConduct\nAttendance"
+  },
+  {
+   "fieldname": "reminders",
+   "fieldtype": "Check",
+   "label": "Review Reminders",
+   "default": 1
+  },
+  {
+   "fieldname": "email_notifications",
+   "fieldtype": "Check",
+   "label": "Email Notifications",
+   "description": "Send short login-link emails for issued warnings, activated plans, extensions, final outcomes and review reminders. No private notes or documents are emailed.",
+   "default": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Admin HRO",
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "HR HRO",
+   "read": 1,
+   "write": 1
+  }
+ ],
+ "track_changes": 0
+}

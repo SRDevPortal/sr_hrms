@@ -1,0 +1,71 @@
+{
+  "doctype": "DocType",
+  "name": "HR Clearance Case",
+  "module": "SR HRMS",
+  "engine": "InnoDB",
+  "autoname": "hash",
+  "fields": [
+    {
+      "fieldname": "company",
+      "label": "Company",
+      "fieldtype": "Link",
+      "options": "Company",
+      "search_index": 1
+    },
+    {
+      "fieldname": "employee",
+      "label": "Employee",
+      "fieldtype": "Link",
+      "options": "Employee",
+      "search_index": 1
+    },
+    {
+      "fieldname": "separation",
+      "label": "Separation",
+      "fieldtype": "Link",
+      "options": "Employee Separation",
+      "unique": 1
+    },
+    {
+      "fieldname": "last_working_date",
+      "label": "Last Working Date",
+      "fieldtype": "Date"
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Data",
+      "search_index": 1
+    },
+    {
+      "fieldname": "revision",
+      "label": "Revision",
+      "fieldtype": "Int"
+    },
+    {
+      "fieldname": "details",
+      "label": "Details",
+      "fieldtype": "Long Text",
+      "ignore_xss_filter": 1
+    }
+  ],
+  "field_order": [
+    "company",
+    "employee",
+    "separation",
+    "last_working_date",
+    "status",
+    "revision",
+    "details"
+  ],
+  "permissions": [
+    {
+      "role": "Admin HRO",
+      "read": 1
+    },
+    {
+      "role": "HR HRO",
+      "read": 1
+    }
+  ]
+}

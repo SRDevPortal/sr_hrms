@@ -27,6 +27,8 @@ sr_hrms/public/dist/
 .coverage
 htmlcov/
 /sr_hrms/migration_reports/
+/sr_hrms/plans/
+/sr_hrms/output/
 
 # Keep local audit and planning documents out of source control.
 /COMP-OFF-EDGE-CASE-AUDIT-2026-10-18.txt

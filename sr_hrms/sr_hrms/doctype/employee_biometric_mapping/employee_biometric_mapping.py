@@ -1,3 +1,4 @@
+from sr_hrms.single_company import can_manage_operational_document
 from sr_hrms.single_company import is_admin
 from datetime import date
 
@@ -60,7 +61,7 @@ class EmployeeBiometricMapping(Document):
                 frappe.throw(_("Biometric User ID overlaps with mapping {0}.").format(row.name))
 
     def on_trash(self):
-        if not is_admin():
+        if not can_manage_operational_document(self):
             frappe.throw(
                 _("Biometric mappings cannot be deleted; mark them Inactive instead."),
                 frappe.PermissionError,

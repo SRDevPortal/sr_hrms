@@ -1,0 +1,117 @@
+{
+  "doctype": "DocType",
+  "name": "HR Asset Record",
+  "module": "SR HRMS",
+  "engine": "InnoDB",
+  "autoname": "hash",
+  "field_order": [
+    "company",
+    "tag",
+    "tag_key",
+    "title",
+    "category",
+    "serial_number",
+    "serial_key",
+    "erpnext_asset",
+    "condition",
+    "status",
+    "location",
+    "employee",
+    "revision",
+    "details"
+  ],
+  "fields": [
+    {
+      "fieldname": "company",
+      "label": "Company",
+      "fieldtype": "Link",
+      "options": "Company",
+      "search_index": 1
+    },
+    {
+      "fieldname": "tag",
+      "label": "Tag",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "tag_key",
+      "label": "Tag Key",
+      "fieldtype": "Data",
+      "unique": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "title",
+      "label": "Title",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "category",
+      "label": "Category",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "serial_number",
+      "label": "Serial Number",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "serial_key",
+      "label": "Serial Key",
+      "fieldtype": "Data",
+      "unique": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "erpnext_asset",
+      "label": "Erpnext Asset",
+      "fieldtype": "Link",
+      "options": "Asset",
+      "unique": 1
+    },
+    {
+      "fieldname": "condition",
+      "label": "Condition",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Data",
+      "search_index": 1
+    },
+    {
+      "fieldname": "location",
+      "label": "Location",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "employee",
+      "label": "Employee",
+      "fieldtype": "Link",
+      "options": "Employee",
+      "search_index": 1
+    },
+    {
+      "fieldname": "revision",
+      "label": "Revision",
+      "fieldtype": "Int"
+    },
+    {
+      "fieldname": "details",
+      "label": "Details",
+      "fieldtype": "Long Text",
+      "ignore_xss_filter": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "Admin HRO",
+      "read": 1
+    },
+    {
+      "role": "HR HRO",
+      "read": 1
+    }
+  ]
+}

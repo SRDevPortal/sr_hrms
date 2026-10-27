@@ -1,3 +1,4 @@
+from sr_hrms.single_company import can_manage_operational_document
 from sr_hrms.single_company import is_admin
 import frappe
 from frappe import _
@@ -28,7 +29,7 @@ class CompanyMaster(Document):
             frappe.throw(_("Company cannot be changed after this record is created."))
 
     def on_trash(self):
-        if not is_admin():
+        if not can_manage_operational_document(self):
             frappe.throw(
                 _("Company masters cannot be deleted; disable them instead."),
                 frappe.PermissionError,

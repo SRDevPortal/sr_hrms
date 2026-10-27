@@ -520,6 +520,11 @@ def _payroll_employee_query(doctype, user=None):
     return "(" + " OR ".join(conditions) + ")" if conditions else "1=0"
 
 
+def _can_delete_operational(user):
+    """Current staff roles share draft operations; document guards still apply."""
+    return is_admin(user) or "HR HRO" in frappe.get_roles(user)
+
+
 def company_has_permission(doc, user=None, ptype=None, debug=False):
     user = _user(user)
     if single_company() and is_admin(user):
@@ -546,7 +551,7 @@ def company_scoped_has_permission(doc, user=None, ptype=None, debug=False):
     if not company or doc.company != company or not _is_hr(user):
         return False
     if ptype in WRITE_PERMISSIONS:
-        return _is_hr_manager(user) and (ptype != "delete" or is_admin(user))
+        return _is_hr_manager(user) and (ptype != "delete" or _can_delete_operational(user))
     return True
 
 
@@ -582,7 +587,7 @@ def payroll_company_scoped_has_permission(doc, user=None, ptype=None, debug=Fals
     if not company or doc.company != company or not _is_payroll_user(user):
         return False
     if ptype in WRITE_PERMISSIONS:
-        return _is_payroll_manager(user) and (ptype != "delete" or is_admin(user))
+        return _is_payroll_manager(user) and (ptype != "delete" or _can_delete_operational(user))
     return True
 
 
@@ -645,7 +650,7 @@ def employee_has_permission(doc, user=None, ptype=None, debug=False):
 
     company = get_user_company(user)
     if company and _is_hr(user) and doc.company == company:
-        return ptype != "delete" or is_admin(user)
+        return ptype != "delete" or _can_delete_operational(user)
 
     if doc.user_id == user:
         return ptype not in WRITE_PERMISSIONS
@@ -663,7 +668,7 @@ def profile_request_has_permission(doc, user=None, ptype=None, debug=False):
 
     company = get_user_company(user)
     if company and _is_hr_manager(user) and doc.company == company:
-        return ptype != "delete" or is_admin(user)
+        return ptype != "delete" or _can_delete_operational(user)
 
     if ptype == "create" and doc.employee:
         employee_user = employee_gateway.get_value("Employee HRO", doc.employee, "user_id")
@@ -685,7 +690,7 @@ def _attendance_employee_has_permission(doc, user=None, ptype=None):
 
     company = get_user_company(user)
     if company and _is_hr(user) and doc.company == company:
-        return ptype != "delete" or is_admin(user)
+        return ptype != "delete" or _can_delete_operational(user)
 
     employee = _employee_for_user(user)
     if not employee or doc.employee != employee:
@@ -775,7 +780,7 @@ def salary_slip_has_permission(doc, user=None, ptype=None, debug=False):
     company = get_payroll_user_company(user)
     if company and _is_payroll_user(user) and doc.company == company:
         if ptype in WRITE_PERMISSIONS:
-            return _is_payroll_manager(user) and (ptype != "delete" or is_admin(user))
+            return _is_payroll_manager(user) and (ptype != "delete" or _can_delete_operational(user))
         return True
 
     employee = _employee_for_user(user)

@@ -1,3 +1,6 @@
 # Frappe is supplied by the bench environment.
 # Frappe v15.79.0 integrations still import pkg_resources.
 setuptools>=61,<81
+
+# Appointment PDF footer rendering and page numbering.
+reportlab>=4.0,<5

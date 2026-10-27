@@ -21,12 +21,13 @@ def starter_requirements():
         ('academic_12', '12th academic testimonial (if applicable)', 'All', 0, 'Approval'),
         ('academic_degree', 'Graduation testimonial (if applicable)', 'All', 0, 'Approval'),
         ('technical', 'Technical certificates (if any)', 'All', 0, 'Approval'),
-        ('photo', 'Passport-size colour photograph', 'All', 1, 'Approval'),
-        ('physical_photos', 'Four physical photographs received by HR', 'All', 1, 'Joining'),
+        ('photo', 'One passport-size colour photograph', 'All', 1, 'Approval'),
         ('pan', 'PAN card photocopy', 'All', 1, 'Approval'),
         ('aadhaar', 'Aadhaar card photocopy', 'All', 1, 'Approval'),
         ('experience', 'Previous employer experience certificate', 'Experienced', 1, 'Approval'),
         ('relative', 'Blood relative Aadhaar ID and contact details', 'All', 1, 'Approval'),
+        ('relative_aadhaar_front', 'Family member Aadhaar card - front', 'All', 1, 'Approval'),
+        ('relative_aadhaar_back', 'Family member Aadhaar card - back', 'All', 1, 'Approval'),
         ('bank', 'Cancelled cheque OR complete bank account details', 'All', 1, 'Approval'),
     ]
     for kind, label in [('salary', 'Salary slip'), ('statement', 'Bank statement')]:
@@ -34,3 +35,20 @@ def starter_requirements():
             rows.append((f'{kind}_{month}', f'{label} - previous month {month}', 'Experienced', 1, 'Approval'))
     return [dict(code=c, label=l, applies=a, required=r, stage=s,
                  waivable=int(c != 'aadhaar')) for c, l, a, r, s in rows]
+
+
+
+
+def checklist_snapshot(rows, category):
+    """Use the selected template; only experience controls applicability."""
+    result = []
+    for source in rows:
+        row = dict(source)
+        scope = row['applies']
+        if row['code'] == 'physical_photos':
+            continue
+        excluded = scope == 'Experienced' and category == 'Fresher'
+        row.update(status='Not Applicable' if excluded else 'Missing',
+                   reason='Fresher checklist' if excluded else '', versions=[])
+        result.append(row)
+    return result

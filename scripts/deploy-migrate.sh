@@ -34,6 +34,11 @@ fi
 
 trap 'echo "HRMS deployment failed. Do not resume traffic/workers; inspect the failed step and retain the backup." >&2' ERR
 
+# Validate the Python checkout before touching site state. Shared development
+# environments can otherwise report success while running an older release.
+release_kwargs=$("$bench_directory/env/bin/python" -c 'import json,sys; print(json.dumps({"expected_app_path":sys.argv[1]}))' "$bench_directory/apps/sr_hrms/sr_hrms")
+"$bench_executable" --site "$site" execute sr_hrms.setup.deployment_migration.verify_release --kwargs "$release_kwargs"
+
 echo "Enabling maintenance mode and pausing scheduler for $site..."
 "$bench_executable" --site "$site" set-maintenance-mode on
 "$bench_executable" --site "$site" set-config pause_scheduler 1 --parse

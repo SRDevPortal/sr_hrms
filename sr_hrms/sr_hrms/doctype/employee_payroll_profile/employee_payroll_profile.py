@@ -1,3 +1,4 @@
+from sr_hrms.single_company import can_manage_operational_document
 from sr_hrms.single_company import is_admin
 from datetime import date
 
@@ -71,7 +72,7 @@ class EmployeePayrollProfile(Document):
                 frappe.throw(_("This payroll profile overlaps with {0}.").format(row.name))
 
     def on_trash(self):
-        if not is_admin():
+        if not can_manage_operational_document(self):
             frappe.throw(
                 _("Employee HRO Payroll Profiles cannot be deleted; mark them Inactive instead."),
                 frappe.PermissionError,

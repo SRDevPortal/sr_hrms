@@ -1,4 +1,5 @@
 from __future__ import annotations
+from sr_hrms.single_company import can_manage_operational_document
 from sr_hrms.single_company import is_admin
 
 import frappe
@@ -52,7 +53,7 @@ class EmployeeProfileChangeRequest(Document):
                 self.original_value = frappe.db.get_value('Employee', self.employee, field) or ''
 
     def on_trash(self):
-        if not is_admin():
+        if not can_manage_operational_document(self):
             frappe.throw(_("Profile Change Requests cannot be deleted."), frappe.PermissionError)
 
     def _validate_requester(self):

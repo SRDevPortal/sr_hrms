@@ -17,7 +17,7 @@ class TestEmployeeProfileChangeRequest(FrappeTestCase):
         self.company = create_company("Profile")
         self.masters = create_company_masters(self.company)
         self.employee_user = create_user("Employee HRO")
-        self.manager = create_user("HR Manager HRO")
+        self.manager = create_user("HR HRO")
         assign_company(self.manager, self.company)
         self.employee = create_employee(
             self.company,

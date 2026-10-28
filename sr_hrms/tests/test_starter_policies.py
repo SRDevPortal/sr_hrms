@@ -61,3 +61,19 @@ class TestStarterPolicies(FrappeTestCase):
                 prepare()
         finally:
             frappe.set_user('Administrator')
+
+    def test_prompt_named_shift_on_fresh_setup_and_retry(self):
+        meta = frappe.get_meta('Shift Type')
+        with patch.object(meta, 'autoname', 'prompt'):
+            first = ensure_starter_templates(self.company.name)
+            self.assertEqual(first['shift'], f'Starter - 09:00 to 17:00 [{self.company.name}]')
+            self.assertEqual(first, ensure_starter_templates(self.company.name))
+
+    def test_retry_recovers_templates_without_registry(self):
+        from sr_hrms.setup.starter_policies import KEY
+        first = ensure_starter_templates(self.company.name)
+        # A failed install may have created records before saving its registry.
+        frappe.defaults.set_default(KEY, '{}', parent=self.company.name)
+        second = ensure_starter_templates(self.company.name)
+        self.assertEqual(first, second)
+        self.assertEqual(frappe.db.count('Shift Type', {'company': self.company.name}), 1)

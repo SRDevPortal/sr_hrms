@@ -29,7 +29,13 @@ def ensure_starter_templates(company):
         name = frappe.db.get_value(doctype, {'company': company, label_field: label}, 'name')
         if not name:
             doc = gateway.get_doc(dict(doctype=doctype, company=company, **{label_field: label}, **values))
-            doc.insert(ignore_permissions=True)
+            # Native HRMS masters can use prompt naming on a fresh site.
+            # Supplying the display field does not satisfy Frappe's prompt
+            # naming contract; leave all other naming strategies untouched.
+            insert_options = {}
+            if doc.meta.autoname == 'prompt':
+                insert_options['set_name'] = label
+            doc.insert(ignore_permissions=True, **insert_options)
             name = doc.name
         registry[key] = name
         return name

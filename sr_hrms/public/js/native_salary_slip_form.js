@@ -1,6 +1,11 @@
 frappe.ui.form.handlers["Salary Slip"] = {};
 frappe.ui.form.on('Salary Slip', {refresh(frm) { sr_hrms.setup_salary_detail_grid(frm); }});
 frappe.ui.form.on("Salary Slip", {
+	validate(frm) {
+		if (frm.is_new() && !frm.doc.payroll_entry) {
+			frappe.throw(__("Generate Salary Slips from a Payroll Entry."));
+		}
+	},
 	refresh(frm) {
 		if (!frm.is_new() && !frm.is_dirty() && frm.doc.status === "Submitted") {
 			frm.add_custom_button(__("Download Payslip PDF"), () => download_hrms_payslip(frm));

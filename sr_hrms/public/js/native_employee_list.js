@@ -3,6 +3,12 @@
     // The directory includes onboarding and historical employees. Attendance
     // and payroll retain their own active-employee eligibility checks.
     settings.filters = [];
+    settings.button = {
+        show: () => frappe.session.user === 'Administrator' || ['Admin HRO', 'HR HRO'].some(r => frappe.user.has_role(r)),
+        get_label: () => __('Employee File'),
+        get_description: doc => __('View HR history for {0}', [doc.employee_name || doc.name]),
+        action: doc => sr_hrms.open_employee_file(doc.name),
+    };
     settings.add_fields = [...new Set([...(settings.add_fields || []), 'custom_sr_status'])];
     settings.get_indicator = doc => [__(doc.custom_sr_status || 'Pending Onboarding'),
         ({Active: 'green', 'On Leave': 'orange', Exited: 'gray', Suspended: 'red'})[doc.custom_sr_status] || 'blue',

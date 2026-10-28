@@ -97,6 +97,18 @@ def visible(doc):
     return emp
 
 
+def cheque_details(v):
+    number=assets.text(v.get('cheque_number'),'Security cheque number',True,30)
+    if not number.isdigit() or len(number)!=6:frappe.throw('Enter the six-digit security cheque number, including leading zeroes.')
+    bank=assets.text(v.get('cheque_bank'),'Bank name',True,140)
+    holder=assets.text(v.get('cheque_holder'),'Account holder name',True,140)
+    if not v.get('cheque_received_date'):frappe.throw('Cheque received date is required.')
+    received=getdate(v['cheque_received_date'])
+    if received>getdate(today()):frappe.throw('Cheque received date cannot be in the future.')
+    if not cint(v.get('cheque_received_consent')):frappe.throw('Confirm physical receipt of the security cheque.')
+    return dict(number=number,bank=bank,holder=holder,received_date=str(received),recorded_by=frappe.session.user,recorded_at=now())
+
+
 def payload(doc):
     emp=visible(doc);d=json.loads(doc.details)
     own=frappe.session.user==emp.user_id
@@ -107,9 +119,16 @@ def payload(doc):
         if frappe.session.user==doc.approver and not own and (doc.status!='Pending HR' or assets.hr()):actions+=['approve','reject']
     if assets.hr() and not own:
         if doc.kind=='Loan' and doc.status=='Approved':actions+=['disburse','cancel']
-        if doc.kind=='Loan' and doc.status=='Disbursed':actions+=['repay']
+        if doc.kind=='Loan' and doc.status in ('Disbursed','Cancelled','Rejected'):
+            if doc.status=='Disbursed' and Decimal(d.get('balance','0'))>0:actions+=['repay']
+            elif d.get('security_cheque') and not d.get('cheque_return'):actions+=['return_cheque']
         if doc.kind=='Department Transfer' and doc.status=='Approved':
             actions+=['apply','cancel']
+    if doc.kind=='Loan' and not own:
+        if not d.get('security_cheque') and (doc.status in ('Pending HR','Approved','Disbursed') and assets.hr()):
+            actions.append('record_cheque')
+    if own and doc.kind=='Loan' and doc.status in ('Disbursed','Cancelled','Rejected') and d.get('cheque_return') and not d.get('cheque_acknowledgement'):
+        actions.append('acknowledge_cheque')
     return dict(name=doc.name,employee=doc.employee,employee_name=emp.employee_name,kind=doc.kind,status=doc.status,approver=doc.approver,first_approver=doc.first_approver,hr_approver=doc.hr_approver,effective_date=str(doc.effective_date or ''),revision=doc.revision,details=d,actions=actions)
 
 
@@ -237,7 +256,24 @@ def act(name,revision,action,values=None):
     if revision is None or cint(revision)!=doc.revision:frappe.throw('Request changed. Reload before continuing.')
     if action not in payload(doc)['actions']:frappe.throw('This action is not available to you.',frappe.PermissionError)
     v=frappe.parse_json(values) or {};note=assets.text(v.get('note'),'Remarks',True);d=json.loads(doc.details)
-    if action=='reassign':
+    if action=='record_cheque':
+        d['security_cheque']=cheque_details(v)
+    elif action=='return_cheque':
+        if Decimal(d.get('balance','0'))!=0:frappe.throw('Repay the complete loan before returning the security cheque.')
+        if not v.get('date'):frappe.throw('Cheque return date is required.')
+        returned=getdate(v['date'])
+        earliest=max([getdate(d['security_cheque']['received_date'])]+[getdate(x['date']) for x in d.get('repayments',[])])
+        if returned>getdate(today()) or returned<earliest:frappe.throw('Return date must be after cheque receipt and final repayment, and no later than today.')
+        if not cint(v.get('return_consent')):frappe.throw('Confirm that the original cheque was returned to the employee.')
+        d['cheque_return']=dict(date=str(returned),reference=assets.text(v.get('reference'),'Handover reference',True,140),returned_by=frappe.session.user,at=now())
+    elif action=='acknowledge_cheque':
+        if not cint(v.get('consent')):frappe.throw('Explicit employee acknowledgement is required.')
+        signature=assets.text(v.get('signature'),'Full name',True,140)
+        if ' '.join(signature.casefold().split())!=' '.join(emp.employee_name.casefold().split()):frappe.throw('Type your full employee name to acknowledge receipt.')
+        if Decimal(d.get('balance','0'))!=0:frappe.throw('Loan balance must be zero before closure.')
+        d['cheque_acknowledgement']=dict(signature=signature,consent=True,actor=frappe.session.user,at=now(),cheque_number=d['security_cheque']['number'])
+        if doc.status=='Disbursed':doc.status='Closed'
+    elif action=='reassign':
         enabled_user(v.get('approver'))
         other=doc.first_approver if doc.status=='Pending HR' else doc.hr_approver
         if v['approver'] in (emp.user_id,other):frappe.throw('Choose an independent approver, different from the other stage.')
@@ -250,6 +286,9 @@ def act(name,revision,action,values=None):
         enabled_user(doc.approver)
         if emp.status!='Active':frappe.throw('Employee is no longer active.')
         stage='HR' if doc.status=='Pending HR' else ('Finance' if doc.kind=='Loan' else 'TL')
+        if action=='approve' and doc.kind=='Loan' and stage=='HR':
+            if not d.get('security_cheque'):d['security_cheque']=cheque_details(v)
+            if not d.get('security_cheque'):frappe.throw('HR must record the received security cheque before approval.')
         d['approvals'].append(dict(stage=stage,decision=action,actor=frappe.session.user,at=now(),note=note))
         if action=='reject':doc.status='Rejected'
         elif stage=='HR':
@@ -262,6 +301,7 @@ def act(name,revision,action,values=None):
     elif action=='cancel':doc.status='Cancelled'
     elif action=='apply':apply_transfer(doc,d)
     elif action=='disburse':
+        if not d.get('security_cheque'):frappe.throw('Record the security cheque before disbursement.')
         if emp.status!='Active':frappe.throw('Employee is no longer active.')
         reference=assets.text(v.get('reference'),'Payment reference',True,140)
         if not v.get('date'):frappe.throw('Payment date is required.')
@@ -279,7 +319,7 @@ def act(name,revision,action,values=None):
         if amount>balance:frappe.throw('Repayment cannot exceed the outstanding balance.')
         d['repayments'].append(dict(amount=str(amount),reference=reference,date=str(date),recorded_by=frappe.session.user))
         d['balance']=str(balance-amount)
-        if balance==amount:doc.status='Closed'
+        # Keep the loan open at zero balance until the employee acknowledges cheque return.
     return persist(doc,d,action.title(),note)
 
 
@@ -287,4 +327,7 @@ def assert_exit_ready(employee_name):
     if not frappe.db.exists('DocType',REQUEST):return
     lock()
     rows=frappe.get_all(REQUEST,filters=dict(company=company(),employee=employee_name,kind='Loan',status=['in',['Pending','Pending Finance','Pending HR','Approved','Disbursed']]),pluck='name')
+    for row in frappe.get_all(REQUEST,filters=dict(company=company(),employee=employee_name,kind='Loan',status=['in',['Cancelled','Rejected']]),fields=['name','details']):
+        d=json.loads(row.details)
+        if d.get('security_cheque') and not d.get('cheque_acknowledgement'):rows.append(row.name)
     if rows:frappe.throw('Resolve open employee loans before completing settlement: '+', '.join(rows)+'. Record verified recoveries or cancel undisbursed requests in Loans & transfers.')

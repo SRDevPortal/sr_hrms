@@ -113,5 +113,5 @@ frappe.pages['asset-management'].on_page_load = function(wrapper) {
   }
   root.on('click','[data-open]',async e=>open(e.currentTarget.dataset.open));
   root.on('click','[data-action]',async e=>{const b=$(e.currentTarget);b.prop('disabled',true);try{await action(e.currentTarget.dataset.action);}finally{b.prop('disabled',false);}});
-  home();
+  home().then(()=>{const name=new URLSearchParams(location.search).get('asset');if(name)open(name);});
 };

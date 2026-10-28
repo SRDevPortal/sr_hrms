@@ -38,6 +38,7 @@ doctype_list_js = {"User": "public/js/user_list.js", "Employee": "public/js/nati
     "Leave Application": "public/js/native_leave_application_list.js",
     "Salary Structure Assignment": "public/js/native_salary_structure_assignment_list.js"}
 doctype_js = {"Employee": "public/js/native_employee_form.js"}
+app_include_js.append('/assets/sr_hrms/js/employee_file.js?v=1')
 doctype_js["User"] = "public/js/native_user_form.js"
 after_request = ["sr_hrms.services.clearance_links.preserve_login_destination"]
 doctype_js["Leave Type"] = "public/js/native_leave_type_form.js"
@@ -180,6 +181,7 @@ has_permission = {
 }
 
 doc_events = {
+    "Employee": {"on_trash": "sr_hrms.services.employee_file.protect_employee_archive"},
     "*": {
         "before_validate": "sr_hrms.single_company.validate_document",
         "validate": "sr_hrms.single_company.validate_document",

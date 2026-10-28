@@ -92,8 +92,8 @@ frappe.pages['joining'].on_page_load = function(wrapper) {
     {fieldname:'existing_employee',label:'Or link existing Employee (preserve existing fields)',fieldtype:'Link',options:'Employee'}
   ],v=>run(async()=>{app=await call('convert',{name:app.name,revision:app.revision,...v});detail();frappe.show_alert('Employee linked. Complete remaining onboarding setup.');}),'Review Employee conversion','Confirm conversion');}
   wrapper.clear_joining_previews = clearPreviews;
-  wrapper.refresh_joining = () => run(dashboard);
-  run(dashboard);
+  wrapper.refresh_joining = () => run(async()=>{await dashboard();const name=new URLSearchParams(location.search).get('application');if(name)await open(name);});
+  wrapper.refresh_joining();
 };
 
 frappe.pages['joining'].on_page_show = function(wrapper) {

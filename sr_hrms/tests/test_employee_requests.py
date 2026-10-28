@@ -13,7 +13,11 @@ class EmployeeRequestTests(unittest.TestCase):
     def loan(self,**kwargs):
         v=dict(employee=self.emp.name,kind='Loan',amount=1000,installments=3,reason='Synthetic loan');v.update(kwargs)
         return r.create(v)
-    def action(self,doc,action,**kwargs):return r.act(doc['name'],doc['revision'],action,dict(note='Synthetic decision',**kwargs))
+    def cheque(self):
+        return dict(cheque_number='001234',cheque_bank='Test Bank',cheque_holder=self.emp.employee_name,cheque_received_date=today(),cheque_received_consent=1)
+    def action(self,doc,action,**kwargs):
+        if action=='approve' and doc['kind']=='Loan' and doc['status']=='Pending HR':kwargs=dict(self.cheque(),**kwargs)
+        return r.act(doc['name'],doc['revision'],action,dict(note='Synthetic decision',**kwargs))
     def approve(self,doc):
         frappe.set_user(self.approver);doc=self.action(doc,'approve');self.assertEqual(doc['status'],'Pending HR');frappe.set_user('Administrator');return self.action(doc,'approve')
     def test_loan_lifecycle_and_exact_schedule(self):
@@ -24,7 +28,14 @@ class EmployeeRequestTests(unittest.TestCase):
         doc=self.action(doc,'repay',reference='TEST-1',date=today(),amount=300)
         self.assertEqual(doc['details']['balance'],'700.00')
         doc=self.action(doc,'repay',reference='TEST-2',date=today(),amount=700)
+        self.assertEqual(doc['status'],'Disbursed')
+        self.assertNotIn('repay',doc['actions'])
+        doc=self.action(doc,'return_cheque',date=today(),reference='HANDOVER-1',return_consent=1)
+        self.assertNotIn('acknowledge_cheque',doc['actions'])
+        frappe.set_user(self.user)
+        doc=self.action(doc,'acknowledge_cheque',signature=self.emp.employee_name,consent=1)
         self.assertEqual(doc['status'],'Closed')
+        self.assertEqual(doc['details']['cheque_acknowledgement']['actor'],self.user)
 
     def test_scheduler_applies_due_transfer_once_and_restores_user(self):
         doc=self.approve(self.transfer())
@@ -228,3 +239,55 @@ class EmployeeRequestTests(unittest.TestCase):
         with self.assertRaises(frappe.ValidationError):
             self.action(stored, 'approve')
         self.assertEqual(len(r.get(doc['name'])['details']['approvals']), 1)
+
+    def test_security_cheque_required_and_cannot_be_overwritten(self):
+        doc=self.loan();frappe.set_user(self.approver)
+        with self.assertRaises(frappe.PermissionError):self.action(doc,'record_cheque',**self.cheque())
+        doc=self.action(doc,'approve')
+        self.assertEqual(doc['status'],'Pending HR')
+        self.assertNotIn('security_cheque',doc['details'])
+        frappe.set_user('Administrator')
+        with self.assertRaises(frappe.ValidationError):r.act(doc['name'],doc['revision'],'approve',dict(note='Missing cheque'))
+        for number in ('123', 'ABCDEF', '1234567'):
+            values=self.cheque();values['cheque_number']=number
+            with self.assertRaises(frappe.ValidationError):r.act(doc['name'],doc['revision'],'record_cheque',dict(note='Invalid',**values))
+        values=self.cheque();values['cheque_received_consent']=0
+        with self.assertRaises(frappe.ValidationError):r.act(doc['name'],doc['revision'],'record_cheque',dict(note='No consent',**values))
+        doc=self.action(doc,'record_cheque',**self.cheque())
+        self.assertEqual(doc['details']['security_cheque']['number'],'001234')
+        with self.assertRaises(frappe.PermissionError):self.action(doc,'record_cheque',**self.cheque())
+
+    def test_cheque_return_and_acknowledgement_guards(self):
+        doc=self.approve(self.loan());doc=self.action(doc,'disburse',date=today(),reference='PAY')
+        with self.assertRaises(frappe.PermissionError):self.action(doc,'return_cheque',date=today(),reference='RETURN',return_consent=1)
+        doc=self.action(doc,'repay',date=today(),reference='FULL',amount=1000)
+        with self.assertRaises(frappe.ValidationError):r.assert_exit_ready(self.emp.name)
+        with self.assertRaises(frappe.ValidationError):self.action(doc,'return_cheque',date=add_days(today(),1),reference='RETURN',return_consent=1)
+        with self.assertRaises(frappe.ValidationError):self.action(doc,'return_cheque',date=today(),reference='RETURN',return_consent=0)
+        doc=self.action(doc,'return_cheque',date=today(),reference='RETURN',return_consent=1)
+        with self.assertRaises(frappe.PermissionError):self.action(doc,'acknowledge_cheque',signature=self.emp.employee_name,consent=1)
+        frappe.set_user(self.user)
+        with self.assertRaises(frappe.ValidationError):self.action(doc,'acknowledge_cheque',signature=self.emp.employee_name,consent=0)
+        with self.assertRaises(frappe.ValidationError):self.action(doc,'acknowledge_cheque',signature='Someone else',consent=1)
+        stale=doc;doc=self.action(doc,'acknowledge_cheque',signature=self.emp.employee_name,consent=1)
+        with self.assertRaises(frappe.ValidationError):self.action(stale,'acknowledge_cheque',signature=self.emp.employee_name,consent=1)
+        with self.assertRaises(frappe.PermissionError):self.action(doc,'acknowledge_cheque',signature=self.emp.employee_name,consent=1)
+
+    def test_cancelled_loan_still_returns_cheque_before_exit(self):
+        doc=self.approve(self.loan());doc=self.action(doc,'cancel')
+        self.assertIn('return_cheque',doc['actions'])
+        with self.assertRaises(frappe.ValidationError):r.assert_exit_ready(self.emp.name)
+        doc=self.action(doc,'return_cheque',date=today(),reference='CANCEL-RETURN',return_consent=1)
+        frappe.set_user(self.user)
+        doc=self.action(doc,'acknowledge_cheque',signature=self.emp.employee_name,consent=1)
+        self.assertEqual(doc['status'],'Cancelled')
+        frappe.set_user('Administrator');r.assert_exit_ready(self.emp.name)
+
+    def test_legacy_pending_hr_cannot_skip_cheque(self):
+        import json
+        doc=self.loan()
+        stored=frappe.get_doc(r.REQUEST,doc['name']);stored.status='Pending HR';stored.approver='Administrator';r.save(stored)
+        doc=r.get(doc['name'])
+        with self.assertRaises(frappe.ValidationError):r.act(doc['name'],doc['revision'],'approve',dict(note='Missing cheque'))
+        doc=self.action(doc,'record_cheque',**self.cheque())
+        frappe.set_user('Administrator');doc=self.action(doc,'approve');self.assertEqual(doc['status'],'Approved')

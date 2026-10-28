@@ -28,6 +28,28 @@ class AppointmentTests(unittest.TestCase):
     def issued(self):
         return self.act(self.act(self.draft(),'submit'),'approve',signature='Test Signatory',consent=1)
 
+    def test_salary_annexure_snapshot_and_signing_hash(self):
+        salary=dict(currency='INR',rows=[dict(group='Earnings',label='Basic',monthly=50000)])
+        first=self.draft(salary_breakup=salary)
+        preview=a.preview(first['name'])
+        self.assertIn('salary-annexure',preview)
+        self.assertIn('600,000.00',preview)
+        first=self.act(first,'submit')
+        salary['rows'][0]['monthly']=51000
+        second=self.act(self.draft(salary_breakup=salary),'submit')
+        self.assertNotEqual(first['hash'],second['hash'])
+        self.assertEqual(a.get(first['name'])['salary_breakup']['rows'][0]['monthly'],'50000.00')
+        with self.assertRaises(frappe.ValidationError):
+            a.save_draft(self.employee.name,self.template['name'],dict(salary_breakup=salary),first['name'],first['revision'])
+
+    def test_template_salary_defaults_copy_and_override(self):
+        salary=dict(currency='INR',rows=[dict(group='Earnings',label='Basic',monthly=50000)])
+        self.template=a.save_template(dict(self.template,salary_breakup=salary),self.template['name'],self.template['revision'])
+        self.assertEqual(self.draft()['salary_breakup']['totals']['ctc']['annual'],'600000.00')
+        self.assertIsNone(self.draft(salary_breakup=None)['salary_breakup'])
+        draft=self.draft(salary_breakup=dict(currency='INR',rows=[]))
+        with self.assertRaises(frappe.ValidationError):self.act(draft,'submit')
+
     def test_complete_and_immutable_with_exact_version_hash(self):
         c=self.issued();h=c['hash']
         frappe.set_user(self.user)

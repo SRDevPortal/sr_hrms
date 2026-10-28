@@ -188,6 +188,8 @@ def get_template(name):
     result = {k:doc.get(k) for k in ('name','title','body','company_address','signatory','signatory_title','accent_color','expiry_days','email_notifications','approved_wording','revision','logo_data','letter_heading','footer_text','font_size','page_size','policies','policies_heading','layout_version','letter_kind','custom_letter_head')}
     from sr_hrms.services import letterheads
     result['letterhead_snapshot']=letterheads.snapshot(doc.get('custom_letter_head') or letterheads.default_name())
+    from sr_hrms.services.appointment_salary import normalize
+    result['salary_breakup'] = normalize(doc.get('salary_breakup'))
     return result
 
 
@@ -210,6 +212,8 @@ def save_template(values, name=None, revision=None):
     doc.policies = clean(v.get('policies'), 'Policies', False, 30000)
     doc.policies_heading = clean(v.get('policies_heading') or 'Employment policies', 'Policies heading', limit=150)
     doc.layout_version = 3
+    from sr_hrms.services.appointment_salary import normalize
+    doc.salary_breakup = json.dumps(normalize(v.get('salary_breakup', doc.get('salary_breakup'))))
     wording = doc.body + '\n' + doc.policies
     unknown = set(re.findall(r'{{\s*(.*?)\s*}}', wording)) - set(TOKENS)
     if unknown or re.search(r'{[%#]',wording):
@@ -332,7 +336,8 @@ def save_draft(employee, template, values, name=None, revision=None):
     old = data(doc)
     from sr_hrms.services import letterheads
     branding=letterheads.snapshot(v.get('letter_head')) if v.get('letter_head') else t.get('letterhead_snapshot')
-    d = dict(values=vals, template_snapshot=t, letterhead_snapshot=branding, body=body, policies=policies, missing=missing, history=old.get('history',[]))
+    from sr_hrms.services.appointment_salary import resolve
+    d = dict(values=vals, template_snapshot=t, letterhead_snapshot=branding, body=body, policies=policies, salary_breakup=resolve(v,t), missing=missing, history=old.get('history',[]))
     return persist(doc,d,'Draft saved')
 
 
@@ -351,7 +356,8 @@ def preview_draft(employee, template, values):
     missing = sorted(set(missing + policy_missing))
     from sr_hrms.services import letterheads
     branding=letterheads.snapshot(v.get('letter_head')) if v.get('letter_head') else t.get('letterhead_snapshot')
-    doc = frappe._dict(name='Unsaved draft',company=company(),status='Draft',details=json.dumps(dict(values=vals,template_snapshot=t,letterhead_snapshot=branding,body=body,policies=policies)))
+    from sr_hrms.services.appointment_salary import resolve
+    doc = frappe._dict(name='Unsaved draft',company=company(),status='Draft',details=json.dumps(dict(values=vals,template_snapshot=t,letterhead_snapshot=branding,body=body,policies=policies,salary_breakup=resolve(v,t))))
     return dict(html=html(doc),missing=missing)
 
 
@@ -421,6 +427,8 @@ def act(name, revision, action, signature=None, consent=0, reason=None):
         require_hr()
     if action == 'submit' and doc.status == 'Draft':
         validate_ctc(d['values'])
+        from sr_hrms.services.appointment_salary import validate_letter
+        validate_letter(d.get('salary_breakup'), d['values'])
         _, body_missing = render(t,d['values'])
         _, policy_missing = render({'body':t.get('policies') or ''},d['values'])
         missing = sorted(set(body_missing + policy_missing))
@@ -435,7 +443,7 @@ def act(name, revision, action, signature=None, consent=0, reason=None):
         t = current
         d['template_snapshot'] = current
         d['missing'] = []
-        d['hash'] = hashlib.sha256(json.dumps(dict(body=d['body'],policies=d.get('policies',''),values=d['values'],template=t,letterhead=d.get('letterhead_snapshot')),sort_keys=True).encode()).hexdigest()
+        d['hash'] = hashlib.sha256(json.dumps(dict(body=d['body'],policies=d.get('policies',''),values=d['values'],template=t,letterhead=d.get('letterhead_snapshot'),salary_breakup=d.get('salary_breakup')),sort_keys=True).encode()).hexdigest()
         doc.status = 'Pending Approval'
     elif action == 'return' and doc.status == 'Pending Approval':
         d['return_reason'] = clean(reason,'Reason')
@@ -602,6 +610,24 @@ def html(doc):
                 tr=soup.new_tag('tr');th=soup.new_tag('th');td=soup.new_tag('td')
                 th.string=label.strip();td.string=value.strip();tr.extend([th,td]);table.append(tr)
             paragraph.replace_with(table)
+    if data(doc).get('salary_breakup'):
+        from copy import deepcopy
+        from sr_hrms.services.appointment_salary import markup as salary_markup
+        sheet = soup.new_tag('article', attrs={'class':'sheet salary-annexure'})
+        if soup.select_one('.sheet > header'):
+            sheet.append(deepcopy(soup.select_one('.sheet > header')))
+        fragment = BeautifulSoup(salary_markup(data(doc)['salary_breakup'], data(doc)['values']['employee_name']), 'html.parser')
+        for element in list(fragment.contents):
+            sheet.append(element.extract())
+        sheet.append(soup.new_tag('footer'))
+        soup.body.append(sheet)
+        for note in soup.select('.sheet:not(.salary-annexure) .acceptance'):
+            note.string = 'Please review all pages. Your acknowledgement covers this letter, its policies and the salary annexure.'
+        if soup.select_one('.policies .eyebrow'):
+            soup.select_one('.policies .eyebrow').string = 'EMPLOYMENT POLICIES'
+    # Each section has one clear heading; omit the redundant uppercase subtitle.
+    for subtitle in soup.select('.sheet > .eyebrow'):
+        subtitle.decompose()
     total=len(soup.select('.sheet'))
     for i,footer in enumerate(soup.select('.sheet > footer'),1):
         footer.clear()
@@ -619,6 +645,7 @@ p{font-size:inherit;margin-bottom:17px}.terms-table{border-collapse:collapse;wid
 .acceptance{font-size:10px;line-height:1.55;margin-top:10px;padding-top:13px}.signatures{margin:18px 0 28px}.signatures td{padding-right:26px}.signature{padding-top:14px;border-top:1px solid #abb7c0;margin-top:24px;font-size:11px}.signatures small{font-size:9px}
 .policy{padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid #edf0f2}.policy h3{font-size:13px;margin-bottom:6px;color:#253344}.policy p{font-size:12px;line-height:1.65}
 .policy p{white-space:pre-line}.document-list{padding-left:19px;margin:10px 0 0;font-size:12px;line-height:1.65}.document-list li{padding:2px 0}
+.salary-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;margin-bottom:12px}.salary-table th,.salary-table td{padding:6px 9px;border-bottom:1px solid #dce2e8;text-align:right;overflow-wrap:anywhere}.salary-table th:first-child,.salary-table td:first-child{text-align:left;width:48%}.salary-table thead,.salary-group{background:#eef3f7}.salary-table thead{display:table-header-group}.salary-table tr{page-break-inside:avoid}.salary-totals{page-break-inside:avoid}.salary-totals tr:last-child{background:#e8f2ef;font-weight:bold}.salary-note{font-size:10px;line-height:1.5;margin-bottom:10px}.salary-annexure h1{font-size:28px}.salary-annexure .meta{margin-bottom:12px}.salary-annexure{page-break-before:always}.policies h3{page-break-after:avoid}
 .sheet>footer{margin-top:auto;padding-top:12px;border-top:1px solid #b8c3cb;color:#7b8791;font-size:9px;line-height:1.6}
 @media print{body{background:white}.sheet{display:block;box-shadow:none;min-height:0;max-width:none;margin:0;padding:0;border:0}.sheet>footer{display:none}header{padding-bottom:16px}.eyebrow{margin-top:21px}h1{font-size:31px;margin-bottom:20px}.terms-table th,.terms-table td{padding:7px 12px}.policies{page-break-before:always}}
 @media screen and (max-width:600px){.sheet{padding:25px 22px;min-height:1000px}h1{font-size:28px}.terms-table th,.terms-table td{padding:8px;font-size:11px}}

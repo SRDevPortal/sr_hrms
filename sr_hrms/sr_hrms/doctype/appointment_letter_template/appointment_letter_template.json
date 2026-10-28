@@ -24,7 +24,8 @@
     "policies",
     "policies_heading",
     "layout_version",
-    "letter_kind"
+    "letter_kind",
+    "salary_breakup"
   ],
   "fields": [
     {
@@ -132,6 +133,12 @@
       "options": "Appointment Letter\nLetter of Intent",
       "label": "Document type",
       "default": "Appointment Letter"
+    },
+    {
+      "fieldname": "salary_breakup",
+      "fieldtype": "Long Text",
+      "label": "Salary breakup defaults (JSON)",
+      "hidden": 1
     }
   ],
   "permissions": [

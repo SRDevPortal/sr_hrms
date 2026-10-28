@@ -6,8 +6,14 @@ from frappe.utils import get_url
 
 def public_url(path=''):
     base=str(frappe.conf.get('host_name') or get_url()).rstrip('/')
-    parsed=urlsplit(base)
-    if parsed.scheme not in ('http','https') or not parsed.netloc or parsed.username or parsed.password:
+    try:
+        parsed=urlsplit(base)
+        parsed.port
+    except ValueError:
+        frappe.throw('Configure a valid public HRMS URL.')
+    if (parsed.scheme not in ('http','https') or not parsed.hostname or parsed.username or parsed.password
+            or parsed.path not in ('', '/') or parsed.query or parsed.fragment
+            or any(c.isspace() or c in ',\\' for c in parsed.netloc)):
         frappe.throw('Configure a valid public HRMS URL.')
     if path and (not path.startswith('/') or path.startswith('//')):
         frappe.throw('Invalid portal path.')

@@ -48,7 +48,7 @@ class TestDailyOverview(FrappeTestCase):
         fixture('Attendance Period', self.company.name, status='Open', to_date=add_days(today(), -1))
         fixture('Attendance Period', self.company.name, status='Open', to_date=add_days(today(), 1))
         fixture('Attendance Period', self.company.name, status='Closed', to_date=add_days(today(), -1))
-        reviewer = create_user('HR Manager HRO')
+        reviewer = create_user('HR HRO')
         assign_company(reviewer, self.company)
         frappe.set_user(reviewer.name)
         tasks = {row['label']: row for row in get_pending_tasks(self.company.name)}
@@ -88,7 +88,7 @@ class TestDailyOverview(FrappeTestCase):
         self.other = create_company("Other Overview")
         self.user = create_user("Employee HRO")
         self.employee = create_employee(self.company, create_company_masters(self.company), user_id=self.user.name)
-        self.hr = create_user("HR User HRO")
+        self.hr = create_user("HR HRO")
         assign_company(self.hr, self.company)
         for company in (self.company, self.other):
             employee_gateway.get_doc({"doctype": "Holiday List", "holiday_list_name": "Calendar " + company.name,

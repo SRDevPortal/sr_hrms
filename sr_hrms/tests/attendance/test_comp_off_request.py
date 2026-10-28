@@ -183,9 +183,9 @@ class TestCompOffRequest(FrappeTestCase):
             request.save()
         self.assertEqual(employee_gateway.get_value("Holiday Work Request", request.name, "comp_off_days"), 1)
 
-    def test_employee_hr_user_and_manager_complete_cancellation_flow(self):
+    def test_retired_role_denied_and_hr_completes_cancellation_flow(self):
         create_comp_off_attendance(self.employee)
-        manager = create_user("HR Manager HRO")
+        manager = create_user("HR HRO")
         hr_user = create_user("HR User HRO")
         assign_company(manager, self.company)
         assign_company(hr_user, self.company)

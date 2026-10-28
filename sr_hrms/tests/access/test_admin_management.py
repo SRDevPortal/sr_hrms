@@ -5,12 +5,20 @@ from sr_hrms.tests.shared.factories import create_company, create_user, assign_c
 
 
 class TestAdminManagement(FrappeTestCase):
-    def test_admin_role_has_management_permissions_on_app_doctypes(self):
-        for name in frappe.get_all("DocType", filters={"module": "SR HRMS", "istable": 0}, pluck="name"):
+    def test_admin_management_permissions_respect_workflow_boundaries(self):
+        # Operational CRUD is intentional; audited workflow records are not
+        # unrestricted documents, and singleton settings cannot be deleted.
+        for name in ('Designation', 'Department', 'Attendance Policy', 'Shift Type'):
             permissions = [p for p in frappe.get_meta(name).permissions
-                if p.role == "Admin HRO" and p.permlevel == 0]
-            for action in ("create", "read", "write", "delete"):
+                if p.role == 'Admin HRO' and p.permlevel == 0]
+            for action in ('create', 'read', 'write', 'delete'):
                 self.assertTrue(any(p.get(action) for p in permissions), (name, action))
+        for name in ('Employee Performance Case', 'HR Clearance Case'):
+            permissions = [p for p in frappe.get_meta(name).permissions
+                if p.role == 'Admin HRO' and p.permlevel == 0]
+            self.assertTrue(any(p.read for p in permissions), name)
+            for action in ('create', 'write', 'delete'):
+                self.assertFalse(any(p.get(action) for p in permissions), (name, action))
 
     def test_submitted_payroll_cannot_be_deleted_directly(self):
         frappe.set_user("Administrator")
@@ -37,7 +45,7 @@ class TestAdminManagement(FrappeTestCase):
         doc.delete()
         self.assertFalse(frappe.db.exists("Designation", name))
 
-    def test_hr_still_cannot_delete_and_links_are_preserved(self):
+    def test_hr_admin_delete_parity_preserves_linked_records(self):
         frappe.set_user("Administrator")
         company = create_company("Delete restrictions")
         admin = create_user("Admin HRO")
@@ -49,8 +57,13 @@ class TestAdminManagement(FrappeTestCase):
         frappe.get_doc(dict(doctype="Shift Type", company=company.name,
             shift_name="Linked shift", attendance_policy=policy.name,
             start_time="10:00:00", end_time="19:00:00")).insert()
+        # HR operational guards require the deployment-owned company. Legacy
+        # fixtures deliberately clear it; exercise the real configured path.
+        frappe.conf.hro_company = company.name
         frappe.set_user(hr.name)
-        self.assertFalse(frappe.has_permission(policy.doctype, "delete", doc=policy))
+        self.assertTrue(frappe.has_permission(policy.doctype, "delete", doc=policy))
+        with self.assertRaises(frappe.LinkExistsError):
+            policy.delete()
         frappe.set_user(admin.name)
         with self.assertRaises(frappe.LinkExistsError):
             policy.delete()

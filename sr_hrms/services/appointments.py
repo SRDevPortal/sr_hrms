@@ -253,15 +253,34 @@ def save_template(values, name=None, revision=None):
     return get_template(doc.name)
 
 
+LETTER_LINK_LABELS = {
+    'company': ('Company', 'company_name'),
+    'designation': ('Designation', 'designation_name'),
+    'department': ('Department', 'department_name'),
+    'employment_type': ('Employment Type', 'employee_type_name'),
+    'work_location': ('Branch', 'branch'),
+}
+
+
+def readable_letter_values(values):
+    """Resolve master IDs in editable letter text without changing record links."""
+    result = dict(values)
+    for key, (doctype, field) in LETTER_LINK_LABELS.items():
+        value = result.get(key)
+        if value:
+            result[key] = frappe.db.get_value(doctype, value, field) or value
+    return result
+
+
 @frappe.whitelist()
 def employee_defaults(employee):
     require_hr()
     e = frappe.get_doc('Employee',employee)
     if e.company != company():
         frappe.throw('Employee is outside this company.', frappe.PermissionError)
-    return dict(employee_name=e.employee_name, employee_id=e.name, company=e.company, designation=e.designation or '',
+    return readable_letter_values(dict(employee_name=e.employee_name, employee_id=e.name, company=e.company, designation=e.designation or '',
                 department=e.department or '', joining_date=str(e.date_of_joining or ''), employment_type=e.employment_type or '',
-                work_location=e.get('branch') or '', issue_date=today())
+                work_location=e.get('branch') or '', issue_date=today()))
 
 
 def validate_ctc(values):
@@ -302,6 +321,7 @@ def save_draft(employee, template, values, name=None, revision=None):
     # Identity is always read from the Employee, never accepted from the browser.
     for key in ('employee_name','employee_id','company'):
         vals[key] = defaults[key]
+    vals = readable_letter_values(vals)
     body, missing = render(t, vals)
     policies, policy_missing = render({'body':t.get('policies') or ''}, vals)
     missing = sorted(set(missing + policy_missing))
@@ -325,6 +345,7 @@ def preview_draft(employee, template, values):
     vals = {key:clean(v.get(key,defaults.get(key,'')),key,False,5000) for key in TOKENS}
     for key in ('employee_name','employee_id','company'):
         vals[key] = defaults[key]
+    vals = readable_letter_values(vals)
     body, missing = render(t,vals)
     policies, policy_missing = render({'body':t.get('policies') or ''}, vals)
     missing = sorted(set(missing + policy_missing))

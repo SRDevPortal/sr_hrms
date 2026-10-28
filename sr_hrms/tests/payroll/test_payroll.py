@@ -414,7 +414,7 @@ class TestPayroll(FrappeTestCase):
         self._employee_with_payroll()
         entry = self._payroll_entry()
         entry.generate_salary_slips()
-        manager = create_user("Accounts Manager HRO")
+        manager = create_user("HR HRO")
         assign_company(manager, self.company)
         frappe.set_user(manager.name)
         try:
@@ -466,7 +466,7 @@ class TestPayroll(FrappeTestCase):
         from sr_hrms.services.attendance.processor import run_attendance_processing
 
         employee_user = create_user("Employee HRO")
-        manager = create_user("HR Manager HRO")
+        manager = create_user("HR HRO")
         hr_user = create_user("HR User HRO")
         assign_company(manager, self.company)
         assign_company(hr_user, self.company)
@@ -541,7 +541,7 @@ class TestPayroll(FrappeTestCase):
     def test_employee_list_hides_draft_and_cancelled_slips(self):
         employee_user = create_user("Employee HRO")
         self._employee_with_payroll(user_id=employee_user.name)
-        accounts_user = create_user("Accounts User HRO")
+        accounts_user = create_user("HR HRO")
         assign_company(accounts_user, self.company)
         entry = self._payroll_entry()
         slips = entry.generate_salary_slips()

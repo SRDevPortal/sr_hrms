@@ -290,11 +290,13 @@ def request_code(token):
         doc = frappe.get_doc(APP, name, for_update=True)
         if doc.expires_on and get_datetime(doc.expires_on) > now_datetime() and doc.status not in TERMINAL:
             code = str(secrets.randbelow(1000000)).zfill(6)
-            frappe.cache().set_value('joining:otp:' + digest(token),
-                dict(hash=digest(code), name=name, generation=doc.generation), expires_in_sec=600)
             from sr_hrms.services.joining_email import verification
             frappe.sendmail(recipients=[doc.email], subject='Your joining verification code',
-                message=verification(code), now=False)
+                message=verification(code), now=False,
+                reference_doctype=APP, reference_name=doc.name)
+            # A queue failure must not invalidate a previously delivered code.
+            frappe.cache().set_value('joining:otp:' + digest(token),
+                dict(hash=digest(code), name=name, generation=doc.generation), expires_in_sec=600)
     return {'message': 'If your invitation is valid, a verification code will arrive at your invited email.'}
 
 

@@ -178,6 +178,18 @@ class JoiningTests(unittest.TestCase):
         with self.assertRaises(frappe.RateLimitExceededError):
             j.limited(key, 1, 60)
 
+    def test_otp_queue_failure_preserves_previous_code_and_has_reference(self):
+        self.app = j.send_invitation(self.app['name'], self.app['revision'])
+        token = re.search('/join#([^"<]+)', self.mail.call_args.kwargs['message']).group(1)
+        j.request_code(token)
+        code = re.search(r'code is (\d{6})', self.mail.call_args.kwargs['message']).group(1)
+        self.assertEqual(self.mail.call_args.kwargs['reference_doctype'], j.APP)
+        self.assertEqual(self.mail.call_args.kwargs['reference_name'], self.app['name'])
+        with patch.object(frappe, 'sendmail', side_effect=RuntimeError('Synthetic queue failure')):
+            with self.assertRaises(RuntimeError):
+                j.request_code(token)
+        self.assertTrue(j.verify_code(token, code)['session'])
+
     def test_company_hr_access_and_disabled_settings(self):
         with patch.object(j, 'is_admin', return_value=False), patch.object(frappe, 'get_roles', return_value=['HR HRO']):
             frappe.session.user = 'unassigned@example.invalid'
@@ -220,6 +232,8 @@ class JoiningTests(unittest.TestCase):
         frappe.flags.in_test = True
         self.mail_patch = patch.object(frappe, 'sendmail')
         self.mail = self.mail_patch.start()
+        from sr_hrms.tests.shared.email import outgoing_account
+        outgoing_account()
         self.config = j.settings()
         self.config.enabled = 1
         self.config.policy_reviewed = 1

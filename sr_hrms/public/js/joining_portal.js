@@ -13,10 +13,19 @@
     ['Documents', []], ['Review & submit', []]
   ];
   const notice = (text, error=false) => {message.className='notice '+(error?'error':'success');message.textContent=text;};
+  const requestHeaders = () => ({
+    'Content-Type': 'application/json',
+    'X-Frappe-CSRF-Token': document.querySelector('meta[name="joining-csrf-token"]')?.content || ''
+  });
   async function call(method,args={}) {
-    const res = await fetch('/api/method/sr_hrms.services.joining.'+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args),credentials:'same-origin'});
-    const value = await res.json();
+    const res = await fetch('/api/method/sr_hrms.services.joining.'+method,{method:'POST',headers:requestHeaders(),body:JSON.stringify(args),credentials:'same-origin'});
+    let value;
+    try {value = await res.json();}
+    catch (_) {throw new Error('The server could not respond. Please try again shortly.');}
     if(!res.ok || value.exc) {
+      if(value.exc_type === 'CSRFTokenError') {
+        throw new Error('Your browser session changed. Reopen the original joining email link and try again.');
+      }
       let text = 'This action could not complete. Please retry.';
       try {text=JSON.parse(JSON.parse(value._server_messages)[0]).message.replace(/<[^>]*>/g,'');}catch(_){}
       throw new Error(text);
@@ -54,7 +63,7 @@
     content.querySelector('#submit-application')?.addEventListener('click',()=>run(async()=>{if(!content.querySelector('#declaration').checked)throw new Error('Confirm your declaration before submitting.');await save();app=await call('submit',{session,revision:app.revision});notice('Submitted. HR will review your information.');render();}));
     content.querySelectorAll('[data-upload]').forEach(el=>el.onchange=()=>run(async()=>{const file=el.files[0];if(!file)return;if(file.size>20*1024*1024)throw new Error('File is too large.');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});app=await call('upload',{session,revision:app.revision,code:el.dataset.upload,filename:file.name,content:data});notice('Document uploaded securely.');render();}));
     content.querySelectorAll('.explain').forEach(el=>el.onclick=()=>{const reason=prompt('Explain why this document is missing or not applicable. HR will review your request.');if(reason)run(async()=>{app=await call('candidate_exception',{session,revision:app.revision,code:el.dataset.code,reason});render();});});
-    content.querySelectorAll('.download').forEach(el=>el.onclick=()=>run(async()=>{const res=await fetch('/api/method/sr_hrms.services.joining.download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session,name:app.name,code:el.dataset.code})});if(!res.ok)throw new Error('Download was not authorized.');const url=URL.createObjectURL(await res.blob());const a=document.createElement('a');a.href=url;a.download='joining-document';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));
+    content.querySelectorAll('.download').forEach(el=>el.onclick=()=>run(async()=>{const res=await fetch('/api/method/sr_hrms.services.joining.download',{method:'POST',headers:requestHeaders(),credentials:'same-origin',body:JSON.stringify({session,name:app.name,code:el.dataset.code})});if(!res.ok)throw new Error('Download was not authorized.');const url=URL.createObjectURL(await res.blob());const a=document.createElement('a');a.href=url;a.download='joining-document';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));
   }
   gate();
 })();

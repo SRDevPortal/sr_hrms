@@ -240,3 +240,23 @@ class AppointmentTests(unittest.TestCase):
         d['template_snapshot']['letter_kind']='Letter of Intent'
         subject,message=a.invitation_email(doc,d)
         self.assertIn('Letter of Intent',subject);self.assertNotIn('<script>',message);self.assertIn('&lt;script&gt;',message)
+
+
+class AppointmentLabelTests(unittest.TestCase):
+    def test_master_ids_resolve_but_employee_reference_is_preserved(self):
+        labels = {('Company', 'c1', 'company_name'): 'Company Ltd',
+                  ('Designation', 'd1', 'designation_name'): 'Doctor',
+                  ('Department', 'dp1', 'department_name'): 'Clinical',
+                  ('Employment Type', 't1', 'employee_type_name'): 'Full Time',
+                  ('Branch', 'b1', 'branch'): 'Gurugram'}
+        with patch.object(frappe.db, 'get_value', side_effect=lambda *args: labels.get(args)):
+            result = a.readable_letter_values(dict(company='c1', designation='d1',
+                department='dp1', employment_type='t1', work_location='b1', employee_id='EMP-1'))
+        self.assertEqual(result, dict(company='Company Ltd', designation='Doctor',
+            department='Clinical', employment_type='Full Time', work_location='Gurugram', employee_id='EMP-1'))
+
+    def test_free_text_and_blank_values_are_preserved(self):
+        values = dict(designation='Senior Consultant', department='', salary='INR 50000')
+        with patch.object(frappe.db, 'get_value', return_value=None):
+            self.assertEqual(a.readable_letter_values(values), values)
+        self.assertEqual(values['designation'], 'Senior Consultant')

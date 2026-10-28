@@ -16,6 +16,8 @@ class ActivationTests(unittest.TestCase):
         frappe.flags.in_test = True
         self.mail_patch = patch.object(frappe, 'sendmail', return_value=None)
         self.mail = self.mail_patch.start()
+        from sr_hrms.tests.shared.email import outgoing_account
+        outgoing_account()
         self.email = 'activation-' + frappe.generate_hash(length=10) + '@example.invalid'
         app = joining.create_invitation(dict(candidate_name='Activation Test', email=self.email,
             joining_date=today(), category='Fresher', template='Standard Joining'))

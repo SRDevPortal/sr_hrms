@@ -47,8 +47,13 @@ def send_once(key,recipient,subject,message,reference=None,send_email=True):
 
 def queue_email(row):
     if row.email_status=='Queued': return
+    account = employee_gateway.get_value('User', row.recipient, ['enabled', 'email'], as_dict=True)
+    if not account or not account.enabled or not account.email:
+        frappe.db.set_value('HR Message', row.name, {
+            'email_status': 'Skipped', 'email_error': 'Recipient login is disabled or unavailable.'})
+        return
     # Reserved demo domains cannot receive mail; retain the in-app notification.
-    domain = (row.recipient or '').rsplit('@', 1)[-1].lower()
+    domain = account.email.rsplit('@', 1)[-1].lower()
     if domain in {'test', 'invalid', 'localhost', 'example.com', 'example.org', 'example.net'} or domain.endswith(('.test', '.invalid', '.localhost')):
         frappe.db.set_value('HR Message', row.name, {
             'email_status': 'Skipped', 'email_error': 'Demo email address; in-app notification retained.'})
@@ -59,7 +64,7 @@ def queue_email(row):
         frappe.db.savepoint('hr_email_queue')
         try:
             from sr_hrms.services.email_template import notification_html
-            frappe.sendmail(recipients=[row.recipient],subject=row.subject,message=notification_html(row),
+            frappe.sendmail(recipients=[account.email],subject=row.subject,message=notification_html(row),
                 reference_doctype='HR Message',reference_name=row.name,delayed=True)
             row.email_status='Queued';row.email_error=None
         except Exception as error:

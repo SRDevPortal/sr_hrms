@@ -188,7 +188,7 @@ class TestLeave(FrappeTestCase):
         self.assertEqual(leave_type.encashable, 0)
 
     def test_leave_type_form_defaults_use_hr_company_and_show_choices(self):
-        hr_manager = create_user("HR Manager HRO")
+        hr_manager = create_user("HR HRO")
         assign_company(hr_manager, self.company)
         frappe.clear_cache(user=hr_manager.name)
         frappe.set_user(hr_manager.name)
@@ -231,7 +231,7 @@ class TestLeave(FrappeTestCase):
 
     def test_only_company_hr_manager_can_approve(self):
         hr_user = create_user("HR User HRO")
-        hr_manager = create_user("HR Manager HRO")
+        hr_manager = create_user("HR HRO")
         assign_company(hr_user, self.company)
         assign_company(hr_manager, self.company)
         application = frappe.get_doc(

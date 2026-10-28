@@ -24,36 +24,37 @@ class TestUatR2(FrappeTestCase):
     def tearDown(self):
         frappe.set_user("Administrator")
 
-    def test_accounts_select_links_and_report_without_private_profile_access(self):
-        for role in ("Accounts Manager HRO", "Accounts User HRO"):
-            frappe.set_user("Administrator")
+    def test_retired_accounts_roles_do_not_grant_private_profile_access(self):
+        # Public roles are Employee, HR and Admin. Retired Accounts roles must
+        # not resurrect access to native Employee records during migration.
+        for role in ('Accounts Manager HRO', 'Accounts User HRO'):
+            frappe.set_user('Administrator')
             user = create_user(role)
             assign_company(user, self.company)
             frappe.set_user(user.name)
-            self.assertTrue(employee_gateway.has_permission("Employee HRO", "select", self.employee))
-            self.assertFalse(employee_gateway.has_permission("Employee HRO", "read", self.employee))
-            self.assertFalse(employee_gateway.has_permission("Employee HRO", "select", self.foreign))
-            from sr_hrms.services.payroll import get_payroll_employee_identity
-            self.assertEqual(get_payroll_employee_identity(self.employee.name),
-                             {"employee_name": self.employee.full_name, "company": self.company.name,
-                              "currency": self.company.default_currency})
-            with self.assertRaises(frappe.PermissionError):
-                get_payroll_employee_identity(self.foreign.name)
-            permitted = get_permitted_fields("Employee")
-            for field in ("mobile_no", "personal_email", "bank_account_number", "date_of_birth"):
-                self.assertNotIn(field, permitted)
-            rows = employee_gateway.get_list("Employee HRO", fields=["name", "full_name", "company"])
-            self.assertIn(self.employee.name, [row.name for row in rows])
-            self.assertNotIn(self.foreign.name, [row.name for row in rows])
-            for dt in ("Salary Structure Assignment", "Employee Payroll Profile", "Additional Salary", "Payroll Tax Declaration"):
-                employee_gateway.get_list(dt, fields=["name", "employee.employee_name as employee_title"])
-            result = run("Payroll Readiness HRO", filters=dict(company=self.company.name, as_on_date=today(), show="All Employees"))
-            self.assertTrue(result["result"])
-            with self.assertRaises(frappe.PermissionError):
-                run("Payroll Readiness HRO", filters=dict(company=self.other.name, as_on_date=today(), show="All Employees"))
+            for permission in ('select', 'read', 'write'):
+                self.assertFalse(employee_gateway.has_permission('Employee HRO', permission, self.employee))
+                self.assertFalse(employee_gateway.has_permission('Employee HRO', permission, self.foreign))
+
+    def test_hr_payroll_links_and_reports_are_company_scoped(self):
+        user = create_user('HR HRO')
+        assign_company(user, self.company)
+        frappe.set_user(user.name)
+        self.assertTrue(employee_gateway.has_permission('Employee HRO', 'select', self.employee))
+        self.assertFalse(employee_gateway.has_permission('Employee HRO', 'select', self.foreign))
+        from sr_hrms.services.payroll import get_payroll_employee_identity
+        self.assertEqual(get_payroll_employee_identity(self.employee.name)['employee_name'], self.employee.full_name)
+        with self.assertRaises(frappe.PermissionError):
+            get_payroll_employee_identity(self.foreign.name)
+        for dt in ('Salary Structure Assignment', 'Employee Payroll Profile', 'Additional Salary', 'Payroll Tax Declaration'):
+            employee_gateway.get_list(dt, fields=['name', 'employee.employee_name as employee_title'])
+        result = run('Payroll Readiness HRO', filters=dict(company=self.company.name, as_on_date=today(), show='All Employees'))
+        self.assertTrue(result['result'])
+        with self.assertRaises(frappe.PermissionError):
+            run('Payroll Readiness HRO', filters=dict(company=self.other.name, as_on_date=today(), show='All Employees'))
 
     def test_browser_numeric_defaults_and_negative_values(self):
-        user = create_user("Accounts Manager HRO")
+        user = create_user("HR HRO")
         assign_company(user, self.company)
         frappe.set_user(user.name)
         profile = employee_gateway.get_doc(dict(doctype="Employee Payroll Profile", employee=self.employee.name,

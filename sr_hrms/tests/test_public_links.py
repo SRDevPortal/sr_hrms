@@ -16,3 +16,15 @@ class PublicLinkTests(unittest.TestCase):
             with self.assertRaises(frappe.ValidationError):public_url('/app')
         with patch.dict(frappe.conf,{'host_name':'https://portal.example.com'}):
             with self.assertRaises(frappe.ValidationError):public_url('//external.example')
+
+    def test_malformed_email_origins_rejected(self):
+        for origin in ['https://[invalid', 'https://dev.example.com,dev.example.com',
+                       'https://dev.example.com/app/joining',
+                       'https://dev.example.com?redirect=bad',
+                       'https://dev.example.com#fragment',
+                       'https://dev.example.com:bad',
+                       'https://dev.example.com\\evil',
+                       'https://dev. example.com']:
+            with self.subTest(origin=origin), patch.dict(frappe.conf, {'host_name':origin}):
+                with self.assertRaises(frappe.ValidationError):
+                    public_url('/join')

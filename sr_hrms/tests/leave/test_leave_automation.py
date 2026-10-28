@@ -25,7 +25,7 @@ class TestLeaveAutomation(FrappeTestCase):
         self.start = get_first_day(add_months(today(), -1))
         self.end = get_last_day(self.start)
         self.leave_type = employee_gateway.get_doc({"doctype": "Leave Type", "company": self.company.name,
-            "leave_type_name": "Earned Leave", "allow_half_day": 1}).insert(ignore_permissions=True)
+            "leave_type_name": "Earned Leave " + frappe.generate_hash(length=10), "allow_half_day": 1}).insert(ignore_permissions=True)
 
     def tearDown(self):
         frappe.set_user("Administrator")

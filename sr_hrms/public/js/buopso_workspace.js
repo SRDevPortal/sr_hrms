@@ -59,7 +59,23 @@
 
       backdrop.on('click',close);
 
-      shell.on('click','a',close);
+      shell.on('click','a',function(e) {
+        close();
+        // Do not let a stale global keyboard flag turn normal sidebar clicks
+        // into new windows. Actual modified clicks keep browser behaviour.
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || (e.button != null && e.button !== 0)) {
+          e.stopPropagation();
+          return;
+        }
+        const url = new URL(this.href, window.location.href);
+        if (url.origin !== window.location.origin || !url.pathname.startsWith('/app/')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        frappe.open_in_new_tab = false;
+        frappe.route_options = Object.fromEntries(url.searchParams);
+        frappe.route_hash = url.hash || null;
+        frappe.set_route(url.pathname);
+      });
 
       $(document).on('keydown.bp',e=>{if(e.key==='Escape') close();});
 

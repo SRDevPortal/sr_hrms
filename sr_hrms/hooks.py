@@ -330,3 +330,7 @@ after_migrate.append("sr_hrms.services.public_links.repair_notification_links")
 
 after_install.append("sr_hrms.setup.staff_operational_permissions.install")
 after_migrate.append("sr_hrms.setup.staff_operational_permissions.install")
+
+# Empty-site dropdown defaults; existing company policy choices remain untouched.
+after_install.append("sr_hrms.setup.absence_defaults.install")
+after_migrate.append("sr_hrms.setup.absence_defaults.install")

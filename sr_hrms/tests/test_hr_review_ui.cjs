@@ -9,7 +9,7 @@ for (const file of ['native_employee_list.js', 'native_salary_structure_assignme
     vm.runInContext(fs.readFileSync(path.join(root, 'public/js', file), 'utf8'), context);
 }
 const employees = frappe.listview_settings.Employee;
-assert.equal(JSON.stringify(employees.filters), JSON.stringify([['custom_sr_status', 'in', ['Active', 'On Leave']]]));
+assert.equal(JSON.stringify(employees.filters), '[]', 'Directory must include pending onboarding and historical employees');
 assert.equal(employees.get_indicator({status:'Active',custom_sr_status:'Pending Onboarding'})[0], 'Pending Onboarding');
 assert.equal(employees.get_indicator({status:'Active',custom_sr_status:'On Leave'})[2], 'custom_sr_status,=,On Leave');
 const salary = frappe.listview_settings['Salary Structure Assignment'];

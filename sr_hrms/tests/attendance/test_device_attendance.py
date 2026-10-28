@@ -242,7 +242,7 @@ class TestDeviceAttendance(FrappeTestCase):
             ],
             "SYNC-UNKNOWN-LIST",
         )
-        hr_manager = create_user("HR Manager HRO")
+        hr_manager = create_user("HR HRO")
         assign_company(hr_manager, self.company)
         frappe.clear_cache(user=hr_manager.name)
         frappe.set_user(hr_manager.name)

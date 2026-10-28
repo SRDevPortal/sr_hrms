@@ -24,7 +24,22 @@
 .bp-sidebar footer { border-top:1px solid #30425e; margin-top:18px; padding:18px 12px 0; display:flex; gap:10px; align-items:center; font-size:13px; }
 .bp-sidebar footer small { display:block; color:#a8b7cc; font-size:11px; padding-top:3px; }
 .bp-company-dot { width:8px; height:8px; background:#58d7a7; border-radius:50%; }
-.buopso-app .navbar { margin-left:236px; border-bottom:1px solid #e4eaf3; background:#fff; }
+.buopso-app { --bp-navigation-offset:236px; }
+/* Desk themes can reset navbar margins with !important. Reserve the same
+   horizontal space as the fixed sidebar, including the breadcrumb container. */
+.buopso-app header.navbar {
+  margin-left:var(--bp-navigation-offset)!important;
+  width:calc(100% - var(--bp-navigation-offset))!important;
+  min-width:0;
+  border-bottom:1px solid #e4eaf3;
+  background:#fff;
+}
+.buopso-app #navbar-breadcrumbs { min-width:0; flex:1 1 auto; overflow:hidden; }
+.buopso-app #navbar-breadcrumbs li { min-width:0; }
+.buopso-app #navbar-breadcrumbs a { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media(max-width:1199px) { .buopso-app { --bp-navigation-offset:216px; } }
+@media(max-width:991px) { .buopso-app { --bp-navigation-offset:0px; } }
+@media print { .buopso-app { --bp-navigation-offset:0px; } }
 .buopso-app .navbar .container { max-width:none; padding-left:28px; padding-right:28px; }
 .buopso-app #body { margin-left:236px; }
 .buopso-app #body > .container { max-width:none; width:100%; padding-left:28px; padding-right:28px; }

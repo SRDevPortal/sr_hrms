@@ -3,6 +3,8 @@
 Plain standard employees retain the upstream controller behaviour. Records
 managed by the custom form carry custom_sr_status and receive its validations.
 """
+from sr_hrms.single_company import can_manage_operational_document
+
 import frappe
 from hrms.overrides.employee_master import EmployeeMaster
 
@@ -96,7 +98,6 @@ class NativeEmployee(EmployeeMaster):
             load_created_login(EmployeeView(self))
 
     def on_trash(self):
-        from sr_hrms.single_company import is_admin
-        if self.get("custom_sr_status") and not is_admin():
+        if self.get("custom_sr_status") and not can_manage_operational_document(self):
             frappe.throw("Employees cannot be deleted. Set their status to Exited.", frappe.PermissionError)
         return super().on_trash()

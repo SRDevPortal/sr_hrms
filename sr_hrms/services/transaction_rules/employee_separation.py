@@ -1,3 +1,4 @@
+from sr_hrms.single_company import can_manage_operational_document
 import frappe
 from sr_hrms.services import employee_gateway
 from frappe import _
@@ -196,7 +197,6 @@ class Rules(Document):
         self._save_transition()
 
     def on_trash(self):
-        from sr_hrms.single_company import is_admin
-        if is_admin() and self.status in {"Draft", "Cancelled"}:
+        if can_manage_operational_document(self) and self.status in {"Draft", "Cancelled"}:
             return
         frappe.throw(_("Exit records cannot be deleted; cancel unused drafts instead."))

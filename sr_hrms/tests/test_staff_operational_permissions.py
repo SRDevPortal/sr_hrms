@@ -12,7 +12,7 @@ class StaffPermissionTests(unittest.TestCase):
         self.assertEqual(before, frappe.db.count('Custom DocPerm'))
         for dt in policy.managed_types():
             meta = frappe.get_meta(dt)
-            if meta.istable or dt in policy.ADMINISTRATION:
+            if meta.istable:
                 continue
             rows = {p.role:p for p in meta.permissions if p.role in ('Admin HRO','HR HRO') and not p.permlevel}
             if 'Admin HRO' not in rows:

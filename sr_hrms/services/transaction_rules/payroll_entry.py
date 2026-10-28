@@ -1,4 +1,4 @@
-from sr_hrms.single_company import is_admin
+from sr_hrms.single_company import can_manage_operational_document
 import frappe
 from sr_hrms.services import employee_gateway
 from frappe import _
@@ -425,5 +425,5 @@ class Rules(Document):
     def on_trash(self):
         if self.status in {"Submitted", "Paid/Locked", "Reviewed", "Approved"}:
             frappe.throw(_("Reverse or cancel this payroll through its workflow before deletion. Paid payroll remains locked."))
-        if not is_admin():
+        if not can_manage_operational_document(self):
             frappe.throw(_("Payroll Entries cannot be deleted; cancel them instead."), frappe.PermissionError)

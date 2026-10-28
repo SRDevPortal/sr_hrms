@@ -1,4 +1,4 @@
-from sr_hrms.single_company import is_admin
+from sr_hrms.single_company import can_manage_operational_document
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -59,7 +59,7 @@ class LeavePolicyRules(Document):
                 frappe.throw(_("Monthly Credit cannot exceed Yearly Entitlement for {0}.").format(row.leave_type))
 
     def on_trash(self):
-        if not is_admin():
+        if not can_manage_operational_document(self):
             frappe.throw(_("Leave Policies cannot be deleted; disable them instead."), frappe.PermissionError)
 
     @frappe.whitelist(methods=["POST"])

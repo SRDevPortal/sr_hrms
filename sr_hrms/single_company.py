@@ -40,6 +40,12 @@ def require_admin():
         frappe.throw(_("Only Admin HRO can manage users and company settings."), frappe.PermissionError)
 
 
+def require_hr_settings():
+    """HR may configure HR settings; user/role administration remains separate."""
+    if not (is_admin() or 'HR HRO' in frappe.get_roles()):
+        frappe.throw(_("Only HR HRO or Admin HRO can manage HR settings."), frappe.PermissionError)
+
+
 def resolve_company(requested=None):
     configured = company()
     if configured and requested and requested != configured:
@@ -60,7 +66,7 @@ def validate_document(doc, method=None):
     if doc.doctype == "Employee Transfer":
         reject_transfer()
     if doc.doctype == "Company":
-        require_admin()
+        require_hr_settings()
         if doc.is_new() or doc.name != configured:
             frappe.throw(_("Only the configured company {0} is allowed.").format(configured))
         if doc.get("parent_company") or doc.get("is_group"):

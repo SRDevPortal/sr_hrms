@@ -205,7 +205,7 @@ def overview(start=0,page_length=25,search=None,status=None):
     rows=frappe.get_list(APP,filters=filters,fields=['name','candidate_name','email','status','category','joining_date','reviewer','delivery_status','revoked','expires_on','employee','invitation_email_queue'],order_by='modified desc,name desc',limit_start=start,limit_page_length=page_length,**args)
     for row in rows:row.delivery_status=invitation_delivery(row)
     templates = frappe.get_all('Joining Checklist Template', fields=['name', 'title'], filters={'enabled': 1})
-    return dict(rows=rows,total=total,start=start,page_length=page_length,stats=stats, templates=templates, admin=is_admin(), manage=True, enabled=config.enabled,
+    return dict(rows=rows,total=total,start=start,page_length=page_length,stats=stats, templates=templates, admin=(is_admin() or 'HR HRO' in frappe.get_roles()), manage=True, enabled=config.enabled,
         scanner_ready=None, email_ready=bool(frappe.db.exists('Email Account', {'enable_outgoing':1, 'default_outgoing':1})), fields=FIELDS,
         company=company(), settings={k:config.get(k) for k in
             ('invitation_days','upload_limit_mb','reminder_days','policy_reviewed')})
@@ -713,7 +713,8 @@ def bootstrap():
 
 
 def validate_settings(doc, method=None):
-    require_admin()
+    from sr_hrms.single_company import require_hr_settings
+    require_hr_settings()
     if not 1 <= int(doc.invitation_days or 0) <= 90 or not 1 <= int(doc.upload_limit_mb or 0) <= 20:
         frappe.throw('Invitation validity must be 1–90 days; upload limit 1–20 MB.')
     if doc.enabled and not doc.policy_reviewed:

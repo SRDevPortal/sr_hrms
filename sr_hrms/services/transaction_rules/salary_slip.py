@@ -1,4 +1,4 @@
-from sr_hrms.single_company import is_admin
+from sr_hrms.single_company import can_manage_operational_document
 import frappe
 from sr_hrms.services import employee_gateway
 from frappe import _
@@ -151,5 +151,5 @@ class Rules(Document):
         if self.status == "Draft" and getattr(self.flags, "payroll_withdrawal", False):
             require_company_payroll_manager(self.company)
             return
-        if not is_admin():
+        if not can_manage_operational_document(self):
             frappe.throw(_("Salary Slips cannot be deleted; cancel them instead."), frappe.PermissionError)

@@ -1,4 +1,4 @@
-from sr_hrms.single_company import is_admin
+from sr_hrms.single_company import can_manage_operational_document
 import frappe
 from sr_hrms.services import employee_gateway
 from frappe import _
@@ -146,7 +146,7 @@ class CheckinRules(Document):
         self._validate_immutability()
 
     def on_trash(self):
-        if not is_admin():
+        if not can_manage_operational_document(self):
             frappe.throw(_("Employee HRO Checkins are immutable and cannot be deleted."), frappe.PermissionError)
 
     def _validate_coordinates(self):

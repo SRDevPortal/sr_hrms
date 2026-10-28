@@ -1,4 +1,4 @@
-from sr_hrms.single_company import is_admin
+from sr_hrms.single_company import can_manage_operational_document
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -69,7 +69,7 @@ class Rules(Document):
         self._validate_immutability()
 
     def on_trash(self):
-        if not is_admin():
+        if not can_manage_operational_document(self):
             frappe.throw(_("Attendance Requests cannot be deleted."), frappe.PermissionError)
 
     def _validate_status_change(self):

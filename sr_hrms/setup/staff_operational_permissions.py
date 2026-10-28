@@ -1,8 +1,7 @@
-﻿"""Operational HR/Admin parity; administration and immutable evidence are explicit."""
+"""HR/Admin operational and HR-settings parity; preserve immutable evidence."""
 import frappe
 from sr_hrms.setup.native_master_schema import _permission
 
-ADMINISTRATION = {'Company', 'Joining Settings', 'HR Email Settings'}
 EVIDENCE = {'Joining Review Event', 'Attendance Processing Log', 'Device Sync Log',
             'Leave Accrual', 'Leave Ledger Entry', 'Comp Off Ledger Entry', 'HR Message'}
 ACTIONS = ('read', 'select', 'write', 'create', 'delete', 'submit', 'cancel', 'amend',
@@ -13,7 +12,7 @@ def managed_types():
     from sr_hrms.setup.native_master_schema import MASTERS, EXTRA_NATIVE_TYPES
     from sr_hrms.services.native_transactions import CONFIG
     return sorted(set(frappe.get_all('DocType', filters={'module': 'SR HRMS'}, pluck='name'))
-                  | set(MASTERS) | set(EXTRA_NATIVE_TYPES) | set(CONFIG) | {'Employee'})
+                  | set(MASTERS) | set(EXTRA_NATIVE_TYPES) | set(CONFIG) | {'Employee', 'Company', 'Email Account'})
 
 
 def install():
@@ -21,13 +20,6 @@ def install():
     for dt in managed_types():
         meta = frappe.get_meta(dt)
         if meta.istable:
-            continue
-        if dt in ADMINISTRATION:
-            # HR may select company references, but cannot administer these settings.
-            for action in ACTIONS:
-                if action not in ("read", "select"):
-                    update_permission_property(dt, "HR HRO", 0, action, 0, validate=False)
-            frappe.clear_cache(doctype=dt)
             continue
         # Workflow-only documents deliberately expose mutations through audited services.
         admin = [p for p in meta.permissions if p.role == 'Admin HRO' and not p.permlevel]

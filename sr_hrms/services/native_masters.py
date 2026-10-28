@@ -1,3 +1,4 @@
+from sr_hrms.single_company import can_manage_operational_document
 """Application rules supplement, rather than replace, standard controllers."""
 import frappe
 from sr_hrms.setup.native_master_schema import LABELS
@@ -55,6 +56,5 @@ def _shift_policy(doc):
 
 
 def on_trash(doc, method=None):
-    from sr_hrms.single_company import is_admin
-    if not is_admin():
+    if not can_manage_operational_document(doc):
         frappe.throw("Disable company masters instead of deleting them.", frappe.PermissionError)

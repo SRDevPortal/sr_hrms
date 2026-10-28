@@ -123,7 +123,12 @@ class TestSingleCompany(FrappeTestCase):
             boot_session(boot)
             self.assertEqual(boot.hro_company, doc.name)
             self.assertEqual(boot.hro_company_name, display_name)
-        for role in ('HR HRO', 'Employee HRO'):
+        frappe.set_user(self.users['HR HRO'])
+        doc = employee_gateway.get_doc('Company', self.fixture.company.name)
+        doc.company_name = 'HR updated display name'
+        doc.save()
+        self.assertEqual(doc.name, self.fixture.company.name)
+        for role in ('Employee HRO',):
             frappe.set_user(self.users[role])
             doc = employee_gateway.get_doc('Company', self.fixture.company.name)
             doc.company_name = 'Unauthorized rename'
@@ -164,9 +169,10 @@ class TestSingleCompany(FrappeTestCase):
         with self.assertRaises(frappe.ValidationError):
             save_user(self.users['Admin HRO'],'Admin HRO','Employee HRO')
 
-    def test_hr_cannot_edit_company_profile_but_admin_can(self):
+    def test_hr_and_admin_can_edit_configured_company_profile(self):
         frappe.set_user(self.users['HR HRO'])
-        self.assertFalse(employee_gateway.has_permission('Company','write',doc=self.fixture.company))
+        self.assertTrue(employee_gateway.has_permission('Company','write',doc=self.fixture.company))
+        self.assertFalse(employee_gateway.has_permission('Company','write',doc=self.foreign_company))
         frappe.set_user(self.users['Admin HRO'])
         self.assertTrue(employee_gateway.has_permission('Company','write',doc=self.fixture.company))
 

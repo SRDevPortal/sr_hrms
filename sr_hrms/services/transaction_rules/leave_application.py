@@ -1,4 +1,4 @@
-from sr_hrms.single_company import is_admin
+from sr_hrms.single_company import can_manage_operational_document
 import frappe
 from sr_hrms.services import employee_gateway
 import json
@@ -102,7 +102,7 @@ class Rules(Document):
         self._validate_immutability()
 
     def on_trash(self):
-        if not is_admin():
+        if not can_manage_operational_document(self):
             frappe.throw(_("Leave Applications cannot be deleted."), frappe.PermissionError)
 
     def _validate_overlap(self):

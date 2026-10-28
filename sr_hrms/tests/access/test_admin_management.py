@@ -5,6 +5,25 @@ from sr_hrms.tests.shared.factories import create_company, create_user, assign_c
 
 
 class TestAdminManagement(FrappeTestCase):
+    def test_hr_can_delete_unlinked_operational_master(self):
+        frappe.set_user('Administrator')
+        company = create_company('HR delete parity')
+        user = create_user('HR HRO')
+        assign_company(user, company)
+        frappe.conf.hro_company = company.name
+        doc = frappe.get_doc(dict(doctype='Designation',company=company.name,designation_name='Disposable role')).insert()
+        frappe.set_user(user.name)
+        doc.delete()
+        self.assertFalse(frappe.db.exists('Designation',doc.name))
+
+    def test_hr_settings_access_without_user_administration(self):
+        for dt in ('Company','Email Account','Joining Settings','HR Email Settings'):
+            rows=[p for p in frappe.get_meta(dt).permissions if p.role=='HR HRO' and not p.permlevel]
+            self.assertTrue(any(p.read for p in rows),dt)
+            self.assertTrue(any(p.write for p in rows),dt)
+        rows=[p for p in frappe.get_meta('User').permissions if p.role=='HR HRO' and not p.permlevel]
+        self.assertFalse(any(p.create or p.write for p in rows))
+
     def test_admin_management_permissions_respect_workflow_boundaries(self):
         # Operational CRUD is intentional; audited workflow records are not
         # unrestricted documents, and singleton settings cannot be deleted.

@@ -1,4 +1,4 @@
-from sr_hrms.single_company import is_admin
+from sr_hrms.single_company import can_manage_operational_document
 import json
 
 import frappe
@@ -221,7 +221,7 @@ class Rules(Document):
         self.save(ignore_permissions=True)
 
     def on_trash(self):
-        if not is_admin():
+        if not can_manage_operational_document(self):
             frappe.throw(
                 _("Salary Structure Assignments cannot be deleted; mark them Inactive instead."),
                 frappe.PermissionError,

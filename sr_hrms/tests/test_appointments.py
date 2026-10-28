@@ -38,6 +38,22 @@ class AppointmentTests(unittest.TestCase):
         with self.assertRaises(frappe.ValidationError):a.save_draft(self.employee.name,self.template['name'],{},c['name'],c['revision'])
         with self.assertRaises(frappe.ValidationError):self.act(c,'cancel',reason='No')
 
+    def test_acknowledgement_evidence_requires_completion_and_permission(self):
+        c=self.issued()
+        with self.assertRaises(frappe.ValidationError):a.acknowledgement_evidence(c['name'])
+        frappe.set_user(self.user)
+        c=self.act(c,'acknowledge',signature='Synthetic Employee',consent=1)
+        evidence=a.acknowledgement_evidence(c['name'])
+        self.assertEqual(evidence['document_hash'],c['hash'])
+        self.assertEqual(evidence['employee_signature']['user'],self.user)
+        self.assertTrue(evidence['employee_signature']['consent'])
+        self.assertEqual(json.loads(frappe.local.response.filecontent)['reference'],c['name'])
+        for user in (self.other,'Guest'):
+            frappe.set_user(user)
+            with self.assertRaises(frappe.PermissionError):a.acknowledgement_evidence(c['name'])
+        frappe.set_user('Administrator')
+        self.assertEqual(a.acknowledgement_evidence(c['name'])['status'],'Completed')
+
     def test_own_records_only_and_hr_drafts_hidden(self):
         draft=self.draft();issued=self.issued()
         frappe.set_user(self.user)

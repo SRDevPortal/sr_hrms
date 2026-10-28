@@ -448,7 +448,7 @@ def act(name, revision, action, signature=None, consent=0, reason=None):
         recipient = frappe.db.get_value('Employee',doc.employee,'user_id')
         if not recipient or not frappe.db.get_value('User',recipient,'enabled'):
             frappe.throw('Link an enabled login account to this Employee before issuing.')
-        d.update(company_signature=dict(name=clean(signature,'Signature',limit=200),user=frappe.session.user,at=now(),consent=f'I approve these terms and authorize issuing this {label}.'),recipient=recipient,expires=str(add_days(today(),t['expiry_days'])))
+        d.update(company_signature=dict(name=clean(signature,'Signature',limit=200),user=frappe.session.user,at=now(),document_hash=d['hash'],consent=f'I approve these terms and authorize issuing this {label}.'),recipient=recipient,expires=str(add_days(today(),t['expiry_days'])))
         doc.status = 'Awaiting Employee'
         if t.get('email_notifications'):
             queue_invitation(doc,d)
@@ -471,6 +471,27 @@ def act(name, revision, action, signature=None, consent=0, reason=None):
     else:
         frappe.throw('This action is not available in the current state.')
     return persist(doc,d,action.title())
+
+
+@frappe.whitelist()
+def acknowledgement_evidence(name):
+    """Downloadable, permission-scoped record of this exact letter's consent."""
+    doc = load(name)
+    d = data(doc)
+    if doc.status != 'Completed':
+        frappe.throw('Evidence is available after both parties acknowledge the letter.')
+    employee_signature = d.get('employee_signature') or {}
+    if not d.get('company_signature') or employee_signature.get('document_hash') != d.get('hash'):
+        frappe.throw('Acknowledgement evidence is incomplete. Contact HR.')
+    result = dict(reference=doc.name, status=doc.status, company=doc.company,
+        employee=doc.employee, method='Authenticated login, explicit consent and typed acknowledgement',
+        document_hash=d['hash'], company_signature=d['company_signature'],
+        employee_signature=employee_signature, history=d.get('history', []),
+        note='Basic electronic acknowledgement; not an external provider digital-signature certificate.')
+    frappe.local.response.filename = 'acknowledgement-' + doc.name + '.json'
+    frappe.local.response.filecontent = json.dumps(result, indent=2).encode('utf-8')
+    frappe.local.response.type = 'download'
+    return result
 
 
 def legacy_html(doc):

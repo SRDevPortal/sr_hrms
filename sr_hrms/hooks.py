@@ -334,3 +334,5 @@ after_migrate.append("sr_hrms.setup.staff_operational_permissions.install")
 # Empty-site dropdown defaults; existing company policy choices remain untouched.
 after_install.append("sr_hrms.setup.absence_defaults.install")
 after_migrate.append("sr_hrms.setup.absence_defaults.install")
+
+scheduler_events.setdefault('hourly', []).append('sr_hrms.services.employee_requests.apply_due_transfers')

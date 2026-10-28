@@ -25,6 +25,52 @@ class EmployeeRequestTests(unittest.TestCase):
         self.assertEqual(doc['details']['balance'],'700.00')
         doc=self.action(doc,'repay',reference='TEST-2',date=today(),amount=700)
         self.assertEqual(doc['status'],'Closed')
+
+    def test_scheduler_applies_due_transfer_once_and_restores_user(self):
+        doc=self.approve(self.transfer())
+        frappe.set_user(self.user)
+        r.apply_due_transfers()
+        self.assertEqual(frappe.session.user,self.user)
+        result=r.get(doc['name'])
+        self.assertEqual(result['status'],'Completed')
+        self.emp.reload();self.assertEqual(self.emp.department,result['details']['to_department'])
+        r.apply_due_transfers()
+        self.assertEqual(r.get(doc['name'])['revision'],result['revision'])
+
+    def test_scheduler_skips_future_and_unapproved(self):
+        doc=self.transfer();r.apply_due_transfers()
+        self.assertEqual(r.get(doc['name'])['status'],'Pending TL')
+        self.action(doc,'cancel')
+        doc=self.approve(self.transfer(add_days(today(),2)));r.apply_due_transfers()
+        self.assertEqual(r.get(doc['name'])['status'],'Approved')
+
+    def test_scheduler_conflict_is_visible_and_not_retried_endlessly(self):
+        doc=self.approve(self.transfer());self.emp.db_set('department',None)
+        r.apply_due_transfers();result=r.get(doc['name'])
+        self.assertEqual(result['status'],'Approved')
+        self.assertTrue(result['details']['application_error'])
+        r.apply_due_transfers();self.assertEqual(r.get(doc['name'])['revision'],result['revision'])
+        self.emp.db_set('department',doc['details']['from_department'])
+        result=self.action(result,'apply')
+        self.assertEqual(result['status'],'Completed')
+        self.assertNotIn('application_error',result['details'])
+
+    def test_scheduler_rolls_back_employee_when_persistence_fails(self):
+        from unittest.mock import patch
+        doc=self.approve(self.transfer());original=self.emp.department
+        with patch.object(r,'persist',side_effect=RuntimeError('Synthetic persistence failure')):
+            r.apply_due_transfers()
+        self.emp.reload();self.assertEqual(self.emp.department,original)
+        result=r.get(doc['name']);self.assertEqual(result['status'],'Approved')
+        self.assertTrue(result['details']['application_error'])
+
+    def test_scheduler_skips_cancelled_and_blocks_inactive_employee(self):
+        doc=self.approve(self.transfer());self.action(doc,'cancel');r.apply_due_transfers()
+        self.assertEqual(r.get(doc['name'])['status'],'Cancelled')
+        doc=self.approve(self.transfer());self.emp.db_set('status','Left')
+        r.apply_due_transfers();result=r.get(doc['name'])
+        self.assertEqual(result['status'],'Approved')
+        self.assertTrue(result['details']['application_error'])
     def test_authorization_and_stale_revision(self):
         doc=self.loan()
         for user in [self.fixture.other,'Guest']:

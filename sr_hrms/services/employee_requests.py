@@ -188,6 +188,7 @@ def persist(doc,d,event,note):
 
 
 def apply_transfer(doc,d):
+    frappe.db.sql('select name from tabEmployee where name=%s for update', doc.employee)
     emp=employee(doc.employee)
     if emp.status!='Active':frappe.throw('Employee is no longer active.')
     if getdate(doc.effective_date)>getdate(today()):frappe.throw('The transfer effective date has not arrived.')
@@ -196,6 +197,38 @@ def apply_transfer(doc,d):
     if not frappe.db.exists('Designation',d['to_designation']):frappe.throw('Destination designation is no longer available.')
     emp.department=d['to_department'];emp.designation=d['to_designation'];emp.save(ignore_permissions=True)
     doc.status='Completed';d['applied_at']=now();d['applied_by']=frappe.session.user
+    d.pop('application_error', None)
+
+
+def apply_due_transfers():
+    """Hourly catch-up; each request is atomic and rechecked under lock."""
+    if not company():return
+    previous_user = frappe.session.user
+    try:
+        frappe.set_user('Administrator')
+        names = frappe.get_all(REQUEST, filters=dict(company=company(), kind='Department Transfer',
+            status='Approved', effective_date=['<=', today()]), pluck='name')
+        for name in names:
+            frappe.db.savepoint('scheduled_transfer')
+            try:
+                lock()
+                doc = frappe.get_doc(REQUEST, name, for_update=True)
+                if doc.status != 'Approved' or getdate(doc.effective_date)>getdate(today()):continue
+                d = json.loads(doc.details)
+                if d.get('application_error'):continue
+                apply_transfer(doc,d)
+                persist(doc,d,'Automatically applied','Effective date reached; applied by scheduler.')
+            except Exception:
+                frappe.db.rollback(save_point='scheduled_transfer')
+                doc = frappe.get_doc(REQUEST, name, for_update=True)
+                d = json.loads(doc.details)
+                d['application_error'] = 'Automatic application failed. HR must review the employee, destination and error log, then retry Apply or cancel.'
+                d.setdefault('history', []).append(dict(event='Automatic application blocked',
+                    note=d['application_error'],actor='Administrator',at=now()))
+                doc.details=json.dumps(d);doc.revision=cint(doc.revision)+1;save(doc)
+                frappe.log_error(title='Scheduled employee transfer failed', message=frappe.get_traceback())
+    finally:
+        frappe.set_user(previous_user)
 
 
 @frappe.whitelist(methods=['POST'])

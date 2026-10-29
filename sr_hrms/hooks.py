@@ -60,6 +60,7 @@ after_migrate = ["sr_hrms.install.after_migrate", "sr_hrms.setup.hrms_navigation
 before_tests = "sr_hrms.single_company.prepare_legacy_regression_tests"
 after_install.append('sr_hrms.setup.admin_email_permissions.install')
 after_migrate.append('sr_hrms.setup.admin_email_permissions.install')
+after_migrate.append('sr_hrms.setup.email_queue_schedule.install')
 
 after_install.append('sr_hrms.setup.staff_user_permissions.install')
 

@@ -43,4 +43,6 @@ class ExitCompletionE2ETests(FrappeTestCase):
             self.assertEqual(employee_gateway.get_doc('Employee HRO',source.employee.name).status,'Exited')
             doc=e.act(doc['name'],doc['revision'],'issue_letter',dict(note='Reviewed synthetic letter',signature='Synthetic HR',consent=1))
             self.assertEqual(doc['exit_completion']['letter_status'],'Issued')
+            from sr_hrms.services.profile_documents import overview
+            self.assertTrue(any(row['label']=='Relieving Letter' for row in overview(source.employee.name)['letters']))
             mail.assert_not_called()

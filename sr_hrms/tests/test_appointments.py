@@ -124,6 +124,8 @@ class AppointmentTests(unittest.TestCase):
     def test_complete_and_immutable_with_exact_version_hash(self):
         c=self.issued();h=c['hash']
         frappe.set_user(self.user)
+        from sr_hrms.services.profile_documents import overview
+        self.assertTrue(any(c['name'] in row['url'] for row in overview(self.employee.name)['letters']))
         c=self.act(c,'acknowledge',signature='Synthetic Employee',consent=1)
         self.assertEqual(c['status'],'Completed');self.assertEqual(c['employee_signature']['document_hash'],h)
         with self.assertRaises(frappe.ValidationError):self.act(c,'acknowledge',signature='Again',consent=1)

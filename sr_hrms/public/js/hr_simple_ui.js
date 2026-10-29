@@ -145,7 +145,10 @@
     for (const [heading, description, items] of sections) {
       const section = $('<section class="bp-people-section"><header></header><div class="hr-simple-task-grid"></div></section>');
       section.find('header').append($('<h3></h3>').text(__(heading)), $('<p></p>').text(__(description)));
-      items.forEach(item => section.find('.hr-simple-task-grid').append(taskCard(typeof item === 'number' ? links[item] : item)));
+      items.forEach(item => {
+        const task = typeof item === 'number' ? links[item] : item;
+        if (sr_hrms.can_show_task(task[2])) section.find('.hr-simple-task-grid').append(taskCard(task));
+      });
       panel.append(section);
     }
   }

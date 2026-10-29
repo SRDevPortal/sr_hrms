@@ -85,6 +85,33 @@ class TestEmployeeProfileChangeRequest(FrappeTestCase):
                 }
             ).insert()
 
+    def test_private_evidence_survives_employee_submit_and_hr_review(self):
+        from frappe.utils.file_manager import save_file
+        from pathlib import Path
+        frappe.set_user(self.employee_user.name)
+        evidence = save_file('audit-proof.txt', frappe.generate_hash(length=32).encode(),
+                             None, None, is_private=1)
+        try:
+            request = employee_gateway.get_doc(dict(doctype='Employee Profile Change Request',
+                employee=self.employee.name, change_category='Legal Identity',
+                requested_change='Correct surname', reason='Verified supporting evidence',
+                supporting_document=evidence.file_url)).insert()
+            request.submit_for_review()
+            frappe.set_user(self.manager.name)
+            request.reload()
+            request.approve('Private evidence verified')
+            self.assertEqual(request.status, 'Approved')
+        finally:
+            Path(evidence.get_full_path()).unlink(missing_ok=True)
+
+    def test_fake_private_path_is_rejected_on_insert(self):
+        frappe.set_user(self.employee_user.name)
+        with self.assertRaises(frappe.ValidationError):
+            employee_gateway.get_doc(dict(doctype='Employee Profile Change Request',
+                employee=self.employee.name, change_category='Legal Identity',
+                requested_change='Correct surname', reason='Invalid evidence probe',
+                supporting_document='/private/files/nonexistent-audit-proof.pdf')).insert()
+
     def test_direct_application_rejects_old_wrong_employee_and_requester(self):
         old_version = employee_gateway.get_doc(dict(doctype="Version", ref_doctype="Employee HRO",
             docname=self.employee.name, data="{}")).insert(ignore_permissions=True)

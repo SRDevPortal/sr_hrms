@@ -37,7 +37,7 @@
 
         const route = Object.keys(workspaceKeys).find(r=>workspaceKeys[r]===key);
 
-        return `<details data-section="${key}"><summary><span class="bp-nav-icon" aria-hidden="true">${symbols[key]}</span>${title}<span class="bp-chevron" aria-hidden="true">⌄</span></summary><div>${link('Overview',route)}${tasks[key][2].map(([label,,r])=>link(label,r)).join('')}</div></details>`;
+        return `<details data-section="${key}"><summary><span class="bp-nav-icon" aria-hidden="true">${symbols[key]}</span>${title}<span class="bp-chevron" aria-hidden="true">⌄</span></summary><div>${link('Overview',route)}${tasks[key][2].filter(([, ,r])=>sr_hrms.can_show_task(r)).map(([label,,r])=>link(label,r)).join('')}</div></details>`;
 
       }).join('') : [
 

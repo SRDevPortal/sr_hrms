@@ -1,4 +1,5 @@
 from __future__ import annotations
+from pathlib import Path
 from sr_hrms.single_company import can_manage_operational_document
 from sr_hrms.single_company import is_admin
 
@@ -84,15 +85,35 @@ class EmployeeProfileChangeRequest(Document):
             frappe.throw(_("Request details cannot be changed after submission."))
 
     def _validate_supporting_document(self):
+        # HR must be able to reject legacy requests whose evidence is missing.
+        # Status transitions and reviewer permissions are checked separately.
+        if self.status == 'Rejected':
+            return
         if self.change_category == "Legal Identity" and not self.supporting_document:
             frappe.throw(_("A private supporting document is required for Legal Identity changes."))
         if not self.supporting_document:
             return
-        if str(self.supporting_document).startswith("/private/files/"):
-            return
-        is_private = employee_gateway.get_value("File", {"file_url": self.supporting_document}, "is_private")
-        if not is_private:
-            frappe.throw(_("Supporting documents must be uploaded as private files."))
+        files = frappe.get_all('File', filters={'file_url': self.supporting_document, 'is_private': 1},
+                               pluck='name')
+        for name in files:
+            evidence = frappe.get_doc('File', name)
+            if not frappe.has_permission('File', 'read', doc=evidence, user=self.requested_by):
+                continue
+            parent_type, parent_name = evidence.attached_to_doctype, evidence.attached_to_name
+            associated = (
+                (parent_type == 'Employee' and parent_name == self.employee)
+                or (parent_type == self.doctype and parent_name == self.name)
+                or (not parent_name and evidence.owner == self.requested_by)
+                or (parent_type == 'Joining Application' and parent_name
+                    and frappe.db.get_value('Joining Application', parent_name, 'employee') == self.employee)
+            )
+            if not associated or not str(evidence.file_url).startswith('/private/files/'):
+                continue
+            private_root = Path(frappe.get_site_path('private', 'files')).resolve()
+            file_path = Path(evidence.get_full_path()).resolve()
+            if file_path.is_relative_to(private_root) and file_path.is_file():
+                return
+        frappe.throw(_('Upload an existing private supporting file belonging to this employee or request.'))
 
     @frappe.whitelist(methods=["POST"])
     def submit_for_review(self):

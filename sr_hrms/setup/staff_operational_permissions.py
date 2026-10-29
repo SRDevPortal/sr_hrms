@@ -32,6 +32,10 @@ def install():
             # Evidence is exposed only through its company's authorized application.
             values = dict.fromkeys(ACTIONS, 0)
         values['if_owner'] = 0
+        if dt in {'Leave Policy Assignment', 'Leave Allocation'}:
+            # Managed Active records are inserted with docstatus=1. Create/write
+            # alone advertises a usable form but fails Frappe's submit check.
+            values['submit'] = int(bool(values.get('create') and values.get('write')))
         if not frappe.db.exists('Custom DocPerm', {'parent': dt}):
             for row in frappe.get_all('DocPerm', filters={'parent': dt}, fields=['*']):
                 _permission(dt, row)

@@ -332,6 +332,7 @@ def render(template, values):
 @frappe.whitelist()
 def save_draft(employee, template, values, name=None, revision=None):
     require_hr()
+    frappe.get_doc('Company', company(), for_update=True)
     if name and revision is None:
         frappe.throw('Refresh this draft before saving.')
     defaults = employee_defaults(employee)
@@ -354,6 +355,16 @@ def save_draft(employee, template, values, name=None, revision=None):
     branding=letterheads.snapshot(v.get('letter_head')) if v.get('letter_head') else t.get('letterhead_snapshot')
     from sr_hrms.services.appointment_salary import resolve
     d = dict(values=vals, template_snapshot=t, letterhead_snapshot=branding, body=body, policies=policies, salary_breakup=resolve(v,t), missing=missing, history=old.get('history',[]))
+    from sr_hrms.services.appointment_employee import snapshot
+    d['employee_profile_baseline'] = snapshot(frappe.get_doc('Employee', employee))
+    if not name:
+        # Company lock serializes simultaneous clicks/retries. Reuse only an
+        # identical open draft; different terms remain separate revisions.
+        for row in frappe.get_all(LETTER, filters={'company':company(), 'employee':employee,
+                'template':template, 'status':'Draft'}, fields=['name', 'details']):
+            previous = json.loads(row.details or '{}')
+            if all(previous.get(key) == value for key, value in d.items() if key != 'history'):
+                return get(row.name)
     return persist(doc,d,'Draft saved')
 
 
@@ -435,6 +446,9 @@ def resend_invitation(name,revision):
 def act(name, revision, action, signature=None, consent=0, reason=None):
     if revision is None:
         frappe.throw('Refresh this letter before continuing.')
+    if action == 'approve':
+        require_hr()
+        frappe.get_doc('Company', company(), for_update=True)
     doc = load(name,revision)
     d = data(doc)
     t = d['template_snapshot']
@@ -474,8 +488,16 @@ def act(name, revision, action, signature=None, consent=0, reason=None):
             frappe.throw('Link an enabled login account to this Employee before issuing.')
         d.update(company_signature=dict(name=clean(signature,'Signature',limit=200),user=frappe.session.user,at=now(),document_hash=d['hash'],consent=f'I approve these terms and authorize issuing this {label}.'),recipient=recipient,expires=str(add_days(today(),t['expiry_days'])))
         doc.status = 'Awaiting Employee'
-        if t.get('email_notifications'):
-            queue_invitation(doc,d)
+        from sr_hrms.services.appointment_employee import apply as apply_employee_terms
+        frappe.db.savepoint('appointment_issue')
+        try:
+            apply_employee_terms(doc, d)
+            if t.get('email_notifications'):
+                queue_invitation(doc,d)
+            return persist(doc,d,action.title())
+        except Exception:
+            frappe.db.rollback(save_point='appointment_issue')
+            raise
     elif action in ('acknowledge','decline') and doc.status == 'Awaiting Employee':
         if frappe.session.user != d.get('recipient'):
             frappe.throw('Only the intended employee can respond.',frappe.PermissionError)

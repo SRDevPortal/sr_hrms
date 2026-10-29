@@ -15,10 +15,13 @@ class AppointmentTests(unittest.TestCase):
         self.employee=self.fixture.employee
         self.user=self.fixture.user
         self.other=self.fixture.other
+        self.designation=frappe.get_doc(dict(doctype='Designation',
+            designation_name='Appointment Engineer '+frappe.generate_hash(length=8),
+            company=self.employee.company)).insert(ignore_permissions=True)
         self.template=a.save_template(dict(title='Synthetic appointment',body='Dear {{employee_name}},\n\nYour appointment as {{designation}} begins {{joining_date}}.\n\nCompensation: {{salary}}.\n\nWelcome to {{company}}.',company_address='Synthetic office\nNew Delhi',signatory='Administrator',signatory_title='Authorized Signatory',accent_color='#166b65',expiry_days=30,approved_wording=1))
 
     def draft(self,**values):
-        v=dict(salary='INR 50,000 per month',designation='Software Engineer',joining_date=today(),issue_date=today())
+        v=dict(salary='INR 50,000 per month',designation=self.designation.designation_name,joining_date=today(),issue_date=today())
         v.update(values)
         return a.save_draft(self.employee.name,self.template['name'],v)
 
@@ -27,6 +30,74 @@ class AppointmentTests(unittest.TestCase):
 
     def issued(self):
         return self.act(self.act(self.draft(),'submit'),'approve',signature='Test Signatory',consent=1)
+
+    def test_issued_terms_update_existing_employee_only(self):
+        before=self.employee.reload().as_dict()
+        count=frappe.db.count('Employee')
+        branch=frappe.get_doc(dict(doctype='Branch', branch='Appointment '+frappe.generate_hash(length=8), company=self.employee.company)).insert(ignore_permissions=True)
+        draft=self.draft(work_location=branch.branch,joining_date=add_days(today(),1))
+        self.assertEqual(self.employee.reload().designation,before.designation)
+        pending=self.act(draft,'submit')
+        self.assertEqual(self.employee.reload().designation,before.designation)
+        issued=self.act(pending,'approve',signature='HR',consent=1)
+        self.employee.reload()
+        self.assertEqual(self.employee.designation,self.designation.name)
+        self.assertEqual(self.employee.branch,branch.name)
+        self.assertEqual(str(self.employee.date_of_joining),str(add_days(today(),1)))
+        for key in ('name','user_id','status','custom_sr_status'):
+            self.assertEqual(self.employee.get(key),before.get(key))
+        self.assertEqual(frappe.db.count('Employee'),count)
+        with self.assertRaises(frappe.ValidationError):
+            self.act(pending,'approve',signature='HR',consent=1)
+        self.assertEqual(a.get(issued['name'])['status'],'Awaiting Employee')
+
+    def test_identical_draft_retry_reuses_letter(self):
+        first=self.draft()
+        self.assertEqual(self.draft()['name'],first['name'])
+        self.assertNotEqual(self.draft(salary='INR 60,000')['name'],first['name'])
+
+    def test_stale_profile_and_invalid_master_block_issue(self):
+        pending=self.act(self.draft(),'submit')
+        frappe.db.set_value('Employee',self.employee.name,'designation',None)
+        with self.assertRaises(frappe.ValidationError):
+            self.act(pending,'approve',signature='HR',consent=1)
+        self.assertFalse(self.employee.reload().designation)
+        invalid=self.act(self.draft(work_location='Missing branch'),'submit')
+        with self.assertRaises(frappe.ValidationError):
+            self.act(invalid,'approve',signature='HR',consent=1)
+        self.assertFalse(self.employee.reload().designation)
+        self.assertEqual(a.get(invalid['name'])['status'],'Pending Approval')
+
+    def test_letter_of_intent_does_not_change_employee(self):
+        before=self.employee.reload().as_dict()
+        self.template=a.save_template(dict(self.template,letter_kind='Letter of Intent'),self.template['name'],self.template['revision'])
+        self.issued()
+        self.assertEqual(self.employee.reload().designation,before.designation)
+
+    def test_blank_optional_term_preserves_employee(self):
+        before=self.employee.reload().department
+        draft=self.act(self.draft(department=''),'submit')
+        self.act(draft,'approve',signature='HR',consent=1)
+        self.assertEqual(self.employee.reload().department,before)
+
+    def test_joining_conversion_blocks_existing_contact_emails(self):
+        from sr_hrms.services import joining
+        application=self.fixture.fixture.application
+        doc=frappe.get_doc(joining.APP,application)
+        doc.status='Approved'
+        doc.employee=None
+        joining.save(doc,'Synthetic duplicate conversion fixture')
+        count=frappe.db.count('Employee')
+        for field in ('personal_email','company_email','custom_sr_login_email','user_id'):
+            with self.subTest(field=field):
+                email='duplicate-'+frappe.generate_hash(length=8)+'@example.invalid'
+                frappe.db.set_value('Employee',self.employee.name,field,email)
+                doc.email=email
+                joining.save(doc,'Synthetic contact collision')
+                self.assertIn(self.employee.name,[row.name for row in joining.conversion_preview(doc.name)['matches']])
+                with self.assertRaises(frappe.ValidationError):
+                    joining.convert(doc.name,doc.revision,employee_code='DUP-'+frappe.generate_hash(length=8))
+                self.assertEqual(frappe.db.count('Employee'),count)
 
     def test_salary_annexure_snapshot_and_signing_hash(self):
         salary=dict(currency='INR',rows=[dict(group='Earnings',label='Basic',monthly=50000)])
@@ -77,7 +148,7 @@ class AppointmentTests(unittest.TestCase):
         self.assertEqual(a.acknowledgement_evidence(c['name'])['status'],'Completed')
 
     def test_own_records_only_and_hr_drafts_hidden(self):
-        draft=self.draft();issued=self.issued()
+        draft=self.draft(salary='INR 51,000 per month');issued=self.issued()
         frappe.set_user(self.user)
         with self.assertRaises(frappe.PermissionError):a.get(draft['name'])
         self.assertEqual([r['name'] for r in a.overview()['letters']],[issued['name']])
@@ -171,17 +242,21 @@ class AppointmentTests(unittest.TestCase):
             with self.assertRaises(frappe.PermissionError):a.employee_defaults(self.employee.name)
 
     def test_queue_failure_does_not_issue_letter(self):
+        before=self.employee.reload().designation
         t=dict(self.template,email_notifications=1);a.save_template(t,t['name'],t['revision'])
         c=self.act(self.draft(),'submit')
         with patch.object(frappe,'sendmail',side_effect=RuntimeError('Queue unavailable')):
             with self.assertRaises(RuntimeError):self.act(c,'approve',signature='Test',consent=1)
         self.assertEqual(a.get(c['name'])['status'],'Pending Approval')
+        self.assertEqual(self.employee.reload().designation,before)
 
     def test_policy_placeholders_and_frozen_policy_acknowledgement(self):
         t=dict(self.template,policies='Policy for {{work_location}}\nKeep confidential records secure.')
         self.template=a.save_template(t,t['name'],t['revision'])
         c=self.draft(work_location='')
         self.assertIn('work_location',c['missing'])
+        if not frappe.db.exists('Branch', {'company':self.employee.company,'branch':'Delhi'}):
+            frappe.get_doc(dict(doctype='Branch',branch='Delhi',company=self.employee.company)).insert(ignore_permissions=True)
         c=self.draft(work_location='Delhi');c=self.act(self.act(c,'submit'),'approve',signature='Test',consent=1)
         self.assertIn('Policy for Delhi',a.preview(c['name']))
         self.assertIn('page-break-before:always',a.preview(c['name']))

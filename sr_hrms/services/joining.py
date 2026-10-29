@@ -632,7 +632,9 @@ def conversion_preview(name):
     doc = application(name)
     require_hr()
     data = parse(doc.details, {})
-    matches = frappe.get_all('Employee', or_filters={'personal_email':doc.email, 'employee_name':doc.candidate_name},
+    contacts = {field:doc.email.strip().lower() for field in
+        ('personal_email', 'company_email', 'custom_sr_login_email', 'user_id')}
+    matches = frappe.get_all('Employee', or_filters=dict(contacts, employee_name=doc.candidate_name),
         filters={'company':doc.company}, fields=['name','employee_name','personal_email','status'], limit=20)
     return dict(details=data, matches=matches, note='Existing employee links preserve all existing fields. Create leaves login disabled and status Pending Onboarding.')
 
@@ -655,7 +657,11 @@ def convert(name, revision, employee_code=None, existing_employee=None):
     else:
         if not employee_code or not str(employee_code).strip():
             frappe.throw('Enter a unique employee code.')
-        if frappe.db.exists('Employee', {'company':doc.company,'personal_email':doc.email}):
+        existing_contacts = frappe.get_all('Employee', filters={'company':doc.company},
+            or_filters={field:doc.email.strip().lower() for field in
+                ('personal_email', 'company_email', 'custom_sr_login_email', 'user_id')},
+            pluck='name', limit_page_length=1)
+        if existing_contacts:
             frappe.throw('An employee uses this email. Review and link the existing employee.')
         from sr_hrms.services import employee_gateway
         data = clean_details(parse(doc.details, {}))

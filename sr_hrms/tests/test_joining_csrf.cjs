@@ -7,7 +7,7 @@ async function check(csrf, rejected = false) {
   const handlers = {}, calls = [], message = {};
   const button = {addEventListener: (_, fn) => { handlers.send = fn; }};
   const content = {innerHTML: '', querySelector: selector => selector === '#request-code' ? button : {}};
-  const root = {classList: {add() {}, remove() {}}, querySelector: selector => selector === '#join-content' ? content : message};
+  const root = {classList: {add() {}, remove() {}}, setAttribute() {}, removeAttribute() {}, querySelectorAll:()=>[], querySelector: selector => selector === '#join-content' ? content : message};
   const context = {
     document: {querySelector: selector => selector === '#joining-portal' ? root : {content: csrf}},
     location: {hash: '#synthetic-invitation', pathname: '/join'}, history: {replaceState() {}},

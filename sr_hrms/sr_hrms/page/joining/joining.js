@@ -3,11 +3,40 @@ frappe.pages['joining'].on_page_load = function(wrapper) {
   frappe.require('/assets/sr_hrms/css/joining.css');
   const host = $('<div class="joining-shell"></div>').appendTo(page.main);
   const esc = v => frappe.utils.escape_html(String(v ?? ''));
-  let overview, app, offset=0, query='', selectedStatus='', generation=0;
+  let overview, app, offset=0, query='', selectedStatus='', generation=0, busy=false;
   const previewURLs=new Set();
   function clearPreviews(){previewURLs.forEach(url=>URL.revokeObjectURL(url));previewURLs.clear();}
   const call = async (method,args={}) => (await frappe.call({method:'sr_hrms.services.joining.'+method,args})).message;
-  const run = async action => {host.addClass('busy');try {await action();}finally{host.removeClass('busy');}};
+  const run = async action => {
+    if(busy)return;
+    busy=true;host.addClass('busy').attr('aria-busy','true');
+    const controls=host.find('button,input,select,textarea').toArray().map(el=>[el,el.disabled]);
+    controls.forEach(([el])=>el.disabled=true);
+    try {await action();}finally{
+      controls.forEach(([el,disabled])=>{if(el.isConnected)el.disabled=disabled;});
+      busy=false;host.removeClass('busy').removeAttr('aria-busy');
+    }
+  };
+  async function uploadDocument(el) {
+    const file=el.files[0], code=el.dataset.hrUpload;if(!file)return;
+    const item=app.documents.find(d=>d.code===code), card=$(el).closest('.doc');
+    card.find('.upload-feedback').remove();
+    const feedback=$('<p class="notice upload-feedback" role="status"></p>').appendTo(card);
+    try {
+      feedback.text(`Uploading ${file.name} for ${item.label}… Please wait.`);
+      if(file.size>20*1024*1024)throw new Error('File exceeds the 20 MB upload limit.');
+      const content=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(new Error('Could not read this file. Select it again.'));reader.readAsDataURL(file);});
+      const saved=await call('hr_upload',{name:app.name,revision:app.revision,code,filename:file.name,content});
+      const uploaded=saved?.documents?.find(d=>d.code===code);
+      if(uploaded?.status!=='Uploaded'||!uploaded.versions?.length)throw new Error('Upload was not confirmed. Refresh before trying again.');
+      app=saved;detail();
+      const input=host.find('[data-hr-upload]').toArray().find(input=>input.dataset.hrUpload===code);
+      $('<p class="notice success upload-feedback" role="status"></p>').text(`Saved: ${file.name}. Uploaded — awaiting HR verification.`).appendTo($(input).closest('.doc'));
+    } catch(error) {
+      feedback.addClass('error').attr('role','alert').text(`${item.label}: ${error.message||'Upload failed. Check the server message and retry.'} The upload has not been confirmed.`);
+      el.value='';
+    }
+  }
   const btn = (label, action, secondary=true) => `<button class="${secondary?'secondary':''}" data-action="${action}">${label}</button>`;
   async function dashboard() {
     clearPreviews();app=null;const seq=++generation;const result=await call('overview',{start:offset,page_length:25,search:query,status:selectedStatus});if(seq!==generation)return;overview=result;
@@ -29,7 +58,7 @@ frappe.pages['joining'].on_page_load = function(wrapper) {
     host.html(`<div class="eyebrow">Joining application</div><h1>${esc(app.candidate_name)}</h1><p class="muted">${esc(app.email)} · ${esc(app.category)} · Joining ${esc(app.joining_date)}</p><span class="badge">${esc(app.status)}</span><div class="actions">${btn('All applications','refresh')}${editable?btn('Send / resend invitation','send')+btn('Revoke link','revoke'):''}${['Submitted','Resubmitted'].includes(app.status)?btn('Start review','start',false):''}${app.status==='Under Review'?btn('Request corrections','corrections')+btn('Approve application','approve',false):''}${app.status==='Approved'?btn('Withdraw approval','withdraw_approval')+(overview.manage?btn('Create / link Employee','convert',false):''):''}${editable?btn('Reject','reject'):''}${overview.manage&&editable?btn('Assign reviewer','assign'):''}${app.employee?`<a class="button" href="/app/employee/${encodeURIComponent(app.employee)}">Open Employee</a>`:''}</div>${app.feedback?`<div class="notice">Candidate feedback: ${esc(app.feedback)}</div>`:''}<div class="notice">Invitation email: <strong>${esc(app.delivery_status)}</strong>${['Failed','Queue missing'].includes(app.delivery_status)?' ? Ask the email administrator to review the queue before resending.':''}</div><section class="card"><h2>Submitted information</h2><div class="grid">${Object.entries(overview.fields).map(([key,label])=>`<div><strong>${esc(label)}</strong><p>${esc(app.details[key]||'Not provided')}</p></div>`).join('')}</div></section><section class="card"><h2>Document review</h2><p class="muted">Mandatory approval items must be verified before conversion. Joining-day items remain visibly outstanding.</p>${app.documents.map(d=>`<article class="doc"><div class="doc-head"><div><h3>${esc(d.label)}</h3><small>${d.required?'Required':'If applicable'} · ${esc(d.stage)}</small></div><span class="badge ${['Verified','Waived','Not Applicable'].includes(d.status)?'good':''}">${esc(d.status)}</span></div>${d.reason?`<p>Review: ${esc(d.reason)}</p>`:''}${d.candidate_reason?`<div class="notice">Candidate explanation: ${esc(d.candidate_reason)}</div>`:''}${d.verified_by?`<p class="small muted">Reviewed by ${esc(d.verified_by)} · ${esc(d.verified_on)}</p>`:''}<div class="actions">${d.versions.map((v,i)=>`<button class="secondary preview-document" data-code="${d.code}" data-version="${i}" aria-expanded="false">Preview ${i===d.versions.length-1?'latest':'version '+(i+1)}</button><button class="secondary download" data-code="${d.code}" data-version="${i}">Download ${i===d.versions.length-1?'latest':'version '+(i+1)}</button>`).join('')}${['Under Review','Approved','Converted'].includes(app.status)?d.code==='physical_photos'?`<button class="secondary item-action" data-code="${d.code}" data-command="photos">Received ${d.received_count||0}/4 — update</button>`:(app.status==='Under Review'||d.stage==='Joining')?['verify','reject_item',...(overview.manage&&d.waivable?['waive','not_applicable']:[])].map(a=>`<button class="secondary item-action" data-code="${d.code}" data-command="${a}">${({verify:'Verify',reject_item:'Reject evidence',waive:'Waive',not_applicable:'Not applicable'})[a]}</button>`).join(''):'':''}</div>${['Under Review','Approved','Converted'].includes(app.status)&&(app.status==='Under Review'||d.stage==='Joining')&&d.code!=='physical_photos'&&!['Verified','Waived','Not Applicable'].includes(d.status)?`<label class="small">Collect document securely<input type="file" accept=".pdf,.png,.jpg,.jpeg" data-hr-upload="${d.code}"></label>`:''}</article>`).join('')}</section><section class="card"><details><summary>Activity history (${app.events.length} recent events)</summary>${app.events.map(e=>`<p><strong>${esc(e.action)}</strong> · ${esc(e.actor)} · ${esc(String(e.creation).slice(0,16))}${e.reason?`<br>${esc(e.reason)}`:''}</p>`).join('')}</details></section>`);
     bind();
     host.find('.item-action').on('click',function(){const el=this;const fields=el.dataset.command==='photos'?[{fieldname:'value',label:'Physical photographs received (0–4)',fieldtype:'Int',reqd:1}]:el.dataset.command==='verify'?[]:[{fieldname:'reason',label:'Reason / correction instructions',fieldtype:'Small Text',reqd:1}];if(fields.length)frappe.prompt(fields,v=>run(()=>review(el.dataset.command,{code:el.dataset.code,...v})),'Document review');else run(()=>review(el.dataset.command,{code:el.dataset.code}));});
-    host.find('[data-hr-upload]').on('change',function(){const el=this;run(async()=>{const file=el.files[0];if(!file)return;if(file.size>20*1024*1024){frappe.throw('File exceeds upload limit.');return;}const content=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});app=await call('hr_upload',{name:app.name,revision:app.revision,code:el.dataset.hrUpload,filename:file.name,content});detail();});});
+    host.find('[data-hr-upload]').on('change',function(){run(()=>uploadDocument(this));});
     host.find('.preview-document').on('click',async function(){
       const button=this, article=$(button).closest('.doc');
       const existing=article.find('.document-preview');

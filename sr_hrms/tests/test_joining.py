@@ -376,6 +376,12 @@ class JoiningTests(unittest.TestCase):
         with patch.object(j, 'scan_content'):
             self.app = j.upload(session, self.app['revision'], 'aadhaar', 'test.png', base64.b64encode(b'synthetic scan fixture').decode())
         self.assertEqual(next((i for i in self.app['documents'] if i['code'] == 'aadhaar'))['status'], 'Uploaded')
+        refreshed=j.candidate_view(session)
+        item=next(i for i in refreshed['documents'] if i['code']=='aadhaar')
+        self.assertEqual(item['status'],'Uploaded')
+        self.assertEqual(len(item['versions']),1)
+        self.assertTrue(frappe.db.exists('File',item['versions'][0]['file']))
+        self.assertEqual(next(i for i in refreshed['documents'] if i['code']=='pan')['status'],'Missing')
         with self.assertRaises(frappe.PermissionError):
             j.download('another-application', 'aadhaar', session=session)
         doc = frappe.get_doc(j.APP, self.app['name'])

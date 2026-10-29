@@ -4,7 +4,7 @@
   if (!root) return;
   const content = root.querySelector('#join-content'), message = root.querySelector('#join-message');
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let token = location.hash.slice(1), session = '', app = null, step = 0;
+  let token = location.hash.slice(1), session = '', app = null, step = 0, busy = false;
   history.replaceState(null, '', location.pathname);
   const sections = [
     ['Personal details', [['first_name','First name *'],['last_name','Last name'],['date_of_birth','Date of birth *','date'],['gender','Gender *','gender'],['mobile_no','Mobile number *','tel'],['address','Address *','textarea'],['city','City'],['state','State'],['pin_code','PIN code']]],
@@ -21,7 +21,7 @@
     const res = await fetch('/api/method/sr_hrms.services.joining.'+method,{method:'POST',headers:requestHeaders(),body:JSON.stringify(args),credentials:'same-origin'});
     let value;
     try {value = await res.json();}
-    catch (_) {throw new Error('The server could not respond. Please try again shortly.');}
+    catch (_) {throw new Error(res.status===413?'The server rejected this file size. Try a smaller file or contact HR.':'The server could not respond. Please try again shortly.');}
     if(!res.ok || value.exc) {
       if(value.exc_type === 'CSRFTokenError') {
         throw new Error('Your browser session changed. Reopen the original joining email link and try again.');
@@ -32,7 +32,41 @@
     }
     return value.message;
   }
-  async function run(action) {root.classList.add('busy');try {await action();}catch(e){notice(e.message,true);}finally{root.classList.remove('busy');}}
+  async function run(action) {
+    if(busy)return;
+    busy=true;root.classList.add('busy');root.setAttribute('aria-busy','true');
+    const controls=[...root.querySelectorAll('button,input,select,textarea')].map(el=>[el,el.disabled]);
+    controls.forEach(([el])=>el.disabled=true);
+    try {await action();}catch(e){notice(e.message,true);}finally{
+      controls.forEach(([el,disabled])=>{if(el.isConnected)el.disabled=disabled;});
+      busy=false;root.classList.remove('busy');root.removeAttribute('aria-busy');
+    }
+  }
+  async function uploadDocument(el) {
+    const file=el.files[0], code=el.dataset.upload;
+    if(!file)return;
+    const item=app.documents.find(d=>d.code===code), card=el.closest('.doc');
+    card.querySelector('.upload-feedback')?.remove();
+    const feedback=document.createElement('p');feedback.className='notice upload-feedback';
+    feedback.setAttribute('role','status');card.appendChild(feedback);
+    try {
+      feedback.textContent=`Uploading ${file.name} for ${item.label}… Please wait.`;
+      if(file.size>20*1024*1024)throw new Error('File is too large. Maximum size is 20 MB; HR may configure a lower limit.');
+      const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(new Error('Could not read this file. Select it again.'));reader.readAsDataURL(file);});
+      const saved=await call('upload',{session,revision:app.revision,code,filename:file.name,content:data});
+      const uploaded=saved?.documents?.find(d=>d.code===code);
+      if(uploaded?.status!=='Uploaded'||!uploaded.versions?.length)throw new Error('Upload was not confirmed. Refresh status before trying again.');
+      app=saved;render();
+      const success=document.createElement('p');success.className='notice success upload-feedback';
+      success.setAttribute('role','status');success.textContent=`Saved: ${file.name}. Uploaded — awaiting HR verification.`;
+      [...content.querySelectorAll('[data-upload]')].find(input=>input.dataset.upload===code)?.closest('.doc').appendChild(success);
+      notice(`${item.label}: document uploaded and saved.`);
+    } catch(error) {
+      feedback.className='notice error upload-feedback';feedback.setAttribute('role','alert');
+      feedback.textContent=`${item.label}: ${error.message} The upload has not been confirmed.`;
+      el.value='';throw error;
+    }
+  }
   function gate() {
     content.innerHTML=`<section class="card"><h2>Verify your invitation</h2><p>We will send a code to the email address HR invited. Your link remains private.</p>${token?'<button id="request-code">Send verification code</button>':'<p class="notice">Open the joining link HR sent you. If you refreshed this page, reopen the original invitation.</p>'}<div id="code-form"></div></section>`;
     content.querySelector('#request-code')?.addEventListener('click',()=>run(async()=>{
@@ -61,7 +95,7 @@
     content.querySelector('#save-progress')?.addEventListener('click',()=>run(async()=>{await save();notice('Progress saved. Reopen your invitation and verify again to return later.');}));
     for(const [id,delta] of [['back-step',-1],['next-step',1]])content.querySelector('#'+id)?.addEventListener('click',()=>run(async()=>{await save();step+=delta;render();}));
     content.querySelector('#submit-application')?.addEventListener('click',()=>run(async()=>{if(!content.querySelector('#declaration').checked)throw new Error('Confirm your declaration before submitting.');await save();app=await call('submit',{session,revision:app.revision});notice('Submitted. HR will review your information.');render();}));
-    content.querySelectorAll('[data-upload]').forEach(el=>el.onchange=()=>run(async()=>{const file=el.files[0];if(!file)return;if(file.size>20*1024*1024)throw new Error('File is too large.');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});app=await call('upload',{session,revision:app.revision,code:el.dataset.upload,filename:file.name,content:data});notice('Document uploaded securely.');render();}));
+    content.querySelectorAll('[data-upload]').forEach(el=>el.onchange=()=>run(()=>uploadDocument(el)));
     content.querySelectorAll('.explain').forEach(el=>el.onclick=()=>{const reason=prompt('Explain why this document is missing or not applicable. HR will review your request.');if(reason)run(async()=>{app=await call('candidate_exception',{session,revision:app.revision,code:el.dataset.code,reason});render();});});
     content.querySelectorAll('.download').forEach(el=>el.onclick=()=>run(async()=>{const res=await fetch('/api/method/sr_hrms.services.joining.download',{method:'POST',headers:requestHeaders(),credentials:'same-origin',body:JSON.stringify({session,name:app.name,code:el.dataset.code})});if(!res.ok)throw new Error('Download was not authorized.');const url=URL.createObjectURL(await res.blob());const a=document.createElement('a');a.href=url;a.download='joining-document';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));
   }

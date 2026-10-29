@@ -45,7 +45,7 @@ frappe.pages['exit-clearance'].on_page_load=function(wrapper){
     {fieldname:'mandatory',fieldtype:'Check',label:'Mandatory',default:1,in_list_view:1},
     {fieldname:'checklist',fieldtype:'Small Text',label:'Checklist (one item per line)',reqd:1}]}],async v=>{await api('save_settings',{values:v,revision:s.revision});await home();});
  }
- function create(){const fields=[{fieldname:'employee',fieldtype:'Autocomplete',label:'Employee',reqd:1,options:info.employees.map(e=>({value:e.name,label:e.employee_name+' · '+e.name}))},
+ function create(){const fields=[{fieldname:'employee',fieldtype:'Link',options:'Employee',label:'Employee',reqd:1,get_query:()=>({query:'sr_hrms.api.employee_search.search',filters:{active_only:1}}),description:'Search by name or employee code. Only active employees are eligible; complete onboarding and activation first.'},
   {fieldname:'last_working_date',fieldtype:'Date',label:'Last working date',reqd:1},
   {fieldname:'reason',fieldtype:'Small Text',label:'Exit reason',reqd:1},{fieldtype:'Section Break',label:'Department approvers'}];
   info.settings.departments.forEach((t,i)=>fields.push({fieldname:'approver_'+i,fieldtype:'Link',options:'User',label:t.department+' approver',default:t.approver,reqd:1}));

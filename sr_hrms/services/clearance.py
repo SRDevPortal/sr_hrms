@@ -214,7 +214,7 @@ def get(name):return view(load(name))
 def create(employee,last_working_date,reason,approvers=None):
     assets.require_hr();lock()
     emp=frappe.get_doc('Employee',employee,for_update=True)
-    if emp.company!=company() or emp.status!='Active' or emp.get('custom_sr_status') in ('Pending','Inactive'):frappe.throw('Choose an active employee from this company.')
+    if emp.company!=company() or emp.status!='Active' or emp.get('custom_sr_status') in ('Pending','Pending Onboarding','Inactive'):frappe.throw('Choose an active employee from this company.')
     if not last_working_date or getdate(last_working_date)<getdate(emp.date_of_joining):frappe.throw('Last working date must be on or after joining.')
     if frappe.db.exists(CASE,{'employee':employee,'status':['!=','Cancelled']}):frappe.throw('An active clearance already exists for this employee.')
     cfg=settings();mapping=frappe.parse_json(approvers) or {};tasks=[]

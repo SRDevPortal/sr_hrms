@@ -86,7 +86,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
   async function editor(letter) {
     if(!overview.templates.length){frappe.msgprint('Create a company template first.');return editTemplate();}
     const headOptions=(await frappe.call({method:'sr_hrms.services.letterheads.listing'})).message;
-    const fields=[{fieldname:'employee',fieldtype:'Link',options:'Employee',label:'Employee',reqd:1,default:letter?.employee,get_query:()=>({filters:{company:frappe.boot.hro_company}})},
+    const fields=[{fieldname:'employee',fieldtype:'Link',options:'Employee',label:'Employee',reqd:1,default:letter?.employee,get_query:()=>({query:'sr_hrms.api.employee_search.search'})},
       {fieldname:'template',fieldtype:'Select',label:'Company template',reqd:1,options:overview.templates.map(t=>({value:t.name,label:t.title})),default:letter?.template||overview.templates[0].name},
       {fieldname:'letter_head',fieldtype:'Select',label:'Letterhead',default:letter?.letterhead_snapshot?.name||'',options:[{value:'',label:'Template / company default'},...headOptions.items.filter(h=>h.company===headOptions.company&&!h.disabled).map(h=>({value:h.name,label:h.brand}))]},
       {fieldtype:'Section Break',label:'Appointment details'}];

@@ -89,7 +89,7 @@ frappe.pages['joining'].on_page_load = function(wrapper) {
   async function conversion(){const preview=await call('conversion_preview',{name:app.name});frappe.prompt([
     {fieldname:'notice',fieldtype:'HTML',options:`<p>${esc(preview.note)}</p>${preview.matches.length?'<p>Possible existing employees: '+preview.matches.map(x=>esc(x.name+' — '+x.employee_name)).join(', ')+'</p>':''}`},
     {fieldname:'employee_code',label:'New employee code (leave blank when linking)',fieldtype:'Data'},
-    {fieldname:'existing_employee',label:'Or link existing Employee (preserve existing fields)',fieldtype:'Link',options:'Employee'}
+    {fieldname:'existing_employee',label:'Or link existing Employee (preserve existing fields)',fieldtype:'Link',options:'Employee',get_query:()=>({query:'sr_hrms.api.employee_search.search'})}
   ],v=>run(async()=>{app=await call('convert',{name:app.name,revision:app.revision,...v});detail();frappe.show_alert('Employee linked. Complete remaining onboarding setup.');}),'Review Employee conversion','Confirm conversion');}
   wrapper.clear_joining_previews = clearPreviews;
   wrapper.refresh_joining = () => run(async()=>{await dashboard();const name=new URLSearchParams(location.search).get('application');if(name)await open(name);});

@@ -94,7 +94,7 @@ frappe.pages['asset-management'].on_page_load = function(wrapper) {
     const a=current,c=a.details.current||{},note={fieldname:'note',fieldtype:'Small Text',label:'Notes',reqd:1};
     const fieldsets={
       assign:[{fieldtype:'HTML',options:`<p>Handover <strong>${esc(a.title)} (${esc(a.tag)})</strong> with ${esc((a.details.accessories||[]).join(', ')||'no accessories')}. It will become unavailable immediately.</p>`},
-        {fieldname:'employee',fieldtype:'Autocomplete',label:'Employee',options:info.employees.map(e=>({value:e.name,label:e.employee_name+' · '+e.name})),reqd:1},
+        {fieldname:'employee',fieldtype:'Link',options:'Employee',label:'Employee',reqd:1,get_query:()=>({query:'sr_hrms.api.employee_search.search',filters:{active_only:1}}),description:'Search by name or employee code. Only active employees are eligible; complete onboarding and activation first.'},
         {fieldname:'handover_date',fieldtype:'Date',label:'Actual handover date',default:frappe.datetime.get_today(),reqd:1},
         {fieldname:'expected_return',fieldtype:'Date',label:'Expected return date (optional)'},{...note,reqd:0}],
       return:[{fieldtype:'HTML',options:`<p>Verify all accessories: <strong>${esc((c.accessories||[]).join(', ')||'None listed')}</strong>.</p>`},

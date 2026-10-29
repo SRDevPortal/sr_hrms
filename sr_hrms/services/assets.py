@@ -327,7 +327,7 @@ def act(name, revision, action, values=None):
         employee = frappe.get_doc('Employee', v.get('employee'))
         from sr_hrms.services.clearance import prevent_assignment
         prevent_assignment(employee.name)
-        if employee.company != company() or employee.status != 'Active' or employee.get('custom_sr_status') in ('Pending','Inactive'):
+        if employee.company != company() or employee.status != 'Active' or employee.get('custom_sr_status') in ('Pending','Pending Onboarding','Inactive'):
             frappe.throw('Choose an active employee from this company.')
         recipient = employee.user_id
         config = settings()

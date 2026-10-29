@@ -1,7 +1,7 @@
 {
  "app": "sr_hrms",
  "charts": [],
- "content": "[{\"id\": \"reports-header\", \"type\": \"header\", \"data\": {\"text\": \"<b>HR Reports </b>\", \"col\": 12}}, {\"id\": \"reports-help\", \"type\": \"paragraph\", \"data\": {\"text\": \"Use operational reports for decisions. Open raw ledgers or processing logs only when an audit or investigation requires them.\", \"col\": 12}}, {\"id\": \"reports-spacer\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"leave-report-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee Leave Balance\", \"col\": 6}}, {\"id\": \"payroll-report-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payroll Readiness\", \"col\": 6}}, {\"id\": \"reports-spacer-2\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"operational-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Operational reports\", \"col\": 6}}, {\"id\": \"audit-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Audit records\", \"col\": 6}}]",
+ "content": "[{\"id\": \"reports-header\", \"type\": \"header\", \"data\": {\"text\": \"<b>HR Reports </b>\", \"col\": 12}}, {\"id\": \"reports-help\", \"type\": \"paragraph\", \"data\": {\"text\": \"Use operational reports for decisions. Open raw ledgers or processing logs only when an audit or investigation requires them.\", \"col\": 12}}, {\"id\": \"reports-spacer\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"joining-exits-report\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee Joining and Exits\", \"col\": 6}}, {\"id\": \"leave-report-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Employee Leave Balance\", \"col\": 6}}, {\"id\": \"payroll-report-shortcut\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payroll Readiness\", \"col\": 6}}, {\"id\": \"reports-spacer-2\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"operational-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Operational reports\", \"col\": 6}}, {\"id\": \"audit-card\", \"type\": \"card\", \"data\": {\"card_name\": \"Audit records\", \"col\": 6}}]",
  "custom_blocks": [],
  "docstatus": 0,
  "doctype": "Workspace",
@@ -16,9 +16,19 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Operational reports",
-   "link_count": 2,
+   "link_count": 3,
    "onboard": 0,
    "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Employee Joining and Exits",
+   "link_count": 0,
+   "link_to": "Employee Joining and Exits HRO",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
   },
   {
    "hidden": 0,
@@ -107,6 +117,13 @@
  ],
  "sequence_id": 6,
  "shortcuts": [
+  {
+   "color": "Blue",
+   "label": "Employee Joining and Exits",
+   "link_to": "Employee Joining and Exits HRO",
+   "report_ref_doctype": "Employee",
+   "type": "Report"
+  },
   {
    "color": "Blue",
    "label": "Employee Leave Balance",

@@ -10,6 +10,7 @@ DISPLAY_LABELS = {
     "Payroll Operations HRO": "Payroll Operations",
     "Payroll Readiness HRO": "Payroll Readiness",
     "Employee Leave Balance HRO": "Employee Leave Balance",
+    "Employee Joining and Exits HRO": "Employee Joining and Exits",
     "Holiday HRO Calendar": "Holiday Calendar",
     "Employee HRO attendance & leave": "Employee attendance & leave",
     "Comp-off & Holiday HRO Work": "Comp-off & Holiday Work",

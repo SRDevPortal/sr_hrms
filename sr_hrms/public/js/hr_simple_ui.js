@@ -131,6 +131,7 @@
     ],
     reports: [
       ['Operational reports', 'Review balances and payroll readiness, then export the results.', [
+        ['Employee joining & exits','Count joiners and completed exits by date and department','query-report/Employee%20Joining%20and%20Exits%20HRO'],
         ['Employee leave balance','Review leave balances across employees','query-report/Employee%20Leave%20Balance%20HRO'],
         ['Salary setup readiness','Find missing setup before processing payroll','query-report/Payroll%20Readiness%20HRO']]],
       ['History & audit records', 'Trace changes or investigate a processing issue.', [

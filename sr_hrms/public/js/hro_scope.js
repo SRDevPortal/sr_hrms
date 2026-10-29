@@ -4,6 +4,10 @@ sr_hrms.hro_routes['hr-policy-setup'] = 'hr-policy-setup';
 sr_hrms.hro_route = function(route) {
   const parts = String(route || "").split("/");
   parts[0] = sr_hrms.hro_routes[parts[0]] || parts[0];
+  if (parts.length === 1 && parts[0] === 'employee' &&
+      frappe.boot?.hro_user_type === 'Employee HRO' && frappe.boot.hro_employee) {
+    return 'employee/' + encodeURIComponent(frappe.boot.hro_employee);
+  }
   return parts.join("/");
 };
 sr_hrms.is_hro_route = function() {

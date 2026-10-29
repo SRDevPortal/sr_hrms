@@ -46,6 +46,11 @@ def send_once(key,recipient,subject,message,reference=None,send_email=True):
 
 
 def queue_email(row):
+    if row.subject == 'Joining today' and row.reference_doctype in {'Employee', 'Employee HRO'}:
+        # Also stop retry jobs from reviving notices created before this change.
+        frappe.db.set_value('HR Message', row.name, {
+            'email_status': 'Skipped', 'email_error': 'Joining-date notices are in-app only.'})
+        return
     if row.email_status=='Queued': return
     account = employee_gateway.get_value('User', row.recipient, ['enabled', 'email'], as_dict=True)
     if not account or not account.enabled or not account.email:
@@ -85,7 +90,9 @@ def notify_employee_dates(person):
     if person.last_working_date and getdate(person.last_working_date)<day:return
     if person.current_company_joining_date and getdate(person.current_company_joining_date)==day:
         for user in set(hr_users()+([person.user_id] if person.user_id else [])):
-            send_once(f'joining:{person.name}:{day}',user,'Joining today',f'{person.full_name} joins today ({day}).',person)
+            # This is a dashboard notice, not a second onboarding email. The
+            # candidate invitation/OTP and explicit activation own email delivery.
+            send_once(f'joining:{person.name}:{day}',user,'Joining today',f'{person.full_name} joins today ({day}).',person,send_email=False)
     lead_days = {max(0, cint(value)) for value in frappe.conf.get('hr_reminder_lead_days', [14, 7, 0])}
     if person.probation_end_date and date_diff(person.probation_end_date, day) in lead_days:
         remaining = date_diff(person.probation_end_date, day)

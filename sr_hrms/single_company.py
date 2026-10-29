@@ -140,6 +140,8 @@ def boot_session(bootinfo):
         bootinfo.hro_company = company()
         bootinfo.hro_company_name = employee_gateway.get_value('Company', company(), 'company_name') or company()
         bootinfo.hro_user_type = "Admin HRO" if is_admin() else ("HR HRO" if "HR HRO" in frappe.get_roles() else "Employee HRO")
+        from sr_hrms.services.self_service_boot import configure
+        configure(bootinfo)
 
 
 @frappe.whitelist()

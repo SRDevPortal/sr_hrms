@@ -46,7 +46,8 @@ def send_once(key,recipient,subject,message,reference=None,send_email=True):
 
 
 def queue_email(row):
-    if row.subject == 'Joining today' and row.reference_doctype in {'Employee', 'Employee HRO'}:
+    if ((row.subject == 'Joining today' and row.reference_doctype in {'Employee', 'Employee HRO'})
+            or (row.subject == 'Joining application ready for review' and row.reference_doctype == 'Joining Application')):
         # Also stop retry jobs from reviving notices created before this change.
         frappe.db.set_value('HR Message', row.name, {
             'email_status': 'Skipped', 'email_error': 'Joining-date notices are in-app only.'})

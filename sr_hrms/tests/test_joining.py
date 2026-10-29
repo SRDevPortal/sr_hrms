@@ -4,6 +4,20 @@ import frappe
 from sr_hrms.services import joining as j
 
 class JoiningTests(unittest.TestCase):
+    def test_reviewer_notification_is_in_app_only_and_replay_safe(self):
+        doc = frappe.get_doc('Joining Application', self.app['name'])
+        self.mail.reset_mock()
+        self.assertTrue(j.notify_reviewer(doc))
+        self.assertTrue(j.notify_reviewer(doc))
+        self.mail.assert_not_called()
+        rows = frappe.get_all('HR Message', filters={
+            'reference_doctype': 'Joining Application', 'reference_name': doc.name,
+            'recipient': doc.reviewer, 'subject': 'Joining application ready for review',
+        }, fields=['name', 'email_status'])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].email_status, 'Skipped')
+        self.assertTrue(frappe.db.exists('Notification Log', rows[0].name))
+
 
     def test_template_controls_doctor_documents(self):
         from sr_hrms.services.joining_schema import checklist_snapshot, starter_requirements

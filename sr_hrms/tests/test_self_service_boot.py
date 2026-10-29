@@ -6,6 +6,18 @@ from sr_hrms.services import people_notifications as notifications
 
 
 class SelfServiceBootTests(unittest.TestCase):
+    def test_candidate_submission_alerts_reviewer_without_email_or_smtp(self):
+        from sr_hrms.services.joining import notify_reviewer
+        doc = frappe._dict(name='APP', revision=5, reviewer='hr@example.test', doctype='Joining Application')
+        with patch.object(frappe.db, 'savepoint'), \
+                patch.object(notifications, 'send_once') as send, \
+                patch.object(frappe, 'sendmail') as email, \
+                patch.object(frappe.db, 'exists', return_value=False):
+            self.assertTrue(notify_reviewer(doc))
+            self.assertEqual(send.call_args.args[0:2], ('joining-review:APP:5', 'hr@example.test'))
+            self.assertFalse(send.call_args.kwargs['send_email'])
+            email.assert_not_called()
+
     def test_employee_list_does_not_fetch_unreadable_master_metadata(self):
         boot = frappe._dict(hro_user_type='Employee HRO', hro_company='Buopso',
                             link_title_doctypes=['Employee', 'Designation', 'Department'])
@@ -50,7 +62,7 @@ class SelfServiceBootTests(unittest.TestCase):
         pending, claimed = MagicMock(status='Not Sent'), MagicMock(status='Sending')
         with patch.object(frappe.db, 'exists', return_value=True), \
                 patch.object(frappe, 'get_all', side_effect=[
-                    [frappe._dict(name='notice', email_status='Queued')], ['pending', 'claimed']]) as rows, \
+                    [frappe._dict(name='notice', email_status='Queued')], ['pending', 'claimed'], []]) as rows, \
                 patch.object(frappe, 'get_doc', side_effect=[pending, claimed]), \
                 patch.object(frappe.db, 'set_value') as update:
             install()
@@ -59,3 +71,17 @@ class SelfServiceBootTests(unittest.TestCase):
             pending.db_set.assert_called_once()
             claimed.db_set.assert_not_called()
             self.assertEqual(update.call_args.args[2]['email_status'], 'Skipped')
+
+    def test_legacy_review_queue_cleanup_preserves_candidate_email(self):
+        from unittest.mock import MagicMock
+        from sr_hrms.setup.joining_notifications import install
+        reviewer = MagicMock(status='Not Sent', reference_doctype=None,
+                             message='Subject: Joining application ready for review\n\nReview it.')
+        candidate = MagicMock(status='Not Sent', reference_doctype=None,
+                              message='Subject: Your joining verification code\n\nSubject: Joining application ready for review')
+        with patch.object(frappe.db, 'exists', return_value=True), \
+                patch.object(frappe, 'get_all', side_effect=[[], ['reviewer', 'candidate']]), \
+                patch.object(frappe, 'get_doc', side_effect=[reviewer, candidate]):
+            install()
+            reviewer.db_set.assert_called_once()
+            candidate.db_set.assert_not_called()

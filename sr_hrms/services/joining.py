@@ -532,18 +532,17 @@ def submit(session, revision):
 
 def notify_reviewer(doc):
     # Notification failure must not roll back a completed candidate submission.
-    if not frappe.db.exists('Email Account', {'enable_outgoing':1, 'default_outgoing':1}):
-        save(doc, 'Reviewer notification unavailable', 'Configure outgoing email. Application remains in the review queue.')
-        return False
     frappe.db.savepoint('joining_notification')
     try:
-        recipient = frappe.db.get_value('User', doc.reviewer, 'email')
-        frappe.sendmail(recipients=[recipient], subject='Joining application ready for review',
-            message='An assigned joining application awaits review in the HRMS Joining workspace.', now=False)
+        from sr_hrms.services.people_notifications import send_once
+        send_once(f'joining-review:{doc.name}:{doc.revision}', doc.reviewer,
+            'Joining application ready for review',
+            'An assigned joining application awaits review in the HRMS Joining workspace.',
+            doc, send_email=False)
         return True
     except Exception:
         frappe.db.rollback(save_point='joining_notification')
-        save(doc, 'Reviewer notification failed', 'Check the outgoing email configuration and retry from the review queue.')
+        save(doc, 'Reviewer notification failed', 'Application remains in the review queue. Check the in-app notification service.')
         return False
 
 

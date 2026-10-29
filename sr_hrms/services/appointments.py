@@ -277,6 +277,22 @@ def readable_letter_values(values):
 
 
 @frappe.whitelist()
+def editor_options():
+    """Company-owned choices; letters retain readable text snapshots."""
+    require_hr()
+    result = {}
+    for key in ('designation', 'department', 'employment_type', 'work_location'):
+        doctype, label = LETTER_LINK_LABELS[key]
+        filters = {'company': company()}
+        if key == 'department':
+            filters['is_group'] = 0
+        rows = frappe.get_list(doctype, filters=filters, fields=['name', label],
+            order_by=label + ' asc', limit_page_length=0)
+        result[key] = sorted({row.get(label) or row.name for row in rows})
+    return result
+
+
+@frappe.whitelist()
 def employee_defaults(employee):
     require_hr()
     e = frappe.get_doc('Employee',employee)

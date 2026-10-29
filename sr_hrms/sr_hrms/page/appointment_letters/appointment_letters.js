@@ -11,7 +11,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
   function salaryFields(value, enabled=false){return [
     {fieldtype:'Section Break',label:'Salary breakup annexure'},
     {fieldname:'include_salary',fieldtype:'Check',label:'Include a separate salary breakup page',default:value?1:Number(enabled)},
-    {fieldname:'salary_currency',fieldtype:'Data',label:'Currency code',default:value?.currency||'INR',depends_on:'eval:doc.include_salary'},
+    {fieldname:'salary_currency',fieldtype:'Link',options:'Currency',label:'Currency',default:value?.currency||'INR',depends_on:'eval:doc.include_salary'},
     {fieldname:'salary_rows',fieldtype:'Table',label:'Monthly salary components',description:'Add or remove components. On small screens, scroll the table sideways to edit amounts.',depends_on:'eval:doc.include_salary',in_place_edit:true,data:value?.rows||salaryDefaults().rows,fields:[
       {fieldname:'group',fieldtype:'Select',label:'Category',options:'Earnings\nEmployee deductions\nEmployer contributions',in_list_view:1,reqd:1,columns:3},
       {fieldname:'label',fieldtype:'Data',label:'Component',in_list_view:1,reqd:1,columns:4},
@@ -86,11 +86,24 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
   async function editor(letter) {
     if(!overview.templates.length){frappe.msgprint('Create a company template first.');return editTemplate();}
     const headOptions=(await frappe.call({method:'sr_hrms.services.letterheads.listing'})).message;
+    const masterOptions=await api('editor_options');
+    function masterChoices(key,current){
+      const choices=[...new Set([...(masterOptions[key]||[]),...(current?[current]:[])])];
+      return ['',...choices];
+    }
     const fields=[{fieldname:'employee',fieldtype:'Link',options:'Employee',label:'Employee',reqd:1,default:letter?.employee,get_query:()=>({query:'sr_hrms.api.employee_search.search'})},
       {fieldname:'template',fieldtype:'Select',label:'Company template',reqd:1,options:overview.templates.map(t=>({value:t.name,label:t.title})),default:letter?.template||overview.templates[0].name},
       {fieldname:'letter_head',fieldtype:'Select',label:'Letterhead',default:letter?.letterhead_snapshot?.name||'',options:[{value:'',label:'Template / company default'},...headOptions.items.filter(h=>h.company===headOptions.company&&!h.disabled).map(h=>({value:h.name,label:h.brand}))]},
       {fieldtype:'Section Break',label:'Appointment details'}];
-    overview.tokens.filter(k=>!['employee_name','employee_id','company'].includes(k)).forEach(k=>fields.push({fieldname:k,fieldtype:k.endsWith('_date')?'Date':'Data',label:({annual_ctc:'Annual CTC (with currency)',monthly_ctc:'Monthly CTC (with currency)',reporting_time:'Reporting time'}[k]||frappe.model.unscrub(k)),default:letter?.values?.[k]}));
+    overview.tokens.filter(k=>!['employee_name','employee_id','company'].includes(k)).forEach(k=>{
+      const value=letter?.values?.[k];
+      const field={fieldname:k,fieldtype:k.endsWith('_date')?'Date':k==='reporting_time'?'Time':'Data',label:({annual_ctc:'Annual CTC (with currency)',monthly_ctc:'Monthly CTC (with currency)',reporting_time:'Reporting time',work_location:'Work location / branch'}[k]||frappe.model.unscrub(k)),default:value};
+      if(Object.prototype.hasOwnProperty.call(masterOptions,k)){
+        field.fieldtype='Select';field.options=masterChoices(k,value);
+        field.description=masterOptions[k].length?'Choose a company master. Existing letter wording is preserved.':'No company master configured. Add it in HR Setup before selecting it here.';
+      }
+      fields.push(field);
+    });
     fields.push(...salaryFields(letter?.salary_breakup,!letter),{fieldname:'salary_preset',fieldtype:'Select',label:'Copy salary defaults from a company template',options:[{value:'',label:'Manual entry'},...overview.templates.map(t=>({value:t.name,label:t.title}))],description:'Copies salary rows only. Your letter wording and policies stay unchanged.'},{fieldname:'load_salary_preset',fieldtype:'Button',label:'Load salary defaults'});
     const d=dialog(letter?'Edit draft':'Create employment letter',fields,async v=>{v.salary_breakup=salaryValue(d);const saved=await api('save_draft',{employee:v.employee,template:v.template,values:v,name:letter?.name,revision:letter?.revision});await open(saved.name);},'Save & preview');
     salarySummary(d);
@@ -98,7 +111,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     d.$wrapper.addClass('al-editor-dialog');
     const pane=$('<div class="al-editor-preview"><div class="al-toolbar"><h2>Live draft preview</h2><small class="al-preview-state">Select an employee to preview.</small></div><iframe title="Live draft preview" sandbox=""></iframe></div>').appendTo(d.$wrapper.find('.modal-body'));
     let previewTimer, previewSequence=0;
-    async function refreshPreview(){const n=++previewSequence;const v={};fields.filter(f=>f.fieldname).forEach(f=>v[f.fieldname]=d.get_value(f.fieldname));v.salary_breakup=salaryValue(d);salarySummary(d);if(!v.employee||!v.template)return;pane.find('.al-preview-state').text('Updating preview…');try{const p=await api('preview_draft',{employee:v.employee,template:v.template,values:v});if(n!==previewSequence)return;pane.find('iframe')[0].srcdoc=p.html;pane.find('.al-preview-state').text(p.missing.length?'Missing: '+p.missing.join(', '):'All placeholders complete · Unsaved draft');}catch(e){if(n===previewSequence)pane.find('.al-preview-state').text('Preview unavailable. Check the selected employee and template.');}}
+    async function refreshPreview(){const n=++previewSequence;const v={};fields.filter(f=>f.fieldname).forEach(f=>v[f.fieldname]=d.get_value(f.fieldname));v.salary_breakup=salaryValue(d);salarySummary(d);if(!v.employee||!v.template){pane.find('iframe')[0].srcdoc='';pane.find('.al-preview-state').text('Select an employee and template to preview.');return;}pane.find('.al-preview-state').text('Updating preview…');try{const p=await api('preview_draft',{employee:v.employee,template:v.template,values:v});if(n!==previewSequence)return;pane.find('iframe')[0].srcdoc=p.html;pane.find('.al-preview-state').text(p.missing.length?'Missing: '+p.missing.join(', '):'All placeholders complete · Unsaved draft');}catch(e){if(n===previewSequence){pane.find('iframe')[0].srcdoc='';pane.find('.al-preview-state').text('Preview unavailable. Check the selected employee and template.');}}}
     d.$wrapper.on('input change','input,select,textarea',()=>{clearTimeout(previewTimer);previewTimer=setTimeout(refreshPreview,450);});
     d.$wrapper.on('hidden.bs.modal',()=>{clearTimeout(previewTimer);previewSequence++;});
     let templateSequence=0, salaryInitialized=!!letter;
@@ -114,7 +127,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     d.fields_dict.template.df.onchange=showTemplateFields;showTemplateFields();
     if(letter)refreshPreview();
     let pending=0;
-    d.fields_dict.employee.df.onchange=async()=>{const id=d.get_value('employee'),n=++pending;if(!id)return;const v=await api('employee_defaults',{employee:id});if(n===pending&&id===d.get_value('employee')){Object.entries(v).forEach(([k,val])=>{if(d.fields_dict[k])d.set_value(k,val);});refreshPreview();}};
+    d.fields_dict.employee.df.onchange=async()=>{const id=d.get_value('employee'),n=++pending;if(!id){refreshPreview();return;}const v=await api('employee_defaults',{employee:id});if(n===pending&&id===d.get_value('employee')){for(const [k,val] of Object.entries(v)){if(n!==pending||id!==d.get_value('employee'))return;if(d.fields_dict[k]){if(Object.prototype.hasOwnProperty.call(masterOptions,k))d.set_df_property(k,'options',masterChoices(k,val));await d.set_value(k,val);}}refreshPreview();}};
   }
   async function open(name) {
     if(pdfDoc){pdfDoc.destroy();pdfDoc=null;}pdfPage=1;pdfZoom=1;

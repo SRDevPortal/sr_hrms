@@ -115,11 +115,27 @@ frappe.pages['joining'].on_page_load = function(wrapper) {
     {fieldname:'reviewer',label:'Assigned HR reviewer',fieldtype:'Link',options:'User',default:frappe.session.user,reqd:1},
     {fieldname:'template',label:'Checklist template',fieldtype:'Select',options:overview.templates.map(t=>t.name).join('\n'),default:overview.templates[0]?.name,reqd:1}
   ],v=>run(async()=>{app=await call('create_invitation',{values:JSON.stringify(v)});detail();}),'New joining invitation','Create draft');}
-  async function conversion(){const preview=await call('conversion_preview',{name:app.name});frappe.prompt([
+  async function conversion(){
+    const preview=await call('conversion_preview',{name:app.name});
+    const dialog=new frappe.ui.Dialog({title:'Create / link Employee',fields:[
     {fieldname:'notice',fieldtype:'HTML',options:`<p>${esc(preview.note)}</p>${preview.matches.length?'<p>Possible existing employees: '+preview.matches.map(x=>esc(x.name+' — '+x.employee_name)).join(', ')+'</p>':''}`},
-    {fieldname:'employee_code',label:'New employee code (leave blank when linking)',fieldtype:'Data'},
-    {fieldname:'existing_employee',label:'Or link existing Employee (preserve existing fields)',fieldtype:'Link',options:'Employee',get_query:()=>({query:'sr_hrms.api.employee_search.search'})}
-  ],v=>run(async()=>{app=await call('convert',{name:app.name,revision:app.revision,...v});detail();frappe.show_alert('Employee linked. Complete remaining onboarding setup.');}),'Review Employee conversion','Confirm conversion');}
+    {fieldname:'conversion_mode',label:'Action',fieldtype:'Select',options:'Create new Employee\nLink existing Employee',default:'Create new Employee',reqd:1},
+    {fieldname:'employee_code',label:'Employee ID',fieldtype:'Data',description:'Enter the unique company Employee ID for this new employee, for example BUO-001.',depends_on:'eval:doc.conversion_mode === "Create new Employee"',mandatory_depends_on:'eval:doc.conversion_mode === "Create new Employee"'},
+    {fieldname:'existing_employee',label:'Existing Employee ID / name',fieldtype:'Link',options:'Employee',description:'Search by Employee ID or name. Existing employee details will be preserved.',depends_on:'eval:doc.conversion_mode === "Link existing Employee"',mandatory_depends_on:'eval:doc.conversion_mode === "Link existing Employee"',get_query:()=>({query:'sr_hrms.api.employee_search.search'})}
+    ],primary_action_label:'Confirm',primary_action:async values=>{
+      const linking=values.conversion_mode==='Link existing Employee';
+      const selection=linking?{existing_employee:values.existing_employee}:{employee_code:(values.employee_code||'').trim()};
+      if(!(linking?selection.existing_employee:selection.employee_code)){
+        frappe.msgprint(linking?'Select the existing Employee ID / name.':'Enter an Employee ID before creating the employee.');return;
+      }
+      dialog.disable_primary_action();
+      try {await run(async()=>{
+        app=await call('convert',{name:app.name,revision:app.revision,...selection});
+        dialog.hide();detail();frappe.show_alert(linking?'Existing Employee linked.':'Employee created. Complete remaining onboarding setup.');
+      });} finally {dialog.enable_primary_action();}
+    }});
+    dialog.show();
+  }
   wrapper.clear_joining_previews = clearPreviews;
   wrapper.refresh_joining = () => run(async()=>{await dashboard();const name=new URLSearchParams(location.search).get('application');if(name)await open(name);});
   wrapper.refresh_joining();

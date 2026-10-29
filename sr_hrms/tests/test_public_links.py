@@ -4,6 +4,24 @@ import frappe
 from sr_hrms.services.public_links import public_url,record_path,login_url
 
 class PublicLinkTests(unittest.TestCase):
+    def test_identical_proxy_hosts_are_normalized_only_in_request_fallback(self):
+        for origin in ['http://portal.example.com,portal.example.com',
+                       'https://portal.example.com, portal.example.com']:
+            with self.subTest(origin=origin), patch.dict(frappe.conf, {'host_name':None}), \
+                    patch('sr_hrms.services.public_links.get_url', return_value=origin):
+                expected = origin.split(',')[0]
+                self.assertEqual(public_url('/join'), expected+'/join')
+
+    def test_conflicting_or_malformed_proxy_hosts_still_fail(self):
+        for origin in ['https://portal.example.com,evil.example.com',
+                       'https://portal.example.com,',
+                       'https://user@portal.example.com,user@portal.example.com',
+                       'https://portal.example.com:bad,portal.example.com:bad']:
+            with self.subTest(origin=origin), patch.dict(frappe.conf, {'host_name':None}), \
+                    patch('sr_hrms.services.public_links.get_url', return_value=origin):
+                with self.assertRaises(frappe.ValidationError):
+                    public_url('/join')
+
     def test_public_origin_never_inherits_internal_port(self):
         for origin in ['https://portal.example.com','https://test.ngrok-free.dev','http://localhost:8022']:
             with patch.dict(frappe.conf,{'host_name':origin,'webserver_port':8021}):

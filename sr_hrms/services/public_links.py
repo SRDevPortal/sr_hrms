@@ -5,9 +5,18 @@ from frappe.utils import get_url
 
 
 def public_url(path=''):
-    base=str(frappe.conf.get('host_name') or get_url()).rstrip('/')
+    configured = frappe.conf.get('host_name')
+    base=str(configured or get_url()).rstrip('/')
     try:
         parsed=urlsplit(base)
+        # Some proxies repeat the same Host value. Only collapse identical
+        # authorities from the request fallback; never choose between hosts
+        # or silently repair an explicitly configured public origin.
+        if not configured and ',' in parsed.netloc:
+            hosts = [host.strip() for host in parsed.netloc.split(',')]
+            if hosts[0] and all(host == hosts[0] for host in hosts):
+                parsed = parsed._replace(netloc=hosts[0])
+                base = parsed.geturl().rstrip('/')
         parsed.port
     except ValueError:
         frappe.throw('Configure a valid public HRMS URL.')

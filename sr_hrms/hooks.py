@@ -8,6 +8,7 @@ required_apps = ["erpnext", "hrms"]
 
 # Optional Raven integration: a missing avatar must not abort employee sync.
 override_doctype_class = {
+    "Email Queue": "sr_hrms.services.fast_email.ImmediateEmailQueue",
     "Leave Policy": "sr_hrms.services.native_leave_policy.NativeLeavePolicy",
     "Shift Assignment": "sr_hrms.services.native_shift_assignment.NativeShiftAssignment",
     "Leave Type": "sr_hrms.services.native_policy_masters.NativeLeaveType",
@@ -182,6 +183,7 @@ has_permission = {
 }
 
 doc_events = {
+    "Email Queue": {"after_insert": "sr_hrms.services.fast_email.queue_new_email"},
     "Employee": {"on_trash": "sr_hrms.services.employee_file.protect_employee_archive"},
     "*": {
         "before_validate": "sr_hrms.single_company.validate_document",

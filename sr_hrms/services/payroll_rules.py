@@ -17,6 +17,7 @@ CORE_VARIABLES = {
     "monthly_gross",
     "base_salary",
     "basic",
+    "hra",
     "gross",
     "taxable_income",
     "payable_days",
@@ -620,8 +621,12 @@ def employee_statutory_override(rule, assignment, context, settings):
     if template_code == "EPF_EMPLOYEE":
         mode = assignment.get("pf_override_method") or "Company Rule"
         if mode == "Company Rule":
-            return None
-        if mode == "Not Applicable":
+            from sr_hrms.services.company_pf import monthly_pf
+            monthly = monthly_pf(context)
+            detail = 'Company Rule: 12% of Basic + HRA, deducted once'
+            override = {'type': 'PF', 'method': mode,
+                        'pf_wages': flt(context.get('basic')) + flt(context.get('hra'))}
+        elif mode == "Not Applicable":
             detail = "Employee HRO-specific PF setting: Not Applicable"
             override = {"type": "PF", "method": mode, "pf_wages": 0}
         elif mode == "Fixed Employee Contribution":

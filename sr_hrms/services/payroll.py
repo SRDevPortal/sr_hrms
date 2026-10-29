@@ -478,6 +478,7 @@ def calculate_salary_slip(doc):
         leave_without_pay_days=flt(doc.leave_without_pay_days, 2),
         absent_days=flt(doc.absent_days, 2),
         basic=0,
+        hra=0,
         gross=0,
         taxable_income=0,
     )
@@ -520,11 +521,14 @@ def calculate_salary_slip(doc):
             context.gross += amount
             if row.is_taxable:
                 context.taxable_income += amount
+        from sr_hrms.services.company_pf import is_hra
+        if is_hra(component):
+            context.hra += monthly_amount
         if component.is_basic:
             context.basic = monthly_amount
-            if row.rule_mode != "Approved Payroll Rule":
+            if row.rule_mode != "Approved Payroll Rule" and pf_mode != 'Company Rule':
                 doc.pf_wages = prorate_pf_wages(context.basic, profile, doc.salary_proration_factor)
-        if component.abbr:
+        if component.abbr and component.abbr.lower() != 'hra':
             context[component.abbr.lower()] = monthly_amount
         doc.append("earnings", line)
 
@@ -586,11 +590,17 @@ def calculate_salary_slip(doc):
             amount = calculate_deduction_amount(component, monthly_amount, row, doc, profile, assignment, context)
             if component.is_pf and profile.get('pf_calculation_method') == 'Fixed Amount':
                 monthly_amount = flt(profile.pf_fixed_amount)
+            if component.is_pf and pf_mode == 'Company Rule':
+                from sr_hrms.services.company_pf import monthly_pf
+                monthly_amount = monthly_pf(context)
             if segment_detail and not row.depends_on_payment_days and not component.is_pf and not component.is_tds:
                 amount = flt(amount * doc.flags.segment_share, 2)
             total_deduction += amount
             line = salary_slip_component(row, component, monthly_amount, amount)
-            if component.is_pf and profile.get('pf_calculation_method') == 'Fixed Amount':
+            if component.is_pf and pf_mode == 'Company Rule':
+                line.update(formula='(basic + hra) * 0.12', depends_on_payment_days=1,
+                            calculation_explanation=f'Company Rule: 12% of Basic + HRA; monthly PF {monthly_amount}; proration {doc.salary_proration_factor}; deduction {amount}.')
+            if component.is_pf and pf_mode != 'Company Rule' and profile.get('pf_calculation_method') == 'Fixed Amount':
                 line['formula'] = ''
                 line['depends_on_payment_days'] = 1
                 line['calculation_explanation'] = (
@@ -602,7 +612,7 @@ def calculate_salary_slip(doc):
         doc.append("deductions", line)
 
     if not any(row.rule_mode == "Approved Payroll Rule" for row in structure.deductions):
-        doc.pf_applicable = profile.pf_applicable
+        doc.pf_applicable = 1 if pf_mode == 'Company Rule' else profile.pf_applicable
         doc.tds_applicable = profile.tds_applicable
     doc.gross_pay = gross_pay
     doc.total_deduction = flt(total_deduction, 2)
@@ -712,6 +722,14 @@ def prorate_amount(monthly_amount, depends_on_payment_days, salary_proration_fac
 def calculate_deduction_amount(component, monthly_amount, row, doc, profile, assignment=None, context=None):
     if component.is_pf:
         mode = assignment.get('pf_override_method') if assignment else None
+        if mode == 'Company Rule':
+            from sr_hrms.services.company_pf import monthly_pf
+            doc.pf_wages = flt((flt(context.get('basic')) + flt(context.get('hra'))) * flt(doc.salary_proration_factor), 2)
+            amount = prorate_amount(monthly_pf(context), True, doc.salary_proration_factor)
+            doc.pf_applicable = 1
+            doc.pf_employee_contribution = amount
+            doc.pf_employer_contribution = 0
+            return amount
         if mode in ('Percentage of Basic', 'Percentage of Gross'):
             base = flt(context.get('basic' if mode == 'Percentage of Basic' else 'monthly_gross'))
             limit = flt(assignment.pf_override_wage_limit)

@@ -173,7 +173,7 @@
   },
   {
    "default": "Company Rule",
-   "description": "Choose exactly how employee PF is calculated for this employee.",
+   "description": "Company Rule deducts 12% of Basic + HRA once, prorated for payable days. Fixed Employee Contribution keeps the entered amount.",
    "fieldname": "pf_override_method",
    "fieldtype": "Select",
    "label": "PF Calculation",
@@ -310,14 +310,14 @@
    "fieldtype": "Check",
    "label": "Deduct PF for this employee",
    "description": "Use the PF settings confirmed by your payroll/accounts team.",
-   "depends_on": "eval:doc.manage_payroll_profile && (!doc.pf_override_method || doc.pf_override_method=='Company Rule')"
+   "depends_on": "eval:0"
   },
   {
    "default": "0",
    "fieldname": "payroll_pf_percent",
    "fieldtype": "Percent",
    "label": "PF Deduction Rate (%)",
-   "depends_on": "eval:doc.manage_payroll_profile && doc.payroll_pf_applicable && (!doc.pf_override_method || doc.pf_override_method=='Company Rule')",
+   "depends_on": "eval:0",
    "description": "Enter the confirmed percentage. A positive rate is required when PF is enabled."
   },
   {
@@ -325,7 +325,7 @@
    "fieldname": "payroll_pf_wage_limit_applicable",
    "fieldtype": "Check",
    "label": "Apply a limit to wages used for PF",
-   "depends_on": "eval:doc.manage_payroll_profile && doc.payroll_pf_applicable && (!doc.pf_override_method || doc.pf_override_method=='Company Rule')"
+   "depends_on": "eval:0"
   },
   {
    "default": "0",
@@ -333,7 +333,7 @@
    "fieldtype": "Currency",
    "options": "currency",
    "label": "PF Wage Limit (INR)",
-   "depends_on": "eval:doc.manage_payroll_profile && doc.payroll_pf_applicable && doc.payroll_pf_wage_limit_applicable && (!doc.pf_override_method || doc.pf_override_method=='Company Rule')",
+   "depends_on": "eval:0",
    "description": "Maximum wage amount used for PF calculation; this is not the deduction amount."
   },
   {

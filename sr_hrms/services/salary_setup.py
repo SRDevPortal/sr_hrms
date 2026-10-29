@@ -30,6 +30,9 @@ def profile_document(assignment):
     mode = assignment.get('pf_override_method') or 'Company Rule'
     if mode == 'Not Applicable':
         doc.pf_applicable = 0
+    elif mode == 'Company Rule':
+        doc.update(dict(pf_applicable=1, pf_percent=12,
+                        pf_wage_limit_applicable=0, pf_wage_limit=0))
     elif mode == 'Fixed Employee Contribution':
         doc.update(dict(pf_applicable=1, pf_calculation_method='Fixed Amount',
                         pf_fixed_amount=assignment.get('pf_override_amount'),

@@ -116,13 +116,14 @@ def session_doc(session, edit=False):
 
 
 def view(doc, candidate=False):
+    from sr_hrms.services.gender_options import joining_choices
     data = dict(name=doc.name, candidate_name=doc.candidate_name, email=doc.email,
         status=doc.status, category=doc.category, joining_date=doc.joining_date,
         department=doc.department, designation=doc.designation, reviewer=doc.reviewer,
         revision=doc.revision, expires_on=doc.expires_on, revoked=doc.revoked,
         employee=doc.employee, feedback=doc.feedback,
         details=parse(doc.details, {}), documents=[i for i in parse(doc.documents, []) if i.get('code') != 'physical_photos'],
-        genders=frappe.get_all('Gender', pluck='name'))
+        genders=joining_choices())
     for item in data['documents']:
         # Never expose storage URLs, internal scan paths or other applicants' IDs.
         for version in item.get('versions', []):
@@ -357,7 +358,8 @@ def clean_details(values):
         frappe.throw('Each answer must be under 4,000 characters.')
     if data.get('date_of_birth') and getdate(data['date_of_birth']) >= getdate(today()):
         frappe.throw('Date of birth must be in the past.')
-    if data.get('gender') and not frappe.db.exists('Gender', data['gender']):
+    from sr_hrms.services.gender_options import joining_choices
+    if data.get('gender') and data['gender'] not in joining_choices():
         frappe.throw('Select a supported gender option.')
     if data.get('pin_code') and not re.fullmatch(r'\d{6}', data['pin_code']):
         frappe.throw('PIN code must contain six digits.')

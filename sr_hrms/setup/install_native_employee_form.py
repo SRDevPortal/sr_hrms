@@ -64,8 +64,9 @@ def execute():
     make_property_setter("Employee", None, "search_fields",
         "employee_number,employee_name,custom_sr_login_email,company_email", "Data", for_doctype=True)
     make_property_setter("Employee", "custom_sr_login_email", "in_standard_filter", 1, "Check")
+    from sr_hrms.services.gender_options import ensure_master_choices
     make_property_setter('Employee', 'custom_sr_gender', 'options',
-        '\nFemale\nMale\nNon-binary\nPrefer not to say', 'Text')
+        '\n' + '\n'.join(ensure_master_choices()), 'Text')
     make_property_setter('Employee', 'custom_sr_gender', 'default', '', 'Data')
     for key in ('in_list_view', 'in_standard_filter'):
         make_property_setter('Employee', 'custom_sr_status', key, int(key == 'in_standard_filter'), 'Check')

@@ -128,7 +128,7 @@ def validate_user(doc, method=None):
     if role:
         doc.append("roles", {"role": role})
         doc.user_type = "System User"
-        # HRMS invitations belong to the explicit employee activation flow.
+        # HRMS invitations belong to the employee activation flow.
         # Enforce this server-side as imports/API calls bypass the User form.
         doc.send_welcome_email = 0
 

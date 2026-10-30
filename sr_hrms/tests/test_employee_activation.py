@@ -140,7 +140,7 @@ class ActivationTests(unittest.TestCase):
         self.assertEqual(self.employee.user_id,self.email)
         self.assertEqual(self.employee.custom_sr_status,'Active')
 
-    def test_existing_employee_user_is_reused_without_resetting_existing_login(self):
+    def test_existing_employee_user_is_reused_and_receives_reset_link(self):
         from sr_hrms.single_company import _employee_onboarding_user
         user=frappe.get_doc(dict(doctype='User',email=self.email,first_name='Existing Employee',enabled=1,
             hro_role='Employee HRO',roles=[dict(role='Employee HRO')],user_type='System User',send_welcome_email=0))
@@ -150,11 +150,82 @@ class ActivationTests(unittest.TestCase):
         user.db_set('last_login','2026-01-01 10:00:00')
         self.activate()
         self.assertEqual(frappe.db.count('User',{'name':self.email}),1)
-        self.assertIn('/login',self.mail.call_args.kwargs['message'])
-        self.assertNotIn('/update-password',self.mail.call_args.kwargs['message'])
+        self.assertIn('/update-password?key=',self.mail.call_args.kwargs['message'])
 
     def test_disabled_existing_user_remains_disabled(self):
         user=frappe.get_doc(dict(doctype='User',email=self.email,first_name='Disabled Employee',enabled=0,
             hro_role='Employee HRO',roles=[dict(role='Employee HRO')],user_type='System User',send_welcome_email=0)).insert(ignore_permissions=True)
         with self.assertRaises(frappe.ValidationError):self.activate()
         self.assertFalse(frappe.db.get_value('User',user.name,'enabled'))
+
+    def test_normal_active_save_invites_once_and_explicit_activate_is_idempotent(self):
+        self.employee.custom_sr_login_email = self.email
+        self.employee.custom_sr_status = 'Active'
+        self.employee.save()
+        self.mail.assert_called_once()
+        self.assertIn('/update-password?key=', self.mail.call_args.kwargs['message'])
+        self.assertEqual(self.mail.call_args.kwargs['recipients'], [self.email])
+        self.employee.reload().save()
+        self.activate()
+        self.mail.assert_called_once()
+
+    def test_existing_active_record_is_not_backfilled_on_save(self):
+        self.employee.custom_sr_login_email = self.email
+        self.employee.custom_sr_status = 'Active'
+        self.employee.flags.skip_activation_invitation = True
+        self.employee.save()
+        self.employee.flags.skip_activation_invitation = False
+        self.employee.reload().save()
+        self.mail.assert_not_called()
+
+    def test_migration_does_not_send_activation_invitation(self):
+        self.employee.custom_sr_login_email = self.email
+        self.employee.custom_sr_status = 'Active'
+        with patch.dict(frappe.flags, {'in_migrate': True}):
+            self.employee.save()
+        self.mail.assert_not_called()
+
+    def test_auto_queue_failure_rolls_back_with_request_transaction(self):
+        frappe.db.savepoint('automatic_activation_request')
+        self.employee.custom_sr_login_email = self.email
+        self.employee.custom_sr_status = 'Active'
+        self.mail.side_effect = RuntimeError('Synthetic queue failure')
+        with self.assertRaises(RuntimeError):
+            self.employee.save()
+        # Frappe rolls back failed HTTP saves; emulate that boundary here.
+        frappe.db.rollback(save_point='automatic_activation_request')
+        self.employee.reload()
+        self.assertEqual(self.employee.custom_sr_status, 'Pending Onboarding')
+        self.assertFalse(self.employee.user_id)
+        self.assertFalse(frappe.db.exists('User', self.email))
+
+    def test_enabling_active_employee_login_invites_only_once(self):
+        self.employee.custom_sr_login_email = self.email
+        self.employee.custom_sr_status = 'Active'
+        self.employee.flags.skip_activation_invitation = True
+        self.employee.save()
+        user = frappe.get_doc('User', self.email)
+        user.enabled = 0
+        user.save(ignore_permissions=True)
+        self.mail.assert_not_called()
+        user.enabled = 1
+        user.save(ignore_permissions=True)
+        self.mail.assert_called_once()
+        self.assertTrue(self.employee.reload().custom_sr_login_invited_on)
+        user.enabled = 0
+        user.save(ignore_permissions=True)
+        user.enabled = 1
+        user.save(ignore_permissions=True)
+        self.mail.assert_called_once()
+
+    def test_enabled_login_waits_for_employee_activation(self):
+        self.employee.custom_sr_login_email = self.email
+        self.employee.save()
+        user = frappe.get_doc('User', self.employee.user_id)
+        user.enabled = 1
+        user.save(ignore_permissions=True)
+        self.mail.assert_not_called()
+        self.employee.reload()
+        self.employee.custom_sr_status = 'Active'
+        self.employee.save()
+        self.mail.assert_called_once()

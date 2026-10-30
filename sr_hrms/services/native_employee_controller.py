@@ -75,6 +75,8 @@ class NativeEmployee(EmployeeMaster):
             if frappe.conf.get("sr_native_employee_backend"):
                 from sr_hrms.services.people_notifications import employee_saved
                 employee_saved(EmployeeView(self))
+            from sr_hrms.services.employee_activation import invite_on_activation
+            invite_on_activation(self)
             return result
         finally:
             _native_employee_login.reset(token)

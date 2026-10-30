@@ -194,7 +194,8 @@ doc_events = {
         "on_trash": "sr_hrms.single_company.protect_delete",
     },
     "User": {
-        "on_update": "sr_hrms.setup.staff_employee_access.repair_user",
+        "on_update": ["sr_hrms.setup.staff_employee_access.repair_user",
+            "sr_hrms.services.employee_activation.invite_on_login_enabled"],
         "after_insert": "sr_hrms.services.employee_login.provision_user_employee",
         "before_validate": "sr_hrms.single_company.validate_user",
         "validate": "sr_hrms.single_company.validate_user",

@@ -1,4 +1,4 @@
-"""Explicit HR activation and transactional employee login invitations."""
+"""Automatic activation and transactional employee login invitations."""
 from html import escape
 from urllib.parse import urlsplit, urlunsplit
 
@@ -85,43 +85,87 @@ def activate(name, email, modified, resend=0):
             doc.custom_sr_status = 'Active'
         from sr_hrms.services.joining import employee_activation_guard
         employee_activation_guard(doc)
-        doc.save()
+        doc.flags.skip_activation_invitation = True
+        try:
+            doc.save()
+        finally:
+            doc.flags.skip_activation_invitation = False
         doc.reload()
         if doc.user_id != email:
             frappe.throw('Employee login could not be linked. No invitation was sent.')
-        user = frappe.get_doc('User', email)
-        from sr_hrms.services.public_links import public_url
-        base = public_url()
-        if user.last_login:
-            link = base + '/login'
-            instruction = 'Your employee access is ready. Sign in using your existing password.'
-            label = 'Open employee portal'
-        else:
-            generated = urlsplit(user.reset_password(send_email=False))
-            public = urlsplit(base)
-            link = urlunsplit((public.scheme, public.netloc, generated.path, generated.query, ''))
-            instruction = 'Set your own password using the secure link below, then sign in to your employee portal. This link expires and can be used only once. If it expires, contact HR for a new invitation.'
-            label = 'Set password and sign in'
-        message = f'''<div style="font-family:Arial,sans-serif;line-height:1.6;color:#243746;max-width:600px">
-<h2>Welcome to {escape(doc.company)}</h2><p>Dear {escape(doc.employee_name)},</p>
-<p>{instruction}</p><p><strong>Login email:</strong> {escape(email)}</p>
-<p><a href="{escape(link, quote=True)}" style="background:#147d73;color:white;padding:12px 20px;display:inline-block;text-decoration:none">{label}</a></p>
-<p>Do not forward this personal invitation. HR will never ask you to share your password.</p>
-<p>Regards,<br>HR Team</p></div>'''
-        queue = frappe.sendmail(recipients=[email], subject=f'{doc.company} | Employee portal access',
-            message=message, now=False, reference_doctype='Employee', reference_name=doc.name)
-        # Frappe versions may return the queue document or None. Query only this transaction's invitation.
-        queue_name = getattr(queue, 'name', None)
-        if not isinstance(queue_name, str):
-            queue_name = None
-        if not queue_name:
-            queue_name = frappe.db.get_value('Email Queue', {'reference_doctype':'Employee',
-                'reference_name':doc.name}, 'name', order_by='creation desc')
-        doc.db_set({'custom_sr_login_invited_on':now_datetime(),
-            'custom_sr_login_invited_by':frappe.session.user,'custom_sr_login_invite_queue':queue_name})
-        doc.add_comment('Info', 'Employee login invitation queued by ' + frappe.session.user)
+        queue_invitation(doc, email)
         return delivery(doc)
     except Exception:
         frappe.db.rollback(save_point='employee_activation')
         frappe.clear_cache(user=email)
         raise
+
+
+def queue_invitation(doc, email):
+    """Queue one combined welcome/password email in the caller's transaction."""
+    user = frappe.get_doc('User', email)
+    from sr_hrms.services.public_links import public_url
+    base = public_url()
+    generated = urlsplit(user.reset_password(send_email=False))
+    public = urlsplit(base)
+    link = urlunsplit((public.scheme, public.netloc, generated.path, generated.query, ''))
+    instruction = 'Your employee access is ready. Set or reset your password using the secure link below, then sign in. This link expires and can be used only once. If it expires, contact HR for a new invitation.'
+    label = 'Set / reset password'
+    message = f'''<div style="font-family:Arial,sans-serif;line-height:1.6;color:#243746;max-width:600px">
+    <h2>Welcome to {escape(doc.company)}</h2><p>Dear {escape(doc.employee_name)},</p>
+    <p>{instruction}</p><p><strong>Login email:</strong> {escape(email)}</p>
+    <p><a href="{escape(link, quote=True)}" style="background:#147d73;color:white;padding:12px 20px;display:inline-block;text-decoration:none">{label}</a></p>
+    <p>Do not forward this personal invitation. HR will never ask you to share your password.</p>
+    <p>Regards,<br>HR Team</p></div>'''
+    queue = frappe.sendmail(recipients=[email], subject=f'{doc.company} | Employee portal access',
+        message=message, now=False, reference_doctype='Employee', reference_name=doc.name)
+    # Frappe versions may return the queue document or None. Query only this transaction's invitation.
+    queue_name = getattr(queue, 'name', None)
+    if not isinstance(queue_name, str):
+        queue_name = None
+    if not queue_name:
+        queue_name = frappe.db.get_value('Email Queue', {'reference_doctype':'Employee',
+            'reference_name':doc.name}, 'name', order_by='creation desc')
+    doc.db_set({'custom_sr_login_invited_on':now_datetime(),
+        'custom_sr_login_invited_by':frappe.session.user,'custom_sr_login_invite_queue':queue_name})
+    doc.add_comment('Info', 'Employee login invitation queued by ' + frappe.session.user)
+
+
+def invite_on_activation(doc, login_enabled=False):
+    """Invite on a real Active transition; never backfill invitations on ordinary saves."""
+    if (doc.flags.skip_activation_invitation or frappe.flags.in_migrate
+            or frappe.flags.in_install or frappe.flags.in_patch):
+        return
+    old = doc.get_doc_before_save()
+    if doc.get('custom_sr_status') != 'Active' or (not login_enabled and old and old.get('custom_sr_status') == 'Active'):
+        return
+    # NativeEmployee holds the company lock before writing. Read persisted state
+    # as well as the form so stale/concurrent saves cannot send a second invite.
+    if doc.get('custom_sr_login_invited_on') or frappe.db.get_value('Employee', doc.name, 'custom_sr_login_invited_on'):
+        return
+    email = doc.user_id
+    if not email:
+        frappe.throw('Link an enabled employee login before activating this Employee.')
+    # HR/admin accounts have their own access lifecycle, not employee invitations.
+    if frappe.db.get_value('User', email, 'hro_role') != 'Employee HRO':
+        return
+    check_user(email, doc)
+    if not frappe.db.exists('Email Account', {'enable_outgoing':1, 'default_outgoing':1}):
+        frappe.throw('Configure a default outgoing Email Account first.')
+    if not doc.date_of_joining or getdate(doc.date_of_joining) > getdate(today()):
+        frappe.throw('Login access can be activated on or after the joining date.')
+    queue_invitation(doc, email)
+
+
+def invite_on_login_enabled(user, method=None):
+    """An enabled login completes activation only for an already Active employee."""
+    old = user.get_doc_before_save()
+    if not old or old.enabled or not user.enabled or user.get('hro_role') != 'Employee HRO':
+        return
+    if not company():
+        return
+    frappe.get_doc('Company', company(), for_update=True)
+    name = frappe.db.get_value('Employee', {'user_id': user.name, 'company': company(),
+        'custom_sr_status': 'Active'}, 'name')
+    if name:
+        invite_on_activation(frappe.get_doc('Employee', name, for_update=True), login_enabled=True)

@@ -74,6 +74,7 @@ def install(doctypes=None):
         # transaction types in their own migration, never to these masters.
         frappe.clear_cache(doctype=dt)
         if dt == 'Shift Assignment':
+            reconcile_shift_assignment_permissions()
             create_custom_fields({dt:[dict(fieldname='custom_sr_managed', fieldtype='Check', hidden=1, read_only=1)]}, update=True)
             for field in ('from_date', 'to_date', 'start_date', 'end_date', 'shift_type', 'status', 'employee_name'):
                 make_property_setter(dt, field, 'allow_on_submit', 1, 'Check')
@@ -103,3 +104,16 @@ def _permission(dt, row):
     values = {k: v for k, v in row.items() if k in allowed}
     frappe.get_doc(dict(values, doctype="Custom DocPerm", parent=dt,
                         parenttype="DocType", parentfield="permissions")).insert(ignore_permissions=True)
+
+
+def reconcile_shift_assignment_permissions():
+    """Reconcile existing sites as native assignments submit on first save."""
+    for row in contract('Shift Assignment')['permissions']:
+        if not row.get('write'):
+            continue
+        _permission('Shift Assignment', row)
+        frappe.db.set_value('Custom DocPerm', {
+            'parent': 'Shift Assignment', 'role': row['role'],
+            'permlevel': row.get('permlevel', 0),
+        }, {'submit': 1, 'cancel': 1, 'amend': 1})
+    frappe.clear_cache(doctype='Shift Assignment')

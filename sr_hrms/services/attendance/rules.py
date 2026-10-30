@@ -76,6 +76,7 @@ def validate_no_assignment_overlap(doc, active_status="Active"):
             "employee": doc.employee,
             "status": active_status,
             "name": ["!=", doc.name or ""],
+            **({"docstatus": ["!=", 2]} if doc.doctype == "Shift Assignment" else {}),
         },
         fields=["name", "from_date", "to_date"],
         limit_page_length=0,

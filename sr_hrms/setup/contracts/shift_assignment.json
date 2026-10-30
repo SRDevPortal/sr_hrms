@@ -95,7 +95,10 @@
    "read": 1,
    "role": "HR Manager HRO",
    "select": 1,
-   "write": 1
+   "write": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1
   },
   {
    "read": 1,
@@ -111,7 +114,10 @@
    "read": 1,
    "role": "HR HRO",
    "select": 1,
-   "write": 1
+   "write": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1
   },
   {
    "create": 1,
@@ -125,7 +131,10 @@
    "import": 1,
    "print": 1,
    "email": 1,
-   "share": 1
+   "share": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1
   }
  ],
  "search_fields": "employee_name,employee,company",

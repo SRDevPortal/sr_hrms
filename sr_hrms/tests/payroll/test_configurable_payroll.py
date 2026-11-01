@@ -11,7 +11,7 @@ from sr_hrms.services.payroll_rules import (
     validate_expression,
 )
 from sr_hrms.setup.india_payroll import create_india_payroll_template
-from sr_hrms.tests.shared.factories import create_company
+from sr_hrms.tests.shared.factories import create_company, create_user, assign_company
 
 
 class TestConfigurablePayroll(FrappeTestCase):
@@ -53,9 +53,39 @@ class TestConfigurablePayroll(FrappeTestCase):
         return rule.insert(ignore_permissions=True)
 
     def _approve(self, rule):
-        rule.submit_for_approval()
-        rule.approve()
+        rule.activate()
         return rule.reload()
+
+    def test_hr_creator_activates_without_second_approver(self):
+        component = self._component('Direct allowance', 'DIRECT')
+        hr = create_user('HR HRO')
+        assign_company(hr, self.company)
+        frappe.set_user(hr.name)
+        rule = self._rule(component, '1000')
+        rule.submit_for_approval()
+        self.assertEqual(rule.reload().status, 'Approved')
+        self.assertEqual(rule.approved_by, hr.name)
+        with self.assertRaises(frappe.ValidationError): rule.activate()
+        rule = frappe.get_doc('Payroll Rule', rule.name)
+        rule.formula = '2000'
+        with self.assertRaises(frappe.ValidationError): rule.save(ignore_permissions=True)
+        duplicate = self._rule(component, '1500')
+        with self.assertRaises(frappe.ValidationError): duplicate.activate()
+
+    def test_legacy_pending_rule_activates_but_employee_cannot(self):
+        component = self._component('Pending allowance', 'PENDING')
+        hr = create_user('HR HRO')
+        assign_company(hr, self.company)
+        employee = create_user('Employee HRO')
+        frappe.set_user(hr.name)
+        rule = self._rule(component, '1000')
+        frappe.db.set_value('Payroll Rule', rule.name, 'status', 'Pending Approval')
+        rule.reload()
+        frappe.set_user(employee.name)
+        with self.assertRaises(frappe.PermissionError): rule.activate()
+        frappe.set_user(hr.name)
+        rule.approve()
+        self.assertEqual(rule.reload().status, 'Approved')
 
     def test_safe_formula_supports_only_declared_variables_and_functions(self):
         self.assertEqual(
@@ -85,8 +115,7 @@ class TestConfigurablePayroll(FrappeTestCase):
         self.assertIn("epfindia.gov.in", pf_rule.statutory_reference)
         for rule_name in result["rules"]:
             rule = employee_gateway.get_doc("Payroll Rule", rule_name)
-            rule.submit_for_approval()
-            rule.approve()
+            rule.activate()
         self.assertEqual(
             set(employee_gateway.get_all("Payroll Rule", filters={"name": ["in", result["rules"]]}, pluck="status")),
             {"Approved"},
@@ -183,6 +212,5 @@ class TestConfigurablePayroll(FrappeTestCase):
         component_b = self._component("Cycle B", "CYCLEB")
         self._approve(self._rule(component_a, "cycleb + 1"))
         rule_b = self._rule(component_b, "cyclea + 1")
-        rule_b.submit_for_approval()
         with self.assertRaises(frappe.ValidationError):
-            rule_b.approve()
+            rule_b.activate()

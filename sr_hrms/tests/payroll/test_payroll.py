@@ -731,8 +731,7 @@ class TestPayroll(FrappeTestCase):
                     ),
                 }
             ).insert(ignore_permissions=True)
-            rule.submit_for_approval()
-            rule.approve()
+            rule.activate()
 
         entry = self._payroll_entry()
         slips = entry.generate_salary_slips()

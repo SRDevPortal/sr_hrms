@@ -74,34 +74,32 @@ class PayrollRule(Document):
 
     @frappe.whitelist(methods=["POST"])
     def submit_for_approval(self):
-        require_company_payroll_manager(self.company)
-        if self.status not in {"Draft", "Rejected"}:
-            frappe.throw(_("Only Draft or Rejected rules can be submitted."))
-        validate_rule_document(self)
-        self.flags.workflow_action = True
-        self.status = "Pending Approval"
-        self.submitted_by = frappe.session.user
-        self.submitted_on = now_datetime()
-        self.approved_by = None
-        self.approved_on = None
-        self.rejection_reason = None
-        self.save(ignore_permissions=True)
+        return self.activate()
 
     @frappe.whitelist(methods=["POST"])
     def approve(self):
+        # Compatibility for older clients and existing pending rules.
+        return self.activate()
+
+    @frappe.whitelist(methods=["POST"])
+    def activate(self):
         require_company_payroll_manager(self.company)
-        if self.status != "Pending Approval":
-            frappe.throw(_("Only Pending Approval rules can be approved."))
-        if frappe.session.user != "Administrator" and frappe.session.user in {self.owner, self.submitted_by}:
-            frappe.throw(_("The rule creator cannot approve the same rule."), frappe.PermissionError)
+        if self.status not in {"Draft", "Rejected", "Pending Approval"}:
+            frappe.throw(_("Only Draft, Rejected or Pending rules can be activated."))
+        validate_rule_document(self)
         self.flags.workflow_action = True
+        # Preserve the status expected by the payroll calculation engine.
         self.status = "Approved"
+        self.submitted_by = frappe.session.user
+        self.submitted_on = now_datetime()
         self.approved_by = frappe.session.user
         self.approved_on = now_datetime()
+        self.rejection_reason = None
         validate_rule_dependencies(self)
         self._close_previous_version()
         self._validate_approved_overlap()
         self.save(ignore_permissions=True)
+        return self
 
     def _close_previous_version(self):
         rows = frappe.get_all(

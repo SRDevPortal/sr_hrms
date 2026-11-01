@@ -208,7 +208,7 @@ def get_pending_tasks(company):
         ("Salary Structure Assignment", "Salary setup to complete", "Follow-up work", "Review and save employee salary setup", {"status": ["in", ["Draft", "Rejected", "Pending Approval"]]}),
         ("Additional Salary", "Salary adjustments", "Follow-up work", "Activate additional earnings or deductions", {"status": ["in", ["Draft", "Rejected", "Pending Approval"]]}),
         ("Payroll Tax Declaration", "Tax declarations", "Approvals", "Review employee tax declarations", approval),
-        ("Payroll Rule", "Payroll rules", "Approvals", "Review proposed calculation rules", approval),
+        ("Payroll Rule", "Payroll rules", "Follow-up work", "Activate payroll calculation rules", {"status": ["in", ["Draft", "Rejected", "Pending Approval"]]}),
         ("Employee Profile Change Request", "Apply approved profile changes", "Follow-up work", "Update employee details and mark the request Applied", {"status": "Approved"}),
         ("Attendance Regularization", "Apply approved corrections", "Follow-up work", "Complete approved attendance corrections", {"status": "Approved"}),
         ("Attendance Request", "Apply approved work arrangements", "Follow-up work", "Complete approved attendance requests", {"status": "Approved"}),

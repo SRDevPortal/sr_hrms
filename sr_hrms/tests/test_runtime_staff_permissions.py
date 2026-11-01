@@ -4,17 +4,40 @@ from unittest.mock import patch
 
 import frappe
 from sr_hrms.services import people_events
-from sr_hrms.tests.test_performance import PerformanceTests
+from sr_hrms.tests import test_performance as performance_fixture
 
 
 class RuntimeStaffPermissionTests(unittest.TestCase):
     def setUp(self):
-        self.fixture = PerformanceTests()
+        self.fixture = performance_fixture.PerformanceTests()
         self.fixture.setUp()
         self.addCleanup(self.fixture.doCleanups)
         self.admin = self.fixture.make_user('Admin HRO')
         self.hr = self.fixture.hr
         self.employee = self.fixture.employee
+        from sr_hrms.setup.staff_operational_permissions import install
+        install()
+
+    def test_hr_can_prepare_and_activate_policy_but_employee_cannot(self):
+        from sr_hrms.setup.starter_policies import prepare, KEY, overview
+        import json
+        frappe.set_user(self.hr)
+        prepare()
+        registry = json.loads(frappe.defaults.get_defaults_for(self.employee.company)[KEY])
+        policy = frappe.get_doc('HR Policy Settings', registry['hr_policy'])
+        policy.policy_title = 'HR reviewed policy'
+        policy.save()  # Real HR write permission and controller validation.
+        policy.activate_policy()
+        self.assertEqual(policy.status, 'Active')
+        policy.full_day_hours = 7
+        with self.assertRaises(frappe.ValidationError):
+            policy.save()
+        frappe.set_user(self.fixture.user)
+        with self.assertRaises(frappe.PermissionError):
+            overview()
+        with self.assertRaises(frappe.PermissionError):
+            policy.activate_policy()
+        frappe.set_user('Administrator')
 
     def test_actual_event_crud_for_both_staff_roles(self):
         for user in (self.hr, self.admin):

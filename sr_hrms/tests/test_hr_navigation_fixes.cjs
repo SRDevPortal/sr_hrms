@@ -18,7 +18,9 @@ assert.deepEqual(target,['hrms']);
 for(const role of ['HR HRO','Admin HRO']){
  ctx.frappe.boot.hro_user_type=role;
  assert.equal(prototype.before_show.call({route:['List','Employee']}),'original');
- assert.equal(ctx.sr_hrms.can_show_task('hr-policy-setup'),role==='Admin HRO');
+ assert.equal(ctx.sr_hrms.can_show_task('hr-policy-setup'),true);
+ assert.equal(ctx.sr_hrms.can_show_task('manage-users-hro'),role==='Admin HRO');
+ assert.equal(ctx.sr_hrms.can_show_task('company/Buopso'),role==='Admin HRO');
  assert.equal(ctx.sr_hrms.can_show_task('leave-allocation'),true);
 }
 ctx.frappe.boot.hro_user_type='Employee HRO';

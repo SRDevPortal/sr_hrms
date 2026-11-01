@@ -3,12 +3,12 @@ import math
 import frappe
 from frappe.model.document import Document
 from frappe.utils import getdate, today, now_datetime, flt
-from sr_hrms.single_company import require_admin, resolve_company
+from sr_hrms.single_company import require_hr_settings, resolve_company
 
 
 class HRPolicySettings(Document):
     def validate(self):
-        require_admin()
+        require_hr_settings()
         self.company = resolve_company(self.company)
         old = self.get_doc_before_save()
         if old and old.status == "Active":
@@ -60,8 +60,10 @@ class HRPolicySettings(Document):
 
     @frappe.whitelist(methods=["POST"])
     def activate_policy(self):
-        require_admin()
+        require_hr_settings()
         self.reload()
+        self.company = resolve_company(self.company)
+        self.check_permission('write')
         frappe.get_doc("Company", self.company, for_update=True)
         if self.status != "Draft": frappe.throw("Only Draft policies can be activated.")
         day = getdate(self.effective_from)

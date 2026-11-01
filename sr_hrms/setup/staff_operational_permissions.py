@@ -6,6 +6,8 @@ EVIDENCE = {'Joining Review Event', 'Attendance Processing Log', 'Device Sync Lo
             'Leave Accrual', 'Leave Ledger Entry', 'Comp Off Ledger Entry', 'HR Message'}
 ACTIONS = ('read', 'select', 'write', 'create', 'delete', 'submit', 'cancel', 'amend',
            'report', 'export', 'import', 'share', 'print', 'email')
+ADMINISTRATION = {'Company', 'User', 'Role', 'Role Profile', 'DocType', 'Custom DocPerm',
+                  'User Permission', 'System Settings'}
 
 
 def managed_types():
@@ -19,7 +21,7 @@ def install():
     from frappe.permissions import update_permission_property
     for dt in managed_types():
         meta = frappe.get_meta(dt)
-        if meta.istable:
+        if meta.istable or dt in ADMINISTRATION:
             continue
         # Workflow-only documents deliberately expose mutations through audited services.
         admin = [p for p in meta.permissions if p.role == 'Admin HRO' and not p.permlevel]
@@ -32,7 +34,7 @@ def install():
             # Evidence is exposed only through its company's authorized application.
             values = dict.fromkeys(ACTIONS, 0)
         values['if_owner'] = 0
-        if dt in {'Leave Policy Assignment', 'Leave Allocation'}:
+        if dt in {'Leave Policy Assignment', 'Leave Allocation', 'Shift Assignment'}:
             # Managed Active records are inserted with docstatus=1. Create/write
             # alone advertises a usable form but fails Frappe's submit check.
             values['submit'] = int(bool(values.get('create') and values.get('write')))
@@ -44,4 +46,47 @@ def install():
             for action, value in values.items():
                 update_permission_property(dt, role, 0, action, value, validate=False)
         frappe.clear_cache(doctype=dt)
+        # Field-level access (e.g. salary/profile fields) must also survive migrations.
+        for row in admin_field_permissions(meta):
+            _permission(dt, dict(row, role='HR HRO'))
+            for action in ACTIONS + ('if_owner',):
+                update_permission_property(dt, 'HR HRO', row['permlevel'], action,
+                                           row.get(action, 0), validate=False)
+    restrict_company_administration()
+    reconcile_navigation()
     frappe.clear_cache()
+
+
+def admin_field_permissions(meta):
+    levels = sorted({p.permlevel for p in meta.permissions if p.role == 'Admin HRO' and p.permlevel})
+    for level in levels:
+        rows = [p for p in meta.permissions if p.role == 'Admin HRO' and p.permlevel == level]
+        yield dict(permlevel=level, **{a: int(any(p.get(a) for p in rows)) for a in ACTIONS},
+                   if_owner=int(all(p.if_owner for p in rows)))
+
+
+def restrict_company_administration():
+    from frappe.permissions import update_permission_property
+    # Keep company Link lookups available, but its administration belongs to Admin.
+    meta = frappe.get_meta('Company')
+    if not frappe.db.exists('Custom DocPerm', {'parent': 'Company'}):
+        for row in meta.permissions:
+            _permission('Company', row.as_dict())
+    for row in meta.permissions:
+        if row.role == 'HR HRO':
+            for action in ('write', 'create', 'delete', 'submit', 'cancel', 'amend', 'import', 'share'):
+                update_permission_property('Company', 'HR HRO', row.permlevel, action, 0, validate=False)
+
+
+def reconcile_navigation():
+    for dt in ('Page', 'Workspace'):
+        for name in frappe.get_all(dt, filters={'module': 'SR HRMS'}, pluck='name'):
+            if name == 'manage-users-hro':
+                continue
+            doc = frappe.get_doc(dt, name)
+            roles = {r.role for r in doc.roles}
+            if 'Admin HRO' in roles and 'HR HRO' not in roles:
+                doc.append('roles', {'role': 'HR HRO'})
+                if dt == 'Page':
+                    doc.flags.do_not_update_json = True
+                doc.save(ignore_permissions=True)

@@ -55,6 +55,10 @@ def after_migrate():
 def ensure_app_branding():
     from sr_hrms.setup.navigation_display_labels import install
     install()
+    from sr_hrms.setup.staff_operational_permissions import install as reconcile_hr_access
+    from sr_hrms.setup.staff_user_permissions import install as reconcile_user_access
+    reconcile_hr_access()
+    reconcile_user_access()
 
 
 def ensure_payslip_print_format():

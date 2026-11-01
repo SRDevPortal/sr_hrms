@@ -528,7 +528,8 @@ def _can_delete_operational(user):
 def company_has_permission(doc, user=None, ptype=None, debug=False):
     user = _user(user)
     if single_company() and (is_admin(user) or 'HR HRO' in frappe.get_roles(user)):
-        return doc.name == single_company() and ptype not in {"create", "delete"}
+        return (doc.name == single_company() and ptype not in {"create", "delete"}
+                and (ptype not in WRITE_PERMISSIONS or is_admin(user)))
     if _is_administrator(user):
         return True
     if ptype in WRITE_PERMISSIONS:

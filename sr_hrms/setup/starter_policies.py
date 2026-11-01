@@ -4,7 +4,7 @@ import json
 import frappe
 from frappe.utils import today, getdate, get_first_day, add_months
 from sr_hrms.services import employee_gateway as gateway
-from sr_hrms.single_company import require_admin, resolve_company
+from sr_hrms.single_company import require_hr_settings, resolve_company
 
 KEY = 'sr_hrms_starter_templates_v1'
 
@@ -71,7 +71,7 @@ def ensure_starter_templates(company):
 
 @frappe.whitelist(methods=['POST'])
 def prepare():
-    require_admin()
+    require_hr_settings()
     company = resolve_company(None)
     ensure_starter_templates(company)
     return overview()
@@ -79,7 +79,7 @@ def prepare():
 
 @frappe.whitelist()
 def overview():
-    require_admin()
+    require_hr_settings()
     company = resolve_company(None)
     if not company:
         return dict(company=None, templates=[], complete=False)

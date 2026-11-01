@@ -37,30 +37,28 @@ class Rules(Document):
 
     @frappe.whitelist(methods=["POST"])
     def submit_for_approval(self):
-        require_company_payroll_manager(self.company)
-        if self.status not in {"Draft", "Rejected"}:
-            frappe.throw(_("Only Draft or Rejected inputs can be submitted."))
-        self.flags.workflow_action = True
-        self.status = "Pending Approval"
-        self.submitted_by = frappe.session.user
-        self.submitted_on = now_datetime()
-        self.approved_by = None
-        self.approved_on = None
-        self.rejection_reason = None
-        self.save(ignore_permissions=True)
+        return self.activate()
 
     @frappe.whitelist(methods=["POST"])
     def approve(self):
+        # Compatibility for older clients and existing pending inputs.
+        return self.activate()
+
+    @frappe.whitelist(methods=["POST"])
+    def activate(self):
         require_company_payroll_manager(self.company)
-        if self.status != "Pending Approval":
-            frappe.throw(_("Only Pending Approval inputs can be approved."))
-        if frappe.session.user != "Administrator" and frappe.session.user in {self.owner, self.submitted_by}:
-            frappe.throw(_("The input creator cannot approve the same input."), frappe.PermissionError)
+        if self.status not in {"Draft", "Rejected", "Pending Approval"}:
+            frappe.throw(_("Only Draft, Rejected or Pending inputs can be activated."))
         self.flags.workflow_action = True
+        # Keep the stored status compatible with payroll input selection.
         self.status = "Approved"
+        self.submitted_by = frappe.session.user
+        self.submitted_on = now_datetime()
         self.approved_by = frappe.session.user
         self.approved_on = now_datetime()
+        self.rejection_reason = None
         self.save(ignore_permissions=True)
+        return self
 
     @frappe.whitelist(methods=["POST"])
     def reject(self, reason):

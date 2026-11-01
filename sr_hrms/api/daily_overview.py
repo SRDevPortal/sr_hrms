@@ -205,7 +205,7 @@ def get_pending_tasks(company):
         ("Attendance Request", "Work arrangements", "Approvals", "Review work from home and on-duty requests", approval),
         ("Holiday Work Request", "Comp-off / holiday work", "Approvals", "Review extra-work benefit requests", approval),
         ("Employee Profile Change Request", "Profile changes", "Approvals", "Review employee detail changes", {"status": "Pending Review"}),
-        ("Salary Structure Assignment", "Salary assignments", "Approvals", "Approve proposed employee salaries", approval),
+        ("Salary Structure Assignment", "Salary setup to complete", "Follow-up work", "Review and save employee salary setup", {"status": ["in", ["Draft", "Rejected", "Pending Approval"]]}),
         ("Additional Salary", "Salary adjustments", "Approvals", "Approve additional earnings or deductions", approval),
         ("Payroll Tax Declaration", "Tax declarations", "Approvals", "Review employee tax declarations", approval),
         ("Payroll Rule", "Payroll rules", "Approvals", "Review proposed calculation rules", approval),

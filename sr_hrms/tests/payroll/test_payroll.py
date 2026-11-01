@@ -668,8 +668,11 @@ class TestPayroll(FrappeTestCase):
         expected_factor = (date_diff(self.period_end, joining_date) + 1) / (date_diff(self.period_end, self.period_start) + 1)
         self.assertLess(slip.gross_pay, 100000)
         self.assertAlmostEqual(slip.gross_pay, 100000 * expected_factor, places=0)
-        self.assertAlmostEqual(slip.pf_wages, 15000 * expected_factor, places=0)
+        # Company Rule is 12% of Basic + HRA, without the legacy profile's cap.
+        # This fixture has Basic 100000 and no HRA component.
+        self.assertAlmostEqual(slip.pf_wages, 100000 * expected_factor, places=0)
         self.assertAlmostEqual(slip.pf_employee_contribution, slip.pf_wages * 0.12, places=0)
+        self.assertEqual(slip.pf_employer_contribution, 0)
 
     def test_tds_is_employee_specific(self):
         self._employee_with_payroll(tds_applicable=1, tds_monthly_amount=5000)

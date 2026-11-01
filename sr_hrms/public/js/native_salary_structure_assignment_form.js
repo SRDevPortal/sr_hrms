@@ -7,9 +7,9 @@ frappe.ui.form.on("Salary Structure Assignment", {
         if (frm.is_new() && !frm._unified_setup) { frm._unified_setup = true; frm.set_value("manage_payroll_profile", 1); }
 		frm.set_intro();
 		const guidance = {
-			Draft: "Check the salary details, save, then select Submit for Approval.",
-			Rejected: "Update the salary details, save, then submit again for approval.",
-			"Pending Approval": "Waiting for approval. A different authorised HR HRO or Admin HRO must approve this salary assignment.",
+			Draft: "Save to activate this salary setup. No separate approval is required.",
+			Rejected: "Update and save to activate this salary setup.",
+			"Pending Approval": "Save to activate this existing salary setup. No separate approval is required.",
 			Approved: "Salary approved for the dates below. Monthly payslips are created through Payroll Entry.",
 			Active: "This salary applies for the dates below. Monthly payslips are created through Payroll Entry.",
 		};
@@ -19,18 +19,10 @@ frappe.ui.form.on("Salary Structure Assignment", {
 		}
 		if (frm.is_new() || frm.is_dirty()) return;
 		if (frappe.session.user !== "Administrator" && !(frappe.user.has_role("HR HRO") || frappe.user.has_role("Admin HRO") || frappe.user.has_role("HR Manager HRO")) && !frappe.user.has_role("Accounts Manager HRO")) return;
-		if (["Draft", "Rejected"].includes(frm.doc.status)) {
-			frm.add_custom_button(__("Submit for Approval"), () => sr_hrms.run_request_action(frm, "submit_for_approval"));
-		}
-		if (frm.doc.status === "Pending Approval") {
-			frm.add_custom_button(__("Approve"), () => sr_hrms.run_request_action(frm, "approve"));
-			frm.add_custom_button(__("Reject"), () => frappe.prompt(
-				[{ fieldname: "reason", fieldtype: "Small Text", label: __("Rejection Reason"), reqd: 1 }],
-				(values) => sr_hrms.run_request_action(frm, "reject", values),
-				__("Reject Salary Revision")
-			));
-		}
-		if (frm.doc.status === "Approved") {
+		if (["Draft", "Rejected", "Pending Approval"].includes(frm.doc.status)) {
+            frm.add_custom_button(__("Activate Salary Setup"), () => sr_hrms.run_request_action(frm, "activate_salary_setup"));
+        }
+		if (["Active", "Approved"].includes(frm.doc.status)) {
 			frm.add_custom_button(__("Retire"), () => sr_hrms.run_request_action(frm, "retire"));
 		}
 	}

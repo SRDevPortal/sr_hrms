@@ -16,7 +16,7 @@ frappe.listview_settings['Salary Structure Assignment'] = {
         let color = {Active: 'green', Approved: 'green', 'Pending Approval': 'orange', Rejected: 'red'}[label] || 'gray';
         const today = frappe.datetime.get_today();
         if (['Active', 'Approved'].includes(label)) {
-            if (doc.from_date > today) { label = 'Approved - starts ' + doc.from_date; color = 'blue'; }
+            if (doc.from_date > today) { label = 'Starts ' + doc.from_date; color = 'blue'; }
             else if (doc.to_date && doc.to_date < today) { label = 'Ended - ' + doc.to_date; color = 'gray'; }
             else label = 'Active salary';
         }

@@ -8,6 +8,19 @@ FIELDS = ('payment_mode', 'pf_applicable', 'pf_calculation_method', 'pf_fixed_am
           'pf_wage_limit', 'tds_applicable', 'tds_monthly_amount', 'tax_regime',
           'professional_tax_applicable', 'esi_applicable', 'remarks')
 
+
+def prepare_direct_save(doc):
+    """Activate managed HR salary setup before native docstatus/permission checks."""
+    from sr_hrms.services.attendance.rules import set_employee_details
+    set_employee_details(doc)
+    require_company_payroll_manager(doc.company)
+    doc.flags.direct_salary_setup = False
+    if doc.status in (None, '', 'Draft', 'Pending Approval', 'Rejected'):
+        doc.status = 'Active'
+        doc.flags.direct_salary_setup = True
+    if doc.status == 'Active' and not (doc.change_reason or '').strip():
+        doc.change_reason = 'HR salary setup'
+
 @frappe.whitelist()
 def defaults(employee, from_date):
     company = employee_gateway.get_value('Employee HRO', employee, 'company')

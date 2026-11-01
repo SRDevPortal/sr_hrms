@@ -5,7 +5,7 @@ import frappe
 from sr_hrms.services import employee_gateway
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import add_days, getdate, now_datetime
+from frappe.utils import add_days, getdate
 
 from sr_hrms.services.attendance.rules import (
     set_employee_details,
@@ -14,19 +14,12 @@ from sr_hrms.services.attendance.rules import (
     validate_no_assignment_overlap,
 )
 from sr_hrms.services.payroll import require_company_payroll_manager
-from sr_hrms.services.payroll_rules import company_payroll_settings
 
 
 class Rules(Document):
     def before_validate(self):
         set_employee_details(self)
-        if (
-            self.is_new()
-            and self.company
-            and self.status == "Active"
-            and company_payroll_settings(self.company).configurable_engine_enabled
-        ):
-            self.status = "Draft"
+        require_company_payroll_manager(self.company)
         self.salary_basis = self.salary_basis or "Monthly Gross"
         if self.salary_basis == "Annual CTC":
             if (self.annual_ctc or 0) > 0:
@@ -73,7 +66,11 @@ class Rules(Document):
             frappe.throw(_("Change Reason is required for a governed salary revision."))
         self._validate_status_change()
         self._validate_overrides()
-        if self.status == "Approved":
+        if self.status in {"Active", "Approved"}:
+            # Serialize revisions so simultaneous saves cannot create overlaps.
+            employee_gateway.get_doc('Company', self.company, for_update=True)
+            if self.status == 'Active' and (self.is_new() or self.flags.direct_salary_setup):
+                self._close_previous_revision()
             self._validate_approved_overlap()
         else:
             validate_no_assignment_overlap(self)
@@ -97,7 +94,9 @@ class Rules(Document):
         if self.is_new() and self.status not in {"Draft", "Active"}:
             frappe.throw(_("New salary assignments must start as Draft or legacy Active."))
         old = self.get_doc_before_save()
-        if old and old.status != self.status and not getattr(self.flags, "workflow_action", False):
+        direct_save = (self.flags.direct_salary_setup and self.status == 'Active'
+                       and old and old.status in ('Draft', 'Pending Approval', 'Rejected'))
+        if old and old.status != self.status and not (getattr(self.flags, "workflow_action", False) or direct_save):
             frappe.throw(_("Use salary revision workflow actions to change Status."))
         if (
             old
@@ -106,6 +105,21 @@ class Rules(Document):
             and not getattr(self.flags, "workflow_action", False)
         ):
             frappe.throw(_("Approved salary revisions cannot be edited; create a new revision."))
+        if old and old.status == 'Active':
+            if self.to_date and (not old.to_date or getdate(self.to_date) < getdate(old.to_date)) and employee_gateway.exists('Salary Slip', {
+                'employee': self.employee, 'docstatus': ['!=', 2],
+                'start_date': ['<=', old.to_date or '9999-12-31'], 'end_date': ['>', self.to_date],
+            }):
+                frappe.throw(_('Salary slips extend beyond this end date. Keep their salary coverage.'))
+            fields = ('salary_structure', 'salary_basis', 'annual_ctc', 'monthly_gross',
+                      'monthly_basic_pay', 'from_date', 'pf_override_method', 'pf_override_amount',
+                      'pf_override_rate', 'pf_override_wage_limit', 'tds_override_method',
+                      'tds_override_amount', 'rule_overrides')
+            if any(old.get(f) != self.get(f) for f in fields) and employee_gateway.exists('Salary Slip', {
+                'employee': self.employee, 'docstatus': ['!=', 2],
+                'start_date': ['<=', old.to_date or '9999-12-31'], 'end_date': ['>=', old.from_date],
+            }):
+                frappe.throw(_('Salary slips already exist for this salary period. Create a future salary revision.'))
 
     def _validate_approved_overlap(self):
         proposed_start = getdate(self.from_date)
@@ -152,32 +166,21 @@ class Rules(Document):
 
     @frappe.whitelist(methods=["POST"])
     def submit_for_approval(self):
+        return self.activate_salary_setup()
+
+    @frappe.whitelist(methods=["POST"])
+    def activate_salary_setup(self):
         require_company_payroll_manager(self.company)
-        if self.status not in {"Draft", "Rejected"}:
-            frappe.throw(_("Only Draft or Rejected salary revisions can be submitted."))
-        self.flags.workflow_action = True
-        self.status = "Pending Approval"
-        self.submitted_by = frappe.session.user
-        self.submitted_on = now_datetime()
-        self.approved_by = None
-        self.approved_on = None
-        self.rejection_reason = None
-        self.save(ignore_permissions=True)
+        self.check_permission('write')
+        if self.status not in ('Draft', 'Rejected', 'Pending Approval', 'Active'):
+            frappe.throw(_('Save a new salary setup for this employee.'))
+        self.save()
+        return {'status': self.status}
 
     @frappe.whitelist(methods=["POST"])
     def approve(self):
-        require_company_payroll_manager(self.company)
-        if self.status != "Pending Approval":
-            frappe.throw(_("Only Pending Approval salary revisions can be approved."))
-        if frappe.session.user != "Administrator" and frappe.session.user in {self.owner, self.submitted_by}:
-            frappe.throw(_("The salary revision creator cannot approve it."), frappe.PermissionError)
-        self.flags.workflow_action = True
-        self.status = "Approved"
-        self.approved_by = frappe.session.user
-        self.approved_on = now_datetime()
-        self._close_previous_revision()
-        self._validate_approved_overlap()
-        self.save(ignore_permissions=True)
+        # Compatibility for an already-open older client; no second approver.
+        return self.activate_salary_setup()
 
     def _close_previous_revision(self):
         rows = employee_gateway.get_all(
@@ -204,18 +207,13 @@ class Rules(Document):
     @frappe.whitelist(methods=["POST"])
     def reject(self, reason):
         require_company_payroll_manager(self.company)
-        if self.status != "Pending Approval" or not (reason or "").strip():
-            frappe.throw(_("A pending salary revision and rejection reason are required."))
-        self.flags.workflow_action = True
-        self.status = "Rejected"
-        self.rejection_reason = reason.strip()
-        self.save(ignore_permissions=True)
+        frappe.throw(_('Salary setup no longer requires approval. Edit and save the setup instead.'))
 
     @frappe.whitelist(methods=["POST"])
     def retire(self):
         require_company_payroll_manager(self.company)
-        if self.status != "Approved":
-            frappe.throw(_("Only Approved salary revisions can be retired."))
+        if self.status not in ('Active', 'Approved'):
+            frappe.throw(_("Only active salary setups can be retired."))
         self.flags.workflow_action = True
         self.status = "Retired"
         self.save(ignore_permissions=True)

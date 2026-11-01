@@ -161,6 +161,9 @@ class ManagedWorkflow:
 
     def insert(self, *args, **kwargs):
         if self.get('custom_sr_managed'):
+            if self.doctype == 'Salary Structure Assignment':
+                from sr_hrms.services.salary_setup import prepare_direct_save
+                prepare_direct_save(self)
             canonical(self)
             self.docstatus = state(self)
         return super().insert(*args, **kwargs)
@@ -169,6 +172,9 @@ class ManagedWorkflow:
         if self.name and frappe.db.get_value(self.doctype, self.name, 'custom_sr_managed') and not self.custom_sr_managed:
             frappe.throw('The application workflow cannot be removed from an existing document.')
         if self.custom_sr_managed:
+            if self.doctype == 'Salary Structure Assignment':
+                from sr_hrms.services.salary_setup import prepare_direct_save
+                prepare_direct_save(self)
             if self.doctype != 'Salary Structure':canonical(self)
             target = state(self)
             if self.docstatus == 1 and target == 0:

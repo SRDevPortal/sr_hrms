@@ -161,7 +161,9 @@
    "in_list_view": 1,
    "label": "Status",
    "options": "Draft\nPending Approval\nApproved\nRejected\nRetired\nActive\nInactive",
-   "reqd": 1
+   "reqd": 1,
+   "read_only": 1,
+   "description": "HR save activates the salary. No separate approval is required."
   },
   {
    "description": "Advanced overrides for the configurable payroll engine. These override the corresponding PF/TDS calculation; Payment & deductions above maintains the required payroll profile.",
@@ -237,7 +239,7 @@
   {
    "fieldname": "governance_section",
    "fieldtype": "Section Break",
-   "label": "3. Reason and approval details"
+   "label": "3. Change history"
   },
   {
    "fieldname": "change_reason",
@@ -250,32 +252,37 @@
    "fieldtype": "Link",
    "label": "Submitted By",
    "options": "User",
-   "read_only": 1
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "submitted_on",
    "fieldtype": "Datetime",
    "label": "Submitted On",
-   "read_only": 1
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "approved_by",
    "fieldtype": "Link",
    "label": "Approved By",
    "options": "User",
-   "read_only": 1
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "approved_on",
    "fieldtype": "Datetime",
    "label": "Approved On",
-   "read_only": 1
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "rejection_reason",
    "fieldtype": "Small Text",
    "label": "Rejection Reason",
-   "read_only": 1
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "monthly_basic_pay",

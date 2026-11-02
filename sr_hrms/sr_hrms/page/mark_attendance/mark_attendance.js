@@ -53,23 +53,14 @@ frappe.pages['mark-attendance'].on_page_load = function(wrapper) {
     body.find('.ma-status').attr('title','Choose a status, calculate from manual times, or undo with No change');
 
     body.addClass('ma-show-times');
-    $('<div class="ma-time-help"><label><input type="checkbox" class="ma-record-times"> Record actual IN / OUT times</label><p>Mark today\'s Present, Half Day or Absent now with a reason. Enable actual times after checkout to record completed work hours. Existing recorded times are retained for worked days.</p></div>').insertBefore(body.find('.ma-count'));
-    function toggleTimes(){
-      const enabled=body.find('.ma-record-times').prop('checked');
-      body.find('.ma-bulk-in,.ma-bulk-out,.ma-bulk-break').prop('disabled',!enabled);
-      body.find('tbody tr').each(function(){const tr=$(this),r=rows[tr.data('index')];tr.find('.ma-in,.ma-out,.ma-break').prop('disabled',!enabled||!!r.blocked);if(tr.find('.ma-status').val())capture(tr);});
-    }
-    body.find('.ma-record-times').on('change',toggleTimes);
-    body.find('.ma-status').on('change',function(){if($(this).val()==='Calculate from times')body.find('.ma-record-times').prop('checked',true).trigger('change');});
-    toggleTimes();
+    $('<p class="ma-time-help">Enter actual IN and OUT times for each employee below. Use the common timings panel to apply the same hours to selected employees. OUT earlier than IN means checkout on the next day.</p>').insertBefore(body.find('.ma-count'));
     body.find('.ma-select').on('change',function(){const r=rows[$(this).closest('tr').data('index')];this.checked?selected.add(r.employee):selected.delete(r.employee);updateCount();});
     body.find('.ma-select-all').on('change',function(){body.find('tbody tr:visible .ma-select:not(:disabled)').prop('checked',this.checked).trigger('change');});
     body.find('.ma-status,.ma-in,.ma-out,.ma-break,.ma-reason').on('input change',function(){capture($(this).closest('tr'));});
     body.find('.ma-apply').on('click',()=>{
       const reason=body.find('.ma-bulk-reason').val().trim();
       if(!selected.size||!reason){frappe.msgprint('Select employees and enter a reason first.');return;}
-      const withTimes=body.find('.ma-record-times').prop('checked');
-      const start=withTimes?body.find('.ma-bulk-in').val():'',end=withTimes?body.find('.ma-bulk-out').val():'',status=body.find('.ma-bulk-status').val();
+      const start=body.find('.ma-bulk-in').val(),end=body.find('.ma-bulk-out').val(),status=body.find('.ma-bulk-status').val();
       if(Boolean(start)!==Boolean(end)){frappe.msgprint('Enter both common IN and OUT times.');return;}
       if(status==='Absent'&&(start||end)){frappe.msgprint('Remove common work times when marking Absent.');return;}
       body.find('tbody tr').each(function(){const tr=$(this),r=rows[tr.data('index')];if(!selected.has(r.employee)||r.blocked)return;if(start&&end){tr.find('.ma-in').val(start);tr.find('.ma-out').val(end);tr.find('.ma-break').val(body.find('.ma-bulk-break').val());}else if(status==='Absent'){tr.find('.ma-in,.ma-out').val('');tr.find('.ma-break').val(0);}tr.find('.ma-status').val(body.find('.ma-bulk-status').val()).trigger('change');tr.find('.ma-reason').val(reason);capture(tr);});
@@ -77,7 +68,7 @@ frappe.pages['mark-attendance'].on_page_load = function(wrapper) {
     });updateCount();
   }
   function filter(){const q=body.find('.ma-search').val().toLowerCase(),dept=body.find('.ma-dept').val();body.find('tbody tr').each(function(){const r=rows[$(this).data('index')];$(this).toggle((!dept||r.department===dept)&&`${r.employee_name} ${r.employee_code}`.toLowerCase().includes(q));});body.find('.ma-empty').prop('hidden',body.find('tbody tr:visible').length>0);body.find('.ma-select-all').prop('checked',false);}
-  function capture(tr){const r=rows[tr.data('index')],status=tr.find('.ma-status').val(),withTimes=body.find('.ma-record-times').prop('checked');if(status){changes.set(r.employee,{employee:r.employee,modified:r.modified,status,...attendanceTimes(date,withTimes?tr.find('.ma-in').val():'',withTimes?tr.find('.ma-out').val():''),break_minutes:withTimes?tr.find('.ma-break').val():0,reason:tr.find('.ma-reason').val()});}else changes.delete(r.employee);tr.toggleClass('ma-changed',Boolean(status));tr.find('.ma-error').text('');updateCount();}
+  function capture(tr){const r=rows[tr.data('index')],status=tr.find('.ma-status').val();if(status){changes.set(r.employee,{employee:r.employee,modified:r.modified,status,...attendanceTimes(date,tr.find('.ma-in').val(),tr.find('.ma-out').val()),break_minutes:tr.find('.ma-break').val(),reason:tr.find('.ma-reason').val()});}else changes.delete(r.employee);tr.toggleClass('ma-changed',Boolean(status));tr.find('.ma-error').text('');updateCount();}
   function errors(result){body.find('.ma-error').each(function(){const r=rows[$(this).closest('tr').data('index')];$(this).text(r.blocked||'');});for(const error of result.errors||[]){const index=rows.findIndex(r=>r.employee===error.employee);body.find(`tr[data-index="${index}"] .ma-error`).text($('<div>').html(error.message).text());}if(result.errors?.length){frappe.show_alert({message:'Fix the highlighted rows before saving.',indicator:'orange'});return true;}return false;}
   async function review(onlyEmployee=null){if(loading)return;if(!changes.size){frappe.msgprint('Choose attendance for at least one employee.');return;}if(onlyEmployee&&changes.size>1){frappe.msgprint('Other rows also have unsaved changes. Use Review & save changes to save them together, or undo those rows first.');return;}const payload=onlyEmployee?[changes.get(onlyEmployee)]:[...changes.values()];const reviewDate=date;loading=true;try{
     const {message:result}=await frappe.call({method:api+'review_changes',args:{date:reviewDate,changes:payload}});if(errors(result))return;

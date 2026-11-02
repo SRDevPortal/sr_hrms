@@ -109,10 +109,8 @@ def prepare(company, day, change):
     if breaks<0 or (breaks and not first): frappe.throw(_("Break minutes require manual times and cannot be negative."))
     if first:
         first, last = get_datetime(first), get_datetime(last)
-        if first.date()!=day or last<=first or (last-first).total_seconds()>86400:
-            frappe.throw(_("IN must be on the attendance date; OUT must follow IN within 24 hours."))
-        if last>now_datetime():
-            frappe.throw(_("OUT time is in the future. Turn off 'Record actual IN / OUT times' to mark today's attendance now, and add actual times after checkout."))
+        if first.date()!=day or last<=first or (last-first).total_seconds()>86400 or (last>now_datetime() and day!=getdate(today())):
+            frappe.throw(_("Times must start on this date, end after the start, stay within 24 hours and not be in the future."))
         hours = (last-first).total_seconds()/3600
         if breaks>=hours*60: frappe.throw(_("Break minutes must be less than the work interval."))
         hours-=breaks/60

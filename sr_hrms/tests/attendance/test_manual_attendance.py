@@ -1,7 +1,7 @@
 import frappe
 from sr_hrms.services import employee_gateway
 from unittest.mock import patch
-from frappe.utils import add_days, today, getdate
+from frappe.utils import add_days, today, getdate, get_datetime
 from sr_hrms.tests.shared.base import FrappeTestCase
 from sr_hrms.tests.shared.factories import create_company, create_company_masters, create_employee, create_user
 from sr_hrms.api.manual_attendance import get_rows, review_changes
@@ -36,6 +36,30 @@ class TestManualAttendance(FrappeTestCase):
         result=dict(employee=self.employee.name,modified=None,status='Present',reason='HR HRO verified attendance',manual_in='',manual_out='')
         result.update(kw)
         return result
+
+    def test_today_status_can_be_saved_before_checkout_without_inventing_hours(self):
+        day = today()
+        with patch('sr_hrms.api.manual_attendance.now_datetime', return_value=get_datetime(day+' 16:06:00')):
+            for status in ['Present', 'Half Day']:
+                change = self.change(status=status)
+                existing = employee_gateway.get_value('Attendance', {'employee':self.employee.name,'attendance_date':day}, 'name')
+                if existing:
+                    change['modified'] = str(employee_gateway.get_doc('Attendance',existing).modified)
+                result = review_changes(day,[change],1)
+                self.assertEqual(result['saved'],1)
+                doc = employee_gateway.get_doc('Attendance',employee_gateway.get_value('Attendance',{'employee':self.employee.name,'attendance_date':day},'name'))
+                self.assertEqual(doc.attendance_status,status)
+                self.assertFalse(doc.manual_out_time)
+                self.assertEqual(doc.working_hours,0)
+        self.assertFalse(employee_gateway.exists('Employee Checkin',{'employee':self.employee.name}))
+
+    def test_actual_future_checkout_explains_status_only_option(self):
+        day=today()
+        with patch('sr_hrms.api.manual_attendance.now_datetime',return_value=get_datetime(day+' 16:06:00')):
+            result=review_changes(day,[self.change(manual_in=day+' 10:06:00',manual_out=day+' 19:06:00')],1)
+            self.assertEqual(result['saved'],0)
+            self.assertIn('mark today',result['errors'][0]['message'])
+            self.assertFalse(employee_gateway.exists('Attendance',{'employee':self.employee.name,'attendance_date':day}))
 
     def test_preview_then_save_preserves_punches_and_processing(self):
         changes=[self.change()]

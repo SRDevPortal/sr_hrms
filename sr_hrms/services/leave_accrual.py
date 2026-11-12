@@ -5,7 +5,7 @@ from sr_hrms.services import employee_gateway
 from frappe import _
 from frappe.utils import add_months, flt, getdate, get_first_day, get_last_day, today
 
-from sr_hrms.services.hr_policy import leave_rule
+from sr_hrms.services.hr_policy import leave_rule, policy_for
 from sr_hrms.services.leave import create_leave_ledger_entry, ensure_leave_period_open
 
 
@@ -35,15 +35,10 @@ def accrue_policy(policy_name, as_of=None):
             continue
         eligible_start = max(getdate(policy.accrual_start_date), getdate(assignment.from_date),
                              getdate(employee.current_company_joining_date))
-        first_month = get_first_day(eligible_start)
-        if first_month < eligible_start:
-            first_month = get_first_day(add_months(first_month, 1))
-        if (first_month > cutoff if policy.credit_at_month_start else get_last_day(first_month) >= cutoff):
-            continue
-        if employee.last_working_date and getdate(employee.last_working_date) < get_last_day(first_month):
-            continue
         for rule in policy.leave_policy_details:
-            if not rule.monthly_earned_leave:
+            if not rule.monthly_earned_leave and not employee_gateway.exists('HR Policy Settings', {
+                    'company': policy.company, 'leave_policy': policy.name, 'status': 'Active',
+                    'probation_credit_enabled': 1, 'probation_leave_type': rule.leave_type}):
                 continue
             if flt(rule.annual_allocation) <= 0:
                 frappe.throw(_("Set a yearly entitlement for {0} before crediting monthly leave.").format(rule.leave_type))
@@ -58,21 +53,48 @@ def accrue_policy(policy_name, as_of=None):
                 end = min(getdate(allocation.to_date), getdate(assignment.to_date or allocation.to_date),
                           getdate(employee.last_working_date or allocation.to_date))
                 month = get_first_day(start)
-                if month < start:
-                    month = get_first_day(add_months(month, 1))
                 eligible_month_number = 0
                 # Preserve earlier earned installments when an assignment switches
                 # to a new dated policy inside the same allocation.
                 cumulative_due = sum(flt(r.credited_days) for r in employee_gateway.get_all(
                     'Leave Accrual', filters={'allocation': allocation.name, 'posting_date': ['<', month]},
                     fields=['credited_days']))
-                while (month <= end and month <= cutoff if policy.credit_at_month_start else get_last_day(month) <= end and get_last_day(month) < cutoff):
+                while month <= end and month <= cutoff:
+                    version = policy_for(policy.company, month, employee.name)
+                    optional = (version and version.get('probation_credit_enabled')
+                                and version.probation_leave_type == rule.leave_type
+                                and version.leave_policy == policy.name)
+                    effective_rule = leave_rule(policy.company, month, rule.leave_type, rule, policy.name, employee.name)
+                    at_start = policy.credit_at_month_start
+                    if optional and version.probation_credit_timing != 'Existing Leave Policy':
+                        at_start = version.probation_credit_timing == 'Month Start'
+                    due_date = max(month, start) if at_start else get_last_day(month)
+                    ready = due_date <= cutoff if at_start else due_date < cutoff
+                    if not ready or (not optional and (month < start or get_last_day(month) > end or not rule.monthly_earned_leave)):
+                        month = get_first_day(add_months(month, 1))
+                        continue
                     eligible_month_number += 1
-                    effective_rule = leave_rule(policy.company, month, rule.leave_type, rule, policy.name)
-                    installment = monthly_entitlement(effective_rule, eligible_month_number) - monthly_entitlement(effective_rule, eligible_month_number - 1)
-                    cumulative_due += installment
-                    posting_date = month if policy.credit_at_month_start else get_last_day(month)
                     key = f"{allocation.name}:{month:%Y-%m}"
+                    posted = employee_gateway.get_value('Leave Accrual', key, 'credited_days', for_update=True)
+                    if optional and posted is not None:
+                        # A later employee confirmation-date correction cannot rewrite
+                        # the already posted credit or reduce future earned headroom.
+                        cumulative_due += flt(posted)
+                        month = get_first_day(add_months(month, 1))
+                        continue
+                    if optional:
+                        from sr_hrms.services.policy_math import probation_credit, month_shift
+                        from frappe.utils import add_days
+                        transition = (month_shift(getdate(employee.current_company_joining_date), int(version.probation_service_months))
+                            if version.probation_transition == 'Completed Service Months' else
+                            getdate(add_days(employee.probation_end_date, 1)) if employee.probation_end_date else None)
+                        installment = float(probation_credit(max(month, start), min(get_last_day(month), end), transition,
+                            version.probation_monthly_credit, version.confirmed_monthly_credit,
+                            version.probation_partial_month, version.probation_transition_month))
+                    else:
+                        installment = monthly_entitlement(effective_rule, eligible_month_number) - monthly_entitlement(effective_rule, eligible_month_number - 1)
+                    cumulative_due += installment
+                    posting_date = due_date
                     if not employee_gateway.get_value("Leave Accrual", key, "name", for_update=True):
                         ensure_leave_period_open(policy.company, month, posting_date)
                         # Monthly credits distribute the same entitlement, not an extra

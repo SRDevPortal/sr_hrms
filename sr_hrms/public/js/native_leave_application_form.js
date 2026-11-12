@@ -1,6 +1,9 @@
 frappe.ui.form.handlers["Leave Application"] = {};
 async function show_comp_off_balance(frm) {
   if (!frm.doc.employee) return;
+  const hr = frappe.session.user === 'Administrator' ||
+    ['HR HRO', 'Admin HRO', 'HR Manager HRO'].some(role => frappe.user.has_role(role));
+  if (frm.doc.custom_sr_approval_policy && !hr && frm.doc.employee !== frappe.boot?.hro_employee) return;
   const employee = frm.doc.employee;
   const {message: b} = await frappe.call({method: "sr_hrms.services.holiday_benefits.leave_balance", args: {employee}});
   if (frm.doc.employee !== employee || !b) return;
@@ -59,7 +62,7 @@ frappe.ui.form.on("Leave Application", {
     update_total_leave_days(frm);
   },
 
-  refresh(frm) {
+  async refresh(frm) {
     // Managed leave must reverse through the application workflow so reserved
     // comp-off and paid-leave balances are restored together.
     if (frm.doc.custom_sr_managed && frm.doc.docstatus === 1) {
@@ -71,12 +74,17 @@ frappe.ui.form.on("Leave Application", {
     if (frm.is_new() || frm.is_dirty()) return;
     const is_requester = frm.doc.requested_by === frappe.session.user;
     const is_manager = (frappe.user.has_role("HR HRO") || frappe.user.has_role("Admin HRO") || frappe.user.has_role("HR Manager HRO"));
+    let can_review = is_manager;
+    if (frm.doc.custom_sr_approval_policy && frm.doc.status === 'Pending Approval') {
+      const {message} = await frappe.call({method:'sr_hrms.services.policy_approvals.can_review_leave',args:{name:frm.doc.name}});
+      can_review = Boolean(message);
+    }
     if (frm.doc.status === "Draft" && (is_requester || is_manager)) {
       frm.add_custom_button(__("Submit for Approval"), () => sr_hrms.run_request_action(frm, "submit_for_approval"));
       frm.add_custom_button(__("Cancel"), () => sr_hrms.run_request_action(frm, "cancel_application"));
     }
     if (frm.doc.status === "Pending Approval") {
-      if (is_manager) {
+      if (can_review) {
         frm.add_custom_button(__("Approve"), () => sr_hrms.run_request_action(frm, "approve"), __("Review"));
         frm.add_custom_button(__("Reject"), () => {
           frappe.prompt(

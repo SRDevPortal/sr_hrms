@@ -5,14 +5,20 @@ import frappe
 from frappe.utils import getdate, flt, add_months, add_days, today
 
 
-def policy_for(company, day):
+def policy_for(company, day, employee=None):
+    if employee:
+        from sr_hrms.services.policy_assignment import assigned_policy
+        assigned = assigned_policy(company, employee, getdate(day))
+        if assigned:
+            return assigned
     names = frappe.get_all("HR Policy Settings", filters={"company": company, "status": "Active",
+        "assignment_only": 0,
         "effective_from": ["<=", getdate(day)]}, order_by="effective_from desc", pluck="name", limit_page_length=1)
     return frappe.get_doc("HR Policy Settings", names[0]) if names else None
 
 
-def leave_rule(company, day, leave_type, fallback=None, leave_policy=None):
-    policy = policy_for(company, day)
+def leave_rule(company, day, leave_type, fallback=None, leave_policy=None, employee=None):
+    policy = policy_for(company, day, employee)
     if policy and (not leave_policy or policy.leave_policy == leave_policy):
         for row in json.loads(policy.snapshot or "[]"):
             if row["leave_type"] == leave_type:
@@ -23,14 +29,28 @@ def leave_rule(company, day, leave_type, fallback=None, leave_policy=None):
 def daily_rate(assignment, day, policy):
     basis = policy.daily_salary_basis if policy else "Monthly Gross"
     monthly = flt(assignment.get("monthly_basic_pay")) if basis == "Basic" else flt(assignment.monthly_gross or assignment.base_salary)
+    if basis == 'Monthly TCTC':
+        monthly = flt(assignment.get('annual_ctc')) / 12
     divisor = flt(policy.fixed_days) if policy and policy.daily_divisor == "Fixed Days" else calendar.monthrange(getdate(day).year, getdate(day).month)[1]
     if divisor <= 0 or monthly <= 0:
         frappe.throw("Daily pay requires a positive salary and divisor.")
     return monthly / divisor, f"{basis} {monthly} / {divisor} days"
 
 
-def comp_expiry(company, work_date):
-    policy = policy_for(company, work_date)
+def benefit_thresholds(policy, event, attendance_policy=None):
+    """Day-type overrides inherit the shared values when blank/zero."""
+    if not policy:
+        return flt(attendance_policy.minimum_hours_present), flt(attendance_policy.minimum_hours_half_day)
+    prefix = {'Holiday': 'holiday', 'Weekly Off': 'weekly_off'}.get(event)
+    full, half = flt(policy.full_day_hours), flt(policy.half_day_hours)
+    if prefix:
+        full = flt(policy.get(prefix + '_full_benefit_hours')) or full
+        half = flt(policy.get(prefix + '_half_benefit_hours')) or half
+    return full, half
+
+
+def comp_expiry(company, work_date, employee=None):
+    policy = policy_for(company, work_date, employee)
     mode = policy.get('comp_off_expiry_mode') if policy else None
     if mode == 'No Expiry':
         return None

@@ -5,14 +5,29 @@ import hashlib
 import frappe
 from sr_hrms.services import employee_gateway
 from frappe import _
-from frappe.utils import flt, getdate
+from frappe.utils import flt, getdate, get_datetime, now_datetime
 
 BENEFITS = ("Comp-off leave", "Double pay")
+
+
+def has_future_work_times(attendance):
+    stamps = [attendance.get(field) for field in ('in_time', 'out_time', 'manual_in_time', 'manual_out_time')]
+    for field in ('first_checkin', 'last_checkout'):
+        if attendance.get(field):
+            stamps.append(frappe.db.get_value('Employee Checkin', attendance.get(field), 'time'))
+    return any(stamp and get_datetime(stamp) > now_datetime() for stamp in stamps)
+
+
+def has_work_evidence(attendance):
+    """Complete recorded punches or a validated, explicitly entered interval."""
+    return bool((attendance.get('first_checkin') and attendance.get('last_checkout'))
+        or (attendance.get('manual_in_time') and attendance.get('manual_out_time')))
 
 
 def eligible_off_day(employee, company, day, policy=None):
     """Resolve the actual assigned schedule, never assume Saturday/Sunday."""
     from sr_hrms.services.attendance.processor import _effective_assignment, _schedule_day, _is_holiday
+    day = getdate(day)
     assignment = _effective_assignment("Work Schedule Assignment", employee, company, day)
     if not assignment:
         return False
@@ -35,18 +50,36 @@ def sync_attendance_benefit(attendance):
     """
     from sr_hrms.services.hr_policy import policy_for
     from frappe.utils import today
-    policy = policy_for(attendance.company, attendance.attendance_date)
-    workflow_policy = policy_for(attendance.company, today())
+    employee_gateway.get_doc('Employee HRO', attendance.employee, for_update=True)
+    # A retry may hold a stale object from before a correction committed.
+    if attendance.name:
+        attendance = employee_gateway.get_doc('Attendance', attendance.name, for_update=True)
+    policy = policy_for(attendance.company, attendance.attendance_date, attendance.employee)
+    workflow_policy = policy_for(attendance.company, today(), attendance.employee)
+    benefit = benefit_for(attendance.company, attendance.attendance_status,
+                          attendance.attendance_date, attendance.employee)
     mode = workflow_policy.get("attendance_benefit_workflow") if workflow_policy else None
+    if benefit == 'Comp-off leave' and policy and policy.get('comp_off_credit_mode'):
+        mode = {'Automatic from Attendance': 'Automatic Approval',
+                'Application + HR Approval': 'Employee / HR Request',
+                'Attendance + HR Approval': 'Create for HR Approval'}.get(policy.comp_off_credit_mode)
     if mode not in ("Create for HR Approval", "Automatic Approval"):
         return
     if (attendance.processing_status not in ("Processed", "Manual Override")
             or not attendance.shift_type or not eligible_off_day(attendance.employee,
                 attendance.company, attendance.attendance_date, policy)):
         return
+    # A privileged/manual import must not turn future work into a leave credit.
+    if getdate(attendance.attendance_date) > getdate(today()):
+        return
+    if has_future_work_times(attendance):
+        return
+    if policy and not policy.allow_hr_direct and not has_work_evidence(attendance):
+        return
     hours = flt(attendance.working_hours)
     if policy:
-        full, half = flt(policy.full_day_hours), flt(policy.half_day_hours)
+        from sr_hrms.services.hr_policy import benefit_thresholds
+        full, half = benefit_thresholds(policy, work_event(attendance.employee, attendance.company, attendance.attendance_date))
         policy_evidence = policy.name
     else:
         # Enabling automation today must also handle pre-policy attendance.
@@ -60,22 +93,30 @@ def sync_attendance_benefit(attendance):
     days = 1 if hours >= full > 0 else .5 if hours >= half > 0 else 0
     if not days:
         return
-    if benefit_for(attendance.company, attendance.attendance_status,
-                   attendance.attendance_date, attendance.employee) == 'No benefit':
+    if benefit == 'No benefit':
         return
     employee_gateway.get_doc("Employee HRO", attendance.employee, for_update=True)
-    if employee_gateway.exists("Holiday Work Request", {"employee": attendance.employee,
-            "company": attendance.company, "work_date": attendance.attendance_date}):
+    existing = frappe.db.sql('''SELECT name, status FROM `tabHoliday Work Request`
+        WHERE employee=%s AND company=%s AND work_date=%s ORDER BY creation, name FOR UPDATE''',
+        (attendance.employee, attendance.company, attendance.attendance_date), as_dict=True)
+    if any(row.status != 'Draft' for row in existing):
         return
     user = frappe.session.user
     try:
         # The published admin policy authorizes this service, including scheduled jobs.
         frappe.set_user("Administrator")
-        request = employee_gateway.get_doc(dict(doctype="Holiday Work Request", employee=attendance.employee,
-            work_date=attendance.attendance_date, comp_off_days=days,
-            reason=f"Recorded attendance {attendance.name}: {hours:g} worked hours; policy {policy_evidence}"))
-        request.flags.from_recorded_attendance = True
-        request.insert(ignore_permissions=True)
+        if existing:
+            request = frappe.get_doc('Holiday Work Request', existing[0].name)
+            request.comp_off_days = days
+            request.save(ignore_permissions=True)
+            request.add_comment('Info', f'Draft reconciled by attendance policy: {attendance.name}; {hours:g} hours; {policy_evidence}. Original request reason and author retained.')
+        else:
+            request = employee_gateway.get_doc(dict(doctype="Holiday Work Request", employee=attendance.employee,
+                work_date=attendance.attendance_date, comp_off_days=days,
+                reason=f"Recorded attendance {attendance.name}: {hours:g} worked hours; policy {policy_evidence}"))
+            request.flags.from_recorded_attendance = True
+            request.insert(ignore_permissions=True)
+        request.flags.automatic_attendance_approval = mode == 'Automatic Approval'
         request.submit_for_approval()
         if mode == "Automatic Approval":
             request.approve("Automatically approved under the effective company HR HRO policy.")
@@ -100,6 +141,7 @@ def leave_balance(employee):
 def work_event(employee, company, day):
     """A public/company holiday takes precedence over a simultaneous weekly off."""
     from sr_hrms.services.attendance.processor import _effective_assignment, _schedule_day, _is_holiday
+    day = getdate(day)
     assignment = _effective_assignment('Work Schedule Assignment', employee, company, day)
     if assignment:
         schedule = employee_gateway.get_doc('Work Schedule', assignment.work_schedule)
@@ -108,6 +150,8 @@ def work_event(employee, company, day):
                 {'parent': schedule.holiday_list, 'holiday_date': getdate(day)}, 'weekly_off')
             return 'Weekly Off' if weekly else 'Holiday'
         row = _schedule_day(schedule, assignment.from_date, getdate(day))
+        from sr_hrms.services.schedule_exceptions import effective_day
+        row = effective_day(employee, day, row)
         if row and not row.is_working_day:
             return 'Weekly Off'
     return 'Additional Date'
@@ -117,7 +161,7 @@ def resolved_benefit(company, attendance_status, work_date=None, employee=None):
     from sr_hrms.services.hr_policy import policy_for
     from sr_hrms.services.hr_policy import compensation_rule
     from frappe.utils import today
-    policy = policy_for(company, work_date or today())
+    policy = policy_for(company, work_date or today(), employee)
     event = (work_event(employee, company, work_date or today()) if employee else
              'Holiday' if attendance_status in ('Holiday', 'Holiday HRO') else 'Weekly Off')
     employment = employee_gateway.get_value('Employee HRO', employee, 'employment_type') if employee else None

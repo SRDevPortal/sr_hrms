@@ -41,6 +41,8 @@ class Rules(Document):
             self.review_notes = None
 
     def validate(self):
+        from sr_hrms.services import employee_gateway
+        employee_gateway.get_doc('Employee HRO', self.employee, for_update=True)
         if self.request_type == 'NH':
             if self.half_day: frappe.throw('NH is a full calendar holiday.')
             from sr_hrms.services.attendance.processor import _effective_assignment
@@ -57,6 +59,10 @@ class Rules(Document):
         validate_attendance_date(self.employee, self.from_date)
         validate_attendance_date(self.employee, self.to_date)
         ensure_period_is_open(self.company, self.from_date, self.to_date)
+        if self.status not in ('Cancelled', 'Rejected') and frappe.db.exists('Early Departure Request', {
+                'employee': self.employee, 'attendance_date': ['between', [self.from_date, self.to_date]],
+                'status': ['in', ['Pending Approval', 'Approved']]}):
+            frappe.throw('Resolve overlapping early departure requests before applying attendance requests.')
         validate_private_file(self.supporting_document)
         if self.half_day:
             if not self.half_day_date:

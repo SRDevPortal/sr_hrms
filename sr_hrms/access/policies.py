@@ -9,6 +9,7 @@ PAYROLL_MANAGER_ROLES = {"HR Manager HRO", "Accounts Manager HRO"}
 PAYROLL_ROLES = PAYROLL_MANAGER_ROLES | {"HR User HRO", "Accounts User HRO"}
 WRITE_PERMISSIONS = {"create", "write", "delete", "submit", "cancel", "amend"}
 PROTECTED_DOCTYPES = {
+    "HR Policy Assignment", "Work Schedule Exception", "Early Departure Request", "Overtime Approval",
     "HR Policy Settings",
     "Leave Monthly Settlement",
     "Company",
@@ -469,7 +470,12 @@ def leave_allocation_query(user=None):
 
 
 def leave_application_query(user=None):
-    return _attendance_employee_query("Leave Application", user)
+    base = _attendance_employee_query("Leave Application", user)
+    current = frappe.db.escape(_user(user))
+    company = get_accessible_company(_user(user))
+    if not company:
+        return base
+    return f"(({base}) OR (`tabLeave Application`.company={frappe.db.escape(company)} AND `tabLeave Application`.custom_sr_approval_policy IS NOT NULL AND (`tabLeave Application`.custom_sr_policy_approver={current} OR `tabLeave Application`.custom_sr_policy_fallback={current})))" if base else base
 
 
 def leave_ledger_entry_query(user=None):
@@ -754,6 +760,10 @@ def leave_allocation_has_permission(doc, user=None, ptype=None, debug=False):
 
 
 def leave_application_has_permission(doc, user=None, ptype=None, debug=False):
+    if ptype == 'read':
+        from sr_hrms.services.policy_approvals import is_routed_reviewer
+        if is_routed_reviewer(doc, user):
+            return True
     return _attendance_employee_has_permission(doc, user, ptype)
 
 

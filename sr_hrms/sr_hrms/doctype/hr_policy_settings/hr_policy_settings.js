@@ -1,6 +1,7 @@
 frappe.ui.form.on('HR Policy Settings', {
  refresh(frm){
   const canManage = ['HR HRO', 'Admin HRO'].some(role => frappe.user_roles.includes(role)) || frappe.session.user==='Administrator';
+  if(canManage) frm.add_custom_button(__('Policy assignments'),()=>frappe.set_route('List','HR Policy Assignment'));
   if(canManage)
    frm.add_custom_button(__('Starter policy setup'),()=>frappe.set_route('hr-policy-setup'));
   frm.toggle_display("snapshot",false);

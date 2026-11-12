@@ -53,16 +53,15 @@ class TestManualAttendance(FrappeTestCase):
                 self.assertEqual(doc.working_hours,0)
         self.assertFalse(employee_gateway.exists('Employee Checkin',{'employee':self.employee.name}))
 
-    def test_today_future_checkout_can_be_saved_before_shift_ends(self):
+    def test_today_future_checkout_cannot_finalise_work_before_shift_ends(self):
         day=today()
         with patch('sr_hrms.api.manual_attendance.now_datetime',return_value=get_datetime(day+' 16:06:00')):
             change=self.change(manual_in=day+' 10:06:00',manual_out=day+' 19:06:00')
-            self.assertEqual(review_changes(day,[change])['preview'][0]['new']['working_hours'],9)
-            self.assertEqual(review_changes(day,[change],1)['saved'],1)
-            doc=employee_gateway.get_doc('Attendance',employee_gateway.get_value('Attendance',{'employee':self.employee.name,'attendance_date':day},'name'))
-            self.assertEqual(doc.attendance_status,'Present')
-            self.assertEqual(get_datetime(doc.manual_out_time),get_datetime(day+' 19:06:00'))
-            self.assertEqual(doc.working_hours,9)
+            result=review_changes(day,[change],1)
+            self.assertEqual(result['saved'],0)
+            self.assertEqual(len(result['errors']),1)
+            self.assertIn('future',result['errors'][0]['message'])
+            self.assertFalse(employee_gateway.exists('Attendance', {'employee':self.employee.name,'attendance_date':day}))
         self.assertFalse(employee_gateway.exists('Employee Checkin',{'employee':self.employee.name}))
 
     def test_preview_then_save_preserves_punches_and_processing(self):

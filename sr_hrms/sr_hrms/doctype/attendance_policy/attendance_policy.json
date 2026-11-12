@@ -10,9 +10,12 @@
   "company",
   "disabled",
   "hours_section",
+  "duration_comparison",
   "full_day_work_percentage",
   "minimum_hours_present",
   "minimum_hours_half_day",
+  "maximum_half_day_hours",
+  "half_day_gap_treatment",
   "pairing_column",
   "checkin_pairing_method",
   "missing_punch_action",
@@ -25,6 +28,30 @@
   "minimum_overtime_minutes"
  ],
  "fields": [
+  {
+   "fieldname": "duration_comparison",
+   "fieldtype": "Select",
+   "label": "Duration Comparison",
+   "options": "Legacy rounding\nExact duration",
+   "default": "Legacy rounding",
+   "description": "Exact duration compares worked seconds with thresholds. Legacy rounding retains two-decimal hour comparisons in fixed-hour mode. A half-day maximum always uses exact duration."
+  },
+  {
+   "fieldname": "maximum_half_day_hours",
+   "fieldtype": "Float",
+   "label": "Maximum Half-day Hours",
+   "default": "0",
+   "description": "Optional. Zero keeps existing behaviour. Requires fixed-hour mode (percentage 0). The maximum is inclusive."
+  },
+  {
+   "fieldname": "half_day_gap_treatment",
+   "fieldtype": "Select",
+   "label": "Between Half-day and Full-day Treatment",
+   "options": "HR Review\nHalf Day\nAbsent",
+   "default": "HR Review",
+   "depends_on": "eval:doc.maximum_half_day_hours > 0",
+   "description": "HR Review creates an attendance exception that must be resolved before payroll."
+  },
   {
    "fieldname": "full_day_work_percentage",
    "fieldtype": "Percent",

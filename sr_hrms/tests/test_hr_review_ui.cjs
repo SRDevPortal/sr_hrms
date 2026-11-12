@@ -14,7 +14,8 @@ assert.equal(employees.get_indicator({status:'Active',custom_sr_status:'Pending 
 assert.equal(employees.get_indicator({status:'Active',custom_sr_status:'On Leave'})[2], 'custom_sr_status,=,On Leave');
 const salary = frappe.listview_settings['Salary Structure Assignment'];
 assert.equal(salary.get_indicator({docstatus:1,status:'Active',from_date:'2026-09-01'})[0], 'Active salary');
-assert.match(salary.get_indicator({status:'Approved',from_date:'2026-11-01'})[0], /^Approved/);
+assert.deepEqual(Array.from(salary.get_indicator({status:'Approved',from_date:'2026-11-01'})),
+    ['Starts 2026-11-01', 'blue', 'status,=,Approved']);
 assert.match(salary.get_indicator({status:'Active',from_date:'2026-09-01',to_date:'2026-10-01'})[0], /^Ended/);
 assert.equal(salary.get_indicator({status:'Pending Approval',from_date:'2026-09-01'})[0], 'Pending Approval');
 const handlers=[];

@@ -21,6 +21,14 @@
   "default_payment_day",
   "maker_checker_required",
   "configurable_engine_enabled",
+  "statutory_settings",
+  "statutory_source_policy",
+  "esi_coverage_mode",
+  "esi_period_start_month",
+  "esi_period_months",
+  "financial_year_start_month",
+  "tax_projection_mode",
+  "legacy_employer_pf_policy",
   "remarks"
  ],
  "fields": [
@@ -136,6 +144,57 @@
    "fieldname": "remarks",
    "fieldtype": "Small Text",
    "label": "Remarks"
+  },
+  {
+   "fieldname": "statutory_settings",
+   "fieldtype": "Section Break",
+   "label": "Contribution and Tax Calculation"
+  },
+  {
+   "fieldname": "statutory_source_policy",
+   "fieldtype": "Select",
+   "label": "Mixed Deduction Sources",
+   "options": "Approved Rule First\nReject Mixed",
+   "default": "Approved Rule First"
+  },
+  {
+   "fieldname": "esi_coverage_mode",
+   "fieldtype": "Select",
+   "label": "ESI Eligibility Basis",
+   "options": "Contribution Period\nCurrent Salary",
+   "default": "Contribution Period"
+  },
+  {
+   "fieldname": "esi_period_start_month",
+   "fieldtype": "Int",
+   "label": "ESI Period Anchor Month",
+   "default": "4"
+  },
+  {
+   "fieldname": "esi_period_months",
+   "fieldtype": "Int",
+   "label": "ESI Period Length (Months)",
+   "default": "6"
+  },
+  {
+   "fieldname": "financial_year_start_month",
+   "fieldtype": "Int",
+   "label": "Financial Year Start Month",
+   "default": "4"
+  },
+  {
+   "fieldname": "tax_projection_mode",
+   "fieldtype": "Select",
+   "label": "Tax Income Projection",
+   "options": "Remaining Employment\nAnnualized Current Month",
+   "default": "Remaining Employment"
+  },
+  {
+   "fieldname": "legacy_employer_pf_policy",
+   "fieldtype": "Select",
+   "label": "Legacy Employer PF",
+   "options": "Employee Profile\nExplicit Rules Only",
+   "default": "Employee Profile"
   }
  ],
  "links": [],

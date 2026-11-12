@@ -38,3 +38,5 @@ sr_hrms.hro_routes['exit-clearance'] = 'exit-clearance';
 sr_hrms.hro_routes['letterhead-studio'] = 'letterhead-studio';
 
 sr_hrms.hro_routes['employee-requests'] = 'employee-requests';
+
+Object.assign(sr_hrms.hro_routes, {"hr-policy-assignment":"hr-policy-assignment", "early-departure-request":"early-departure-request", "overtime-approval":"overtime-approval", "work-schedule-exception":"work-schedule-exception"});

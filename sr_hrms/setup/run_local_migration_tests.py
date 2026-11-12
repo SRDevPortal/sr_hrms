@@ -11,6 +11,9 @@ class Result(unittest.TextTestResult):
     baseline_unique_labels = []
 
     def startTest(self, test):
+        # Fixtures switch company scope inside one process. Frappe's request-local
+        # new-document templates must not retain the preceding fixture's company.
+        frappe.local.new_doc_templates = {}
         # Framework class cleanup rolls back the role fixtures as well. Restore
         # them in the next test transaction, never in persistent site settings.
         from sr_hrms.single_company import LEGACY_ROLES

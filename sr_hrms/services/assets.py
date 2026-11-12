@@ -13,7 +13,7 @@ from sr_hrms.single_company import company, is_admin
 ASSET = 'HR Asset Record'
 SETTINGS = 'HR Asset Settings'
 WRITE = ContextVar('asset_custody_write', default=False)
-DEFAULTS = dict(acknowledgement_required=1, email_notifications=0, backdate_days=30,
+DEFAULTS = dict(acknowledgement_required=1, email_notifications=1, backdate_days=30,
     categories=[dict(category='Laptop', accessories='Charger\nBag'),
                 dict(category='Phone', accessories='Charger'),
                 dict(category='ID card', accessories='Lanyard'),

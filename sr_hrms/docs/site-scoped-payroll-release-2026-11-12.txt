@@ -1,0 +1,92 @@
+SITE-SCOPED PAYROLL FIXES AND ROLLOUT - 12 NOVEMBER 2026
+
+Configuration ownership
+Each Frappe site stores its own Company Payroll Settings, HR Policy Settings,
+policy assignments, Payroll Rules and approval users in its own database.
+Editing Site A does not copy settings into Site B. Code deployments are shared
+where sites share an app checkout; business configuration remains site-local.
+The migration only adds schema. It does not activate or replace approved rules,
+assign employees, change existing policy values, or synchronize other sites.
+It does not recalculate historical payslips. New calculations record the selected
+settings and rule evidence in the payslip snapshot.
+
+Company Payroll Settings: statutory calculation controls
+- Statutory Source Policy: Approved Rule First suppresses a legacy employee PF
+  or TDS line when its approved replacement exists. Reject Mixed blocks payroll
+  instead. Multiple legacy PF/TDS sources or approved employee PF sources are
+  rejected as ambiguous. Multiple automatic TDS rules cannot both deduct.
+- Legacy Employer PF Policy: Employee Profile includes the legacy employer PF
+  in employer cost/CTC. Explicit Rules Only requires an explicit employer rule.
+  Explicit employer PF rules take precedence without adding legacy PF twice.
+- ESI Coverage Mode: Contribution Period keeps eligibility when covered wages
+  rise during a period; Current Salary evaluates the current salary instead.
+  ESI Period Start Month and ESI Period Months configure the period boundaries.
+  Default values are April and six months. Approved rules retain rates/ceilings.
+  Historical approved salary assignments must cover the applicable employment
+  period so eligibility can be determined; missing coverage is not guessed.
+- Financial Year Start Month controls YTD and projection boundaries (April by
+  default). Tax Projection Mode is Remaining Employment or Annualized Current
+  Month. Remaining Employment adds submitted prior-month taxable income, actual
+  current taxable income and future recurring salary through financial year end
+  or the employee's last working date. One-time inputs/OT are not projected as
+  recurring future salary. Missing historical slips are not inferred as income.
+- Assignment TDS Not Applicable and Fixed Monthly Amount override the profile's
+  automatic TDS setting. Fixed TDS is charged once even if both regime rules are
+  present. Automatic TDS respects the employee profile; an approved declaration
+  overrides its tax regime. Existing assignment and component disable controls
+  still apply.
+
+OT and off-day policies
+Use effective-dated HR Policy Settings and employee/department assignments.
+Configure normal-day and weekly-off thresholds, clock/worked-hours eligibility,
+break treatment, salary basis (Basic/Gross/TCTC), divisor, hourly rate/multiplier,
+approval stages and comp-off expiry independently on each site. The WhatsApp
+examples are options to configure, not universal settings to install everywhere.
+The decision whether HR receives comp-off or pay and the actual approval users
+must be configured explicitly for that site's policy before live payroll.
+See configurable-overtime-2026-11-12.txt for the full setup instructions.
+
+Comp-off restoration and attendance protection
+Comp-off summaries now process referenced ledger entries before their reversals,
+so equal timestamps or clock corrections cannot hide a restored credit. Original
+expiry dates and reservation limits still apply; ledger records are not rewritten.
+Attendance deletion checks permission before record access, then retains the
+locked check that requires approved work benefits to be reversed first.
+
+Approved tax rule upgrades
+New starter TDS rules use annual_projected_taxable_income as the calculation
+base and expose marginal_relief_enabled as a rule parameter. Existing approved
+rules are immutable and are NOT rewritten by the installer or migration.
+For a site needing the revised starter behavior, create a dated successor rule,
+review the base/formula/slabs/parameters and activate it through the normal
+workflow. Retire the previous version at the appropriate boundary without a gap
+or overlap. Keep the former version for historical payroll. Rates, exemptions,
+rebates and employee declarations require the payroll owner's review for that
+site and financial year; passing tests is not statutory certification.
+
+Release sequence
+1. Complete the regression and migration evidence in the readiness report.
+2. Authenticate GitLab, fetch the actual dev branch, reconcile changes and review
+   the source diff. Exclude ignored test credentials, fixtures and artifacts.
+3. Deploy a recorded revision to the intended test site. Verify the app checkout;
+   the local bench's default symlink previously selected an older source tree.
+4. Back up database/files; drain workers; run the repository migration/build
+   process; clear caches and restart web/workers with the verified revision.
+5. Independently configure the test site's policies and approved rule versions.
+   Test a normal day, weekly-off/holiday, HR exception, late/missing punches,
+   staged OT approval/rejection, expiry, salary revision, PF/ESI/TDS and payslip.
+   Verify unauthorized roles cannot approve or change another company's records.
+6. Confirm scheduled jobs, queue workers, device ingestion and mail using the
+   test deployment's actual integrations. Local regression mocks outbound mail
+   and queued work and therefore cannot certify those external services.
+7. Review representative payroll amounts and the policy snapshots. Confirm an
+   edit on Site A leaves Site B's settings and calculated outcomes unchanged.
+8. Release that same revision to production with a backup and rollback plan.
+   If migration fails, keep workers drained and restore the matching database
+   and code revision; do not run old code against an unverified migrated schema.
+
+Evidence status
+The initial eight payroll failures have passed focused regression after fixes.
+A real two-database isolation probe passed, with original settings restored.
+Full regression and final packaging status are recorded in the readiness report;
+this document does not assert that a remote deployment has occurred.

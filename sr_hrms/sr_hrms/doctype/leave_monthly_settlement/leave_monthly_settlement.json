@@ -136,7 +136,7 @@
   {
    "fieldname": "expired_days",
    "fieldtype": "Float",
-   "label": "Expired at Period End",
+   "label": "Expired Leave",
    "read_only": 1
   },
   {

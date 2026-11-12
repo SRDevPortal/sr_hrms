@@ -1,0 +1,149 @@
+{
+ "doctype": "DocType",
+ "name": "Early Departure Request",
+ "module": "SR HRMS",
+ "engine": "InnoDB",
+ "autoname": "hash",
+ "track_changes": 1,
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Employee",
+   "options": "Employee",
+   "ignore_user_permissions": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "attendance_date",
+   "fieldtype": "Date",
+   "label": "Attendance Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Draft\nPending Approval\nApproved\nRejected\nCancelled",
+   "default": "Draft",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "reqd": 1
+  },
+  {
+   "fieldname": "policy_version",
+   "fieldtype": "Link",
+   "label": "Policy",
+   "options": "HR Policy Settings",
+   "read_only": 1
+  },
+  {
+   "fieldname": "requested_by",
+   "fieldtype": "Link",
+   "label": "Requested By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approver",
+   "fieldtype": "Link",
+   "label": "Approver",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fallback_approver",
+   "fieldtype": "Link",
+   "label": "Fallback Approver",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reviewed_by",
+   "fieldtype": "Link",
+   "label": "Reviewed By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "review_notes",
+   "fieldtype": "Small Text",
+   "label": "Review Notes",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rules_snapshot",
+   "fieldtype": "Code",
+   "label": "Approved Rules",
+   "options": "JSON",
+   "read_only": 1
+  },
+  {
+   "fieldname": "requested_minutes",
+   "fieldtype": "Float",
+   "label": "Requested Minutes",
+   "default": "120"
+  }
+ ],
+ "field_order": [
+  "company",
+  "employee",
+  "attendance_date",
+  "status",
+  "reason",
+  "policy_version",
+  "requested_by",
+  "approver",
+  "fallback_approver",
+  "reviewed_by",
+  "review_notes",
+  "rules_snapshot",
+  "requested_minutes"
+ ],
+ "permissions": [
+  {
+   "role": "HR HRO",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Admin HRO",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "HR Manager HRO",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Employee HRO",
+   "read": 1,
+   "create": 1,
+   "write": 1
+  }
+ ]
+}

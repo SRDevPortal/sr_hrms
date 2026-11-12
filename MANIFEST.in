@@ -7,3 +7,5 @@ prune sr_hrms/output
 prune sr_hrms/plans
 prune sr_hrms/build
 prune sr_hrms/migration_reports
+prune sr_hrms/tmp
+prune sr_hrms/audit-reports

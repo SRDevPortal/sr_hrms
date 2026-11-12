@@ -1,0 +1,23 @@
+{
+ "doctype": "DocType",
+ "name": "HR Policy Member",
+ "module": "SR HRMS",
+ "engine": "InnoDB",
+ "autoname": "hash",
+ "track_changes": 1,
+ "fields": [
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Employee",
+   "options": "Employee",
+   "reqd": 1,
+   "in_list_view": 1
+  }
+ ],
+ "field_order": [
+  "employee"
+ ],
+ "permissions": [],
+ "istable": 1
+}

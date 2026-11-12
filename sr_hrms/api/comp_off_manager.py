@@ -37,8 +37,14 @@ def get_rows(date=None):
         att = attendance_by_employee.get(person.name) or dict(employee=person.name,
             attendance_status="No off-day attendance", working_hours=0, processing_status="Not recorded")
         rule = resolved_benefit(company, att.get('attendance_status'), day, person.name)
+        from sr_hrms.services.hr_policy import policy_for, comp_expiry
+        employee_policy = policy_for(company, day, person.name)
         rows.append(dict(att, employee_name=person.full_name, employee_code=person.employee_code,
             benefit=rule.benefit, total_pay_multiplier=rule.multiplier,
+            allow_hr_direct=bool(employee_policy.allow_hr_direct) if employee_policy else True,
+            policy_version=employee_policy.name if employee_policy else None,
+            comp_off_expiry=comp_expiry(company, day, person.name),
+            assigned_policy=bool(employee_policy and employee_policy.get('assignment_only')),
             has_request=any(r.employee == person.name and r.status in ("Draft", "Pending Approval", "Approved") for r in requests)))
     from sr_hrms.services.hr_policy import policy_for
     policy = policy_for(company, day)

@@ -1,0 +1,83 @@
+OPTIONAL HR POLICY CONFIGURATION
+
+Default behaviour
+All new feature switches default to off. Existing global HR Policy Settings,
+leave rates, HR approval, payroll inputs and attendance classification remain
+the fallback. No Eternity policy is automatically activated. Attendance uses
+the existing first-IN/last-OUT processing; no lunch deduction was introduced.
+Joining document configuration remains the existing feature.
+
+Configuration entry points
+HR Policy Setup links to HR Policy Settings, HR Policy Assignment, Early
+Departure Request, Overtime Approval and Work Schedule Exception.
+
+1. Create and activate a dated HR Policy Settings version. Use Assignment Only
+   for a template that must not change the company default. Optional fields
+   cover probation/confirmed monthly leave, partial/transition months, monthly
+   or period-end lapse, early-departure allowances and treatment, approvers,
+   overtime eligibility/approval/rounding/caps, holiday shifts and off quotas.
+   Existing encashment, carry-forward and holiday-work benefits remain usable.
+2. Assign a template to a Department, Policy Group or Employee Override.
+   Priority: Employee Override > Policy Group > Department > company default.
+   Assignments start on the first day of a month, never in the past. Same-level
+   overlaps are rejected. Active assignments are immutable; use End Assignment
+   and a successor for future changes. End dates are inclusive.
+3. Department members are captured at activation. Transfers and new hires do
+   not silently rewrite history: HR must maintain their dated assignments.
+   The corresponding Leave Policy Assignment must already be active. For
+   open-ended HR assignments, maintain annual Leave Policy Assignment renewals.
+4. Early departure can be Record Only or Credit Approved Minutes. Pending
+   requests reserve the monthly count/minute allowance. Approval can improve
+   attendance classification but does not inflate worked hours or overtime.
+   Credit requires actual punches; it does not overwrite manual/locked rows.
+5. Configure leave approvers as existing HR, reporting manager or named user,
+   with an optional backup and HR-staff approver. Submission freezes the route.
+   Managers can read/review assigned requests without broad HR write access.
+6. Enable OT payroll in the applicable policy. Choose recorded attendance or
+   HR approval, minimum, cap, rounding and off-day/holiday-benefit interaction.
+   Add an approved earning Payroll Rule using Quantity x Rate, quantity variable
+   overtime_hours, Use Recorded Overtime, an hourly rate formula, and no proration.
+   A direct overtime_hours formula is also supported. OT is calculated per dated
+   salary/rule segment. Conflicting manual inputs for the same component fail.
+   Pending ED/OT and missing required OT decisions prevent attendance closure.
+7. Work Schedule Exceptions change future dates to Working Day or Weekly Off.
+   They feed attendance, leave and payroll. Optional monthly off quotas are
+   checked for complete employment months; partial joining/leaving months are
+   exempt. Historical corrections retain the existing attendance workflow.
+
+Deployment
+Run the normal site backup, deploy code, then bench --site <site> migrate to
+sync new DocTypes, fields, indexes and permission metadata; build app assets
+and restart through the deployment's normal process. Existing policies remain
+in effect until HR explicitly activates a new version/assignment. Review one
+sample employee's attendance, leave settlement and payroll before wider rollout.
+Schema sync and regression testing were performed on a local test site only.
+
+Repeatable checks
+bench --site <local-test-site> execute sr_hrms.setup.run_optional_policy_tests.run
+node --test tests/test_optional_policy_ui.cjs
+
+Optional attendance band and separate rest-day thresholds
+Attendance Policy: Maximum Half-day Hours 0 retains legacy behavior. A positive
+maximum requires fixed-hour mode and half minimum <= maximum < present minimum.
+Gap Treatment supports HR Review, Half Day or Absent. HR Review leaves an
+attendance Exception; payroll and attendance closure require explicit resolution.
+Rest-day attendance bypasses this normal working-day band.
+HR Policy Settings: Holiday and Weekly-off Full/Half-benefit Minimum Hours are
+independent overrides. Zero inherits shared thresholds. Active policy versions
+remain immutable; publish a future version to change the rules.
+
+Dedicated Eternity preparation
+setup.eternity.prepare is restricted to Administrator on eternity.local and
+refuses another company. It prepares four draft department policies and related
+attendance/shift/schedule records. It creates no employee assignments and does
+not activate policies. Provisional choices and missing HR inputs are recorded
+on each policy. Scheduler activation, real recipient delivery and employee
+rollout remain pending. The source workbook is unchanged.
+
+The database suite rolls fixtures back, suppresses outgoing mail/background jobs,
+and isolates legacy fixtures' login invitation hook. It covers policy precedence,
+date boundaries, defaults, leave accrual/lapse/reversal, ED quota and punch effects,
+OT approval/rates, manual conflicts, roster, permissions and existing regressions.
+It does not certify every possible case or replace production-like browser UAT,
+multi-worker concurrency/load testing, or actual biometric-device integration.

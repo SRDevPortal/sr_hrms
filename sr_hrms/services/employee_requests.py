@@ -10,7 +10,7 @@ from sr_hrms.single_company import company
 REQUEST='HR Employee Request'
 SETTINGS='HR Request Settings'
 WRITE=ContextVar('hr_request_write',default=False)
-DEFAULTS=dict(loan_approver='',transfer_approver='',hr_approver='',max_loan=100000,max_installments=24,email_notifications=0)
+DEFAULTS=dict(loan_approver='',transfer_approver='',hr_approver='',max_loan=100000,max_installments=24,email_notifications=1)
 
 
 def guard(doc,method=None):
@@ -76,7 +76,9 @@ def save_settings(values,revision):
     if v['hr_approver'] in (v['loan_approver'],v['transfer_approver']):frappe.throw('First-stage and final HR approvers must be different users.')
     limit=money(v.get('max_loan'));months=installment_count(v.get('max_installments'))
     if not 1<=months<=120:frappe.throw('Maximum installments must be between 1 and 120.')
-    cfg={k:v[k] for k in ('loan_approver','transfer_approver','hr_approver')};cfg.update(max_loan=str(limit),max_installments=months,email_notifications=int(bool(cint(v.get('email_notifications')))))
+    cfg={k:v[k] for k in ('loan_approver','transfer_approver','hr_approver')}
+    cfg.update(max_loan=str(limit), max_installments=months,
+        email_notifications=int(bool(cint(v.get('email_notifications', old['email_notifications'])))))
     name=frappe.db.get_value(SETTINGS,{'company':company()},'name')
     doc=frappe.get_doc(SETTINGS,name) if name else frappe.new_doc(SETTINGS)
     doc.company=company();doc.details=json.dumps(cfg);doc.revision=old['revision']+1;save(doc)

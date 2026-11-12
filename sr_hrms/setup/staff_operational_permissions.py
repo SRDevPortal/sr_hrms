@@ -34,7 +34,7 @@ def install():
             # Evidence is exposed only through its company's authorized application.
             values = dict.fromkeys(ACTIONS, 0)
         values['if_owner'] = 0
-        if dt in {'Leave Policy Assignment', 'Leave Allocation', 'Shift Assignment'}:
+        if dt in {'Leave Policy Assignment', 'Leave Allocation', 'Shift Assignment', 'Attendance'}:
             # Managed Active records are inserted with docstatus=1. Create/write
             # alone advertises a usable form but fails Frappe's submit check.
             values['submit'] = int(bool(values.get('create') and values.get('write')))
@@ -52,9 +52,29 @@ def install():
             for action in ACTIONS + ('if_owner',):
                 update_permission_property(dt, 'HR HRO', row['permlevel'], action,
                                            row.get(action, 0), validate=False)
+    reconcile_attendance_permissions()
     restrict_company_administration()
     reconcile_navigation()
     frappe.clear_cache()
+
+
+def reconcile_attendance_permissions():
+    """Native form grants must match HR operations without granting admin roles."""
+    from frappe.permissions import update_permission_property
+    for dt in ('Employee Checkin', 'Attendance'):
+        meta = frappe.get_meta(dt)
+        if not frappe.db.exists('Custom DocPerm', {'parent': dt}):
+            for row in meta.permissions:
+                _permission(dt, row.as_dict())
+        for role in ('HR HRO', 'Admin HRO'):
+            if dt == 'Employee Checkin':
+                level = meta.get_field('time').permlevel
+                _permission(dt, dict(role=role, permlevel=level, read=1, write=1))
+                for action in ('read', 'write'):
+                    update_permission_property(dt, role, level, action, 1, validate=False)
+            elif any(p.role == role and not p.permlevel and p.write and p.create for p in meta.permissions):
+                update_permission_property(dt, role, 0, 'submit', 1, validate=False)
+        frappe.clear_cache(doctype=dt)
 
 
 def admin_field_permissions(meta):

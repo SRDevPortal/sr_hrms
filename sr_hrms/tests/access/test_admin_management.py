@@ -20,7 +20,10 @@ class TestAdminManagement(FrappeTestCase):
         for dt in ('Company','Email Account','Joining Settings','HR Email Settings'):
             rows=[p for p in frappe.get_meta(dt).permissions if p.role=='HR HRO' and not p.permlevel]
             self.assertTrue(any(p.read for p in rows),dt)
-            self.assertTrue(any(p.write for p in rows),dt)
+            if dt == 'Company':
+                self.assertFalse(any(p.write for p in rows), 'Company administration remains admin-only')
+            else:
+                self.assertTrue(any(p.write for p in rows),dt)
         rows=[p for p in frappe.get_meta('User').permissions if p.role=='HR HRO' and not p.permlevel]
         self.assertFalse(any(p.create or p.write for p in rows))
 

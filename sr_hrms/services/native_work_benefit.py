@@ -15,7 +15,7 @@ def _attendance(name):
     from sr_hrms.standard_company import validate
     validate(attendance)
     from sr_hrms.services.hr_policy import policy_for
-    if policy_for(attendance.company, attendance.attendance_date):
+    if policy_for(attendance.company, attendance.attendance_date, attendance.employee):
         frappe.throw('Use Holiday Work Request to apply the effective company policy and retain its approval snapshot.')
     # Serialize leave and payment approval for the same employee.
     frappe.db.sql("select name from `tabEmployee` where name=%s for update", attendance.employee)

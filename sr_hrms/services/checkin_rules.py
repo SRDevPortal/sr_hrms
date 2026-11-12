@@ -178,6 +178,17 @@ class CheckinRules(Document):
 
     def _validate_immutability(self):
         old_doc = self.get_doc_before_save()
+        from frappe.utils import get_datetime
+        evidence_changed = old_doc and (
+            get_datetime(old_doc.time) != get_datetime(self.time)
+            or any((old_doc.get(f) or None) != (self.get(f) or None)
+                   for f in ('employee', 'company', 'log_type')))
+        if evidence_changed:
+            employee_gateway.get_doc('Employee HRO', old_doc.employee, for_update=True)
+            linked = frappe.db.sql('''SELECT name FROM `tabAttendance`
+                WHERE first_checkin=%s OR last_checkout=%s LIMIT 1 FOR UPDATE''', (self.name, self.name))
+            if linked:
+                frappe.throw(_('This punch is used by attendance. Use Attendance Regularization; recorded evidence cannot be edited in place.'))
         if not old_doc or frappe.session.user == "Administrator":
             return
         if any(old_doc.get(fieldname) != self.get(fieldname) for fieldname in IMMUTABLE_FIELDS):

@@ -1,0 +1,105 @@
+CONFIGURABLE OVERTIME - IMPLEMENTATION AND OPERATOR GUIDE
+
+Configuration locations
+HR Policy Setup > Company policy rules > HR Policy Settings
+HR Policy Setup > Overtime pay > Payroll Rule / Salary Structure
+HR Policy Setup > Employee assignments > HR Policy Assignment
+
+What is configurable
+- OT Starts: After Shift End (existing default), After Worked Hours, or both.
+- Required hours separately for normal days, weekly offs and holidays. Zero
+  inherits normal hours, then scheduled shift duration; no company hours are fixed.
+- Breaks excluded from or counted toward the required-hours threshold.
+- Manual break allocation: Reduce Overtime First (safe default), or Before
+  Overtime. Timestamped punch gaps use actual worked intervals. Breaks are never
+  turned into actual work: payable OT cannot exceed worked duration.
+- Late arrival allowed or disallowed, using Attendance Policy late-entry grace.
+- Existing minimum duration, increment, rounding direction and daily cap.
+- Holiday and weekly-off shift overrides, independent from benefit thresholds.
+- Off-day OT and OT alongside approved comp-off/double-pay benefits.
+- OT rate basis: Basic, Monthly Gross or Monthly TCTC; calendar/fixed month
+  divisor, hourly divisor, normal multiplier, holiday/weekly-off multipliers.
+- Custom Payroll Rule hourly formulas remain supported; parameters can define
+  alternative formulas and rates. The new Policy Rate mode avoids writing formulas.
+- Ordered approval stages: Reporting Manager, Named User, or company HR managers.
+  Use Named User for Accounts Head or another designated reviewer. Named/manager
+  stages support fallback users. Self approval is explicitly configurable (off
+  by default). Stage order and resolved named reviewers freeze on submission.
+- Existing day-type benefits, employment-category overrides, full/half earning
+  thresholds, automatic/request approval modes, comp-off days/calendar months/
+  no expiry and expiry-day inclusion remain configurable.
+- Double-pay daily salary basis now also supports Monthly TCTC, alongside
+  Monthly Gross and Basic. Total multiplier/ordinary-wage inclusion stay configurable.
+- Effective-dated company, department, group and employee policies retain their
+  existing priority: Employee Override > Policy Group > Department > Company.
+
+Payroll Rule setup
+1. Create an Earning Salary Component for OT.
+2. Create a Payroll Rule: Quantity x Rate, quantity overtime_hours,
+   Use Recorded Overtime Quantity enabled, Proration Method None.
+3. Select OT Rate Method:
+   - Formula: enter a full hourly-rate expression, e.g.
+     annual_ctc / 12 / payroll_month_days / 8. All divisors/multipliers can also
+     be supplied through configurable rule parameters.
+   - Policy Rate: the employee's effective HR policy supplies salary basis,
+     divisor, hours and day-type multiplier. No hourly formula is needed.
+4. Activate the rule and attach it to the Salary Structure using Approved
+   Payroll Rule. Do not enable payment-day proration on the OT earning.
+5. Enable OT recording on the relevant Attendance Policy and enable payroll OT
+   on the effective HR policy. Configure off-day eligibility separately.
+
+Example configuration for the requested company rules (not activated by code)
+Normal required hours 8; weekly-off required hours 6; Monthly TCTC; hourly divisor
+8; multiplier 1. Choose calendar days versus a fixed month divisor explicitly.
+Set the appropriate normal/weekly-off shift timings and eligibility mode.
+For non-HR employees select Double pay for holidays/weekly offs; for HR select
+the agreed comp-off benefit and Calendar Months validity 3. HR Sunday treatment
+and whether double pay includes ordinary salary remain business choices.
+Create the actual approval stages/people and dated department assignments.
+
+Correctness and audit trail
+- Automatic and manual attendance use the same OT calculation service.
+- 18:30-19:00 work after an 18:00 shift end records at most 30 minutes OT.
+- After Worked Hours mode excludes short-work late-arrival cases until the
+  configured actual-work threshold is exceeded.
+- Existing impossible OT quantities block approval/payroll/attendance close;
+  correct the evidence instead of silently paying invalid historical records.
+- OT is priced in groups with the effective salary assignment, earning-rule
+  revisions, HR policy, day type and month. Basic/Gross are resolved at the work
+  date; a mid-month salary change does not reprice earlier work at a monthly average.
+- Payslip snapshots retain work dates, attendance references, hours, salary
+  assignment, salary values, policy/rule, formula and amount. Policy Rate also
+  records the chosen basis, divisors and multiplier. Amounts are rounded using
+  the configured payroll rounding for each effective pricing group and total.
+- Rounding cannot exceed actual work or the approved maximum quantity.
+- Intermediate approval leaves status Pending Approval and pays zero. Only the
+  final stage releases the quantity. Stage-aware actions reject stale retries.
+- Approval history shows stage, decision, reviewer, timestamp, minutes and notes.
+- Disabled, foreign-company and unauthorized reviewers cannot approve.
+- Draft policy values and existing formulas are not replaced by the installer.
+
+Deployment
+Normal bench migrate runs the additive configurable_overtime patch after model
+sync. It reloads the OT Approval Stage, HR Policy Settings, Overtime Approval and
+Payroll Rule schemas. It does not activate policies, assign employees, create
+earning rules or recalculate/pay historical payroll. Deploy source and schema
+together; refresh browser assets/processes through the normal deployment process.
+Existing HR-only requests without staged snapshots remain reviewable.
+Do not revert to old code while staged approvals are pending; finish/cancel those
+requests first so the old workflow cannot bypass stages. Retain the history fields.
+
+Verification
+Automated frontend checks: 18 passed, including stage tokens and escaped history.
+Backend: 166 distinct checks passed across the initial suite and targeted reruns.
+The initial 160-case run passed 154 and rejected 6 older payroll fixtures with
+OT recorded against zero worked hours. The fixtures now include actual worked
+duration. A 23-case follow-up passed all six reruns, rechecked staged approvals
+and salary pricing, and added manager/fallback/self-approval/history protections,
+Annual CTC assignment coverage and attendance-close validation. No tests skipped.
+Evidence: tmp/configurable-ot-implementation-full-result.json and
+tmp/configurable-ot-implementation-recheck-result.json, with corresponding logs.
+The scoped schema patch was also applied to eternity.local. Existing values in
+all five HR policies were verified unchanged; assignments and payroll rules
+remain at zero. Evidence: tmp/configurable-ot-local-schema-result.json.
+Visual browser walkthrough could not run: browser access host unavailable.
+No business policy activation or production payroll was performed.

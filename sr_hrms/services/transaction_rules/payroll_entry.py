@@ -17,6 +17,13 @@ FINAL_STATUSES = {"Submitted", "Paid/Locked", "Reversed", "Cancelled"}
 
 
 class Rules(Document):
+    def _lock_saved_action(self):
+        """Authorize submitted actions against locked database state."""
+        if self.is_new() or not frappe.db.get_value(self.doctype, self.name, 'name', for_update=True):
+            frappe.throw(_('Save the payroll before using workflow actions.'))
+        self.reload()
+        require_company_payroll_manager(self.company)
+
     def before_validate(self):
         stored_currency = employee_gateway.get_value("Payroll Entry", self.name, "currency") if not self.is_new() else None
         self.currency = stored_currency or frappe.get_cached_value("Company", self.company, "default_currency")
@@ -239,6 +246,7 @@ class Rules(Document):
 
     @frappe.whitelist(methods=["POST"])
     def mark_paid_and_lock(self):
+        self._lock_saved_action()
         from sr_hrms.services.payroll_demo import require_completed_month
         require_completed_month(self.end_date)
         require_company_payroll_manager(self.company)
@@ -252,6 +260,7 @@ class Rules(Document):
 
     @frappe.whitelist(methods=["POST"])
     def reverse_payroll(self, reason):
+        self._lock_saved_action()
         require_company_payroll_manager(self.company)
         if self.status != "Submitted" or not (reason or "").strip():
             frappe.throw(_("A Submitted unpaid payroll and a reversal reason are required."))
@@ -267,6 +276,7 @@ class Rules(Document):
 
     @frappe.whitelist(methods=["POST"])
     def create_replacement(self, reason=None):
+        self._lock_saved_action()
         require_company_payroll_manager(self.company)
         if self.status not in {"Reversed", "Cancelled"}:
             frappe.throw(_("Only Reversed or Cancelled Payroll Entries can be replaced."))
@@ -290,6 +300,7 @@ class Rules(Document):
 
     @frappe.whitelist(methods=["POST"])
     def cancel_payroll(self):
+        self._lock_saved_action()
         require_company_payroll_manager(self.company)
         if self.status != "Submitted":
             frappe.throw(_("Only Submitted Payroll Entries can be cancelled."))

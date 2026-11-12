@@ -134,6 +134,8 @@ def process_employee_attendance(employee, attendance_date, processing_log=None):
         frappe.throw(_("No active Work Schedule Assignment exists."))
     schedule = employee_gateway.get_doc("Work Schedule", schedule_assignment.work_schedule)
     schedule_day = _schedule_day(schedule, schedule_assignment.from_date, attendance_date)
+    from sr_hrms.services.schedule_exceptions import effective_day
+    schedule_day = effective_day(employee, attendance_date, schedule_day)
     if not schedule_day:
         frappe.throw(_("Work Schedule has no row for this cycle week and day."))
 
@@ -179,6 +181,17 @@ def process_employee_attendance(employee, attendance_date, processing_log=None):
             if shift_assignment
             else schedule_day.shift_type or schedule.default_shift_type
         )
+        if schedule_day.get('policy_exception'):
+            values.shift_type = schedule_day.shift_type or schedule.default_shift_type
+        from sr_hrms.services.hr_policy import policy_for
+        optional = policy_for(company, attendance_date, employee)
+        from sr_hrms.services.holiday_benefits import work_event
+        holiday_override = bool(off_day and optional and optional.get('holiday_shift_type')
+                                and work_event(employee, company, attendance_date) == 'Holiday')
+        if holiday_override:
+            values.shift_type = optional.holiday_shift_type
+        elif off_day and optional and optional.get('weekly_off_shift_type') and work_event(employee, company, attendance_date) == 'Weekly Off':
+            values.shift_type = optional.weekly_off_shift_type
         if not values.shift_type and (not off_day or regularization):
             frappe.throw(_("No Shift Type is assigned for this working day."))
         if values.shift_type:
@@ -188,7 +201,8 @@ def process_employee_attendance(employee, attendance_date, processing_log=None):
             policy = employee_gateway.get_doc("Attendance Policy", shift.attendance_policy)
             calculation = _calculate_from_punches(
                 employee, company, attendance_date, shift, policy, regularization,
-                expected_working_hours=schedule_day.expected_working_hours,
+                expected_working_hours=(optional.holiday_expected_hours if holiday_override else schedule_day.expected_working_hours),
+                off_day=bool(off_day),
             )
             # A day off with no punches is normal, not a missing-punch exception.
             if not off_day or regularization or calculation.get("first_checkin") or calculation.get("last_checkout"):
@@ -301,6 +315,7 @@ def _employees_for_company_dates(company, start, end, employee=None):
 
 
 def _effective_assignment(doctype, employee, company, attendance_date):
+    attendance_date = getdate(attendance_date)
     assignment_field = "work_schedule" if doctype == "Work Schedule Assignment" else "shift_type"
     rows = employee_gateway.get_all(
         doctype,
@@ -406,7 +421,7 @@ def _approved_regularization(employee, attendance_date):
     return employee_gateway.get_doc("Attendance Regularization", names[0]) if names else None
 
 
-def _calculate_from_punches(employee, company, attendance_date, shift, policy, regularization, expected_working_hours=None):
+def _calculate_from_punches(employee, company, attendance_date, shift, policy, regularization, expected_working_hours=None, off_day=False):
     shift_start, shift_end, window_start, window_end = _shift_window(attendance_date, shift)
     checkins = employee_gateway.get_all(
         "Employee Checkin",
@@ -423,6 +438,11 @@ def _calculate_from_punches(employee, company, attendance_date, shift, policy, r
     first_time, last_time, working_seconds, first_checkin, last_checkout = _pair_checkins(
         checkins, policy.checkin_pairing_method
     )
+    if any(get_datetime(row.time) > now_datetime() for row in checkins):
+        return dict(attendance_status='Absent', working_hours=0, overtime_minutes=0,
+            first_checkin=None, last_checkout=None, late_entry=0, early_exit=0,
+            source='Automatic', processing_status='Exception',
+            remarks='Future punch detected. Correct the device clock or wait until work is completed, then reprocess.')
     source = "Automatic"
     if regularization:
         if regularization.requested_in_time:
@@ -463,34 +483,34 @@ def _calculate_from_punches(employee, company, attendance_date, shift, policy, r
         }
 
     working_hours = flt(working_seconds / 3600, 2)
-    percentage = flt(policy.get('full_day_work_percentage'))
-    if percentage and flt(expected_working_hours) > 0:
-        # Use raw seconds at the boundary, not rounded display hours.
-        status = ("Present" if working_seconds * 100 >= flt(expected_working_hours) * 3600 * percentage
-                  else "Half Day")
-    elif working_hours >= flt(policy.minimum_hours_present):
-        status = "Present"
-    elif working_hours >= flt(policy.minimum_hours_half_day):
-        status = "Half Day"
-    else:
-        status = "Absent"
+    from sr_hrms.services.policy_requests import apply_ed
+    credited_seconds = apply_ed(employee, company, attendance_date, shift_end, last_time, working_seconds)
+    attendance_seconds = working_seconds + credited_seconds
+    attendance_hours = attendance_seconds / 3600
+    from sr_hrms.services.attendance.thresholds import classify_hours, REVIEW_REASON
+    status, review = classify_hours(policy, attendance_seconds, expected_working_hours,
+        legacy_hours=attendance_hours if credited_seconds else working_hours, off_day=off_day)
 
     late_cutoff = shift_start + timedelta(minutes=policy.late_entry_grace_minutes or 0)
     early_cutoff = shift_end - timedelta(minutes=policy.early_exit_grace_minutes or 0)
-    overtime = max(int((last_time - shift_end).total_seconds() // 60), 0)
-    if not policy.overtime_enabled or overtime < (policy.minimum_overtime_minutes or 0):
-        overtime = 0
+    from sr_hrms.services.overtime_calculation import overtime_minutes, worked_intervals
+    from sr_hrms.services.hr_policy import policy_for
+    from sr_hrms.services.holiday_benefits import work_event
+    overtime = overtime_minutes(first_time, last_time, shift_start, shift_end, working_seconds, policy,
+        policy_for(company, attendance_date, employee), work_event(employee, company, attendance_date),
+        intervals=None if regularization else worked_intervals(checkins, policy.checkin_pairing_method),
+        break_seconds=max(0,(last_time-first_time).total_seconds()-working_seconds))
     return {
         "attendance_status": status,
         "first_checkin": first_checkin,
         "last_checkout": last_checkout,
-        "working_hours": working_hours,
+        "working_hours": flt(working_seconds / 3600, 6),
         "late_entry": int(first_time > late_cutoff),
-        "early_exit": int(last_time < early_cutoff),
+        "early_exit": int(last_time + timedelta(seconds=credited_seconds) < early_cutoff),
         "overtime_minutes": overtime,
         "source": source,
-        "processing_status": "Processed",
-        "remarks": "Calculated from valid check-in pairs.",
+        "processing_status": "Exception" if review else "Processed",
+        "remarks": (REVIEW_REASON if review else "Calculated from valid check-in pairs.") + (f" Approved ED credited {credited_seconds / 60:g} minutes for attendance only." if credited_seconds else ''),
     }
 
 

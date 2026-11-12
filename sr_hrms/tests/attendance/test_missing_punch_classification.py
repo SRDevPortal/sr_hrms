@@ -20,8 +20,16 @@ class TestMissingPunchClassification(TestCase):
             is_overnight_shift=overnight,begin_check_in_before_shift_start_time=0,allow_check_out_after_shift_end_time=60)
         policy=frappe._dict(checkin_pairing_method=method,missing_punch_action='Half Day',minimum_hours_present=8,minimum_hours_half_day=4)
         policy.full_day_work_percentage = percentage
-        with patch('sr_hrms.services.attendance.processor.frappe.get_all',return_value=list(punches)), patch(
-                'sr_hrms.services.attendance.processor.now_datetime',return_value=datetime.fromisoformat(clock)):
+        def invalid(message,*args,**kwargs):
+            raise frappe.ValidationError(message)
+        with patch('sr_hrms.services.attendance.processor.frappe.get_all',
+                   side_effect=lambda dt,*a,**kw:list(punches) if dt in ('Employee Checkin','Employee Checkin HRO') else []), patch(
+                'sr_hrms.services.attendance.processor.now_datetime',return_value=datetime.fromisoformat(clock)), \
+                patch('sr_hrms.services.hr_policy.policy_for',return_value=None), \
+                patch('sr_hrms.services.holiday_benefits.work_event',return_value=None), \
+                patch('sr_hrms.services.attendance.processor._',side_effect=lambda message:message), \
+                patch('frappe.get_system_settings',side_effect=lambda key: "Banker's Rounding" if key == 'rounding_method' else None), \
+                patch('sr_hrms.services.attendance.processor.frappe.throw',side_effect=invalid):
             return _calculate_from_punches('employee','company',date(2026,9,1),shift,policy,regularization,expected_hours)
 
     def test_percentage_boundary_uses_unrounded_time(self):

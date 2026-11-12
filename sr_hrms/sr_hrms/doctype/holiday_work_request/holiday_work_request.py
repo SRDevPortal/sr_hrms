@@ -31,6 +31,10 @@ def get_request_defaults():
 
 class HolidayWorkRequest(Document):
     def _reload_for_action(self):
+        # Consistent lock order with attendance save/sync: employee, then request.
+        employee = frappe.db.get_value(self.doctype, self.name, 'employee')
+        if employee:
+            employee_gateway.get_doc('Employee HRO', employee, for_update=True)
         self.flags.for_update = True
         self.reload()
         self.check_permission('read')
@@ -123,7 +127,7 @@ class HolidayWorkRequest(Document):
             frappe.throw(_("Only Pending Approval Comp Off Requests can be approved."))
         self._validate_work_eligibility()
         from sr_hrms.services.hr_policy import policy_for, daily_rate, comp_expiry
-        version = policy_for(self.company, self.work_date)
+        version = policy_for(self.company, self.work_date, self.employee)
         self.policy_version = version.name if version else None
         day = employee_gateway.get_value("Attendance", {"employee": self.employee,
             "attendance_date": self.work_date}, "attendance_status")
@@ -152,7 +156,7 @@ class HolidayWorkRequest(Document):
         self.reviewed_by = frappe.session.user
         self.reviewed_on = now_datetime()
         self.review_notes = review_notes
-        self.expiry_date = comp_expiry(self.company, self.work_date) if self.benefit_type == "Comp-off leave" else None
+        self.expiry_date = comp_expiry(self.company, self.work_date, self.employee) if self.benefit_type == "Comp-off leave" else None
         self.save(ignore_permissions=True)
         if self.benefit_type == "Double pay":
             return
@@ -171,19 +175,29 @@ class HolidayWorkRequest(Document):
         self.db_set("comp_off_ledger_entry", entry.name, update_modified=False)
 
     def _validate_work_eligibility(self):
+        # Current read after the employee lock: a prior transaction snapshot
+        # must not approve evidence which a competing correction invalidated.
+        rows = frappe.db.sql('''SELECT name, attendance_status, processing_status,
+            working_hours, shift_type, in_time, out_time, manual_in_time,
+            manual_out_time, first_checkin, last_checkout FROM `tabAttendance`
+            WHERE employee=%s AND company=%s AND attendance_date=%s FOR UPDATE''',
+            (self.employee, self.company, self.work_date), as_dict=True)
+        attendance = rows[0] if rows else None
         native_leave = frappe.db.exists('Compensatory Leave Request', {'employee': self.employee,
             'docstatus': 1, 'work_from_date': ['<=', self.work_date], 'work_end_date': ['>=', self.work_date]})
-        attendance_name = frappe.db.get_value('Attendance', {'employee': self.employee,
-            'attendance_date': self.work_date}, 'name')
+        attendance_name = attendance.name if attendance else None
         native_pay = attendance_name and frappe.db.exists('Additional Salary', {'employee': self.employee,
             'ref_doctype': 'Attendance', 'ref_docname': attendance_name, 'docstatus': ['!=', 2]})
         if native_leave or native_pay:
             frappe.throw('A native leave or salary benefit already covers this work date. Reverse it before requesting another benefit.')
-        attendance = employee_gateway.get_value("Attendance", {
-            "employee": self.employee, "company": self.company, "attendance_date": self.work_date,
-        }, ["attendance_status", "processing_status", "working_hours", "shift_type"], as_dict=True)
+        from sr_hrms.services.holiday_benefits import has_future_work_times
+        if attendance and has_future_work_times(attendance):
+            frappe.throw('Future work times cannot be credited. Correct the attendance or wait until the work is completed.')
         from sr_hrms.services.hr_policy import policy_for
-        version = policy_for(self.company, self.work_date)
+        version = policy_for(self.company, self.work_date, self.employee)
+        from sr_hrms.services.holiday_benefits import has_work_evidence
+        if version and not version.allow_hr_direct and attendance and not has_work_evidence(attendance):
+            frappe.throw(_('Complete work times are required: direct credit without punches is disabled by policy.'))
         from sr_hrms.services.holiday_benefits import eligible_off_day
         if not eligible_off_day(self.employee, self.company, self.work_date, version):
             frappe.throw(_("This date is not an eligible weekly off, company holiday or additional policy date."))
@@ -203,8 +217,9 @@ class HolidayWorkRequest(Document):
             policy_name = employee_gateway.get_value("Shift Type", attendance.shift_type, "attendance_policy")
             policy = employee_gateway.get_doc("Attendance Policy", policy_name)
             hours = flt(attendance.working_hours)
-            full = version.full_day_hours if version else policy.minimum_hours_present
-            half = version.half_day_hours if version else policy.minimum_hours_half_day
+            from sr_hrms.services.hr_policy import benefit_thresholds
+            from sr_hrms.services.holiday_benefits import work_event
+            full, half = benefit_thresholds(version, work_event(self.employee, self.company, self.work_date), policy)
             eligible = (1 if hours >= flt(full) > 0 else 0.5 if hours >= flt(half) > 0 else 0)
         # A plain SELECT can reuse a snapshot established before the Employee HRO
         # lock was acquired. Use a current/locking read so a waiting approval
@@ -264,7 +279,7 @@ class HolidayWorkRequest(Document):
             from sr_hrms.services.payroll import get_comp_off_summary
 
             employee_gateway.get_doc("Employee HRO", self.employee, for_update=True)
-            available = get_comp_off_summary(self.employee, self.company)
+            available = get_comp_off_summary(self.employee, self.company, for_update=True)
             remaining = next((c.balance for c in available.credits if c.name == self.comp_off_ledger_entry), 0)
             if remaining < self.comp_off_days:
                 frappe.throw(_("Used or expired comp-off cannot be cancelled. Reverse its leave usage first."))

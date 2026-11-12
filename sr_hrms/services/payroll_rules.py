@@ -19,6 +19,8 @@ CORE_VARIABLES = {
     "basic",
     "hra",
     "gross",
+    "esi_applicable",
+    "esi_eligibility_wages",
     "taxable_income",
     "payable_days",
     "month_days",
@@ -38,6 +40,8 @@ CORE_VARIABLES = {
     "previous_employer_income",
     "previous_employer_tds",
     "tds_deducted_ytd",
+    "taxable_income_ytd",
+    "tds_applicable",
     "annual_projected_taxable_income",
     "months_remaining",
     "surcharge_rate",
@@ -121,6 +125,13 @@ def validate_rule_document(rule):
         parameter_names.append(name)
 
     allowed = allowed_names_for_rule(rule)
+    if rule.get('use_recorded_overtime'):
+        if (method != 'Quantity x Rate' or rule.quantity_variable != 'overtime_hours'
+                or rule.proration_method != 'None' or (rule.get('overtime_rate_method') != 'Policy Rate' and not rule.get('overtime_rate_formula'))):
+            frappe.throw('Recorded overtime requires Quantity x Rate, overtime_hours, no proration and an hourly rate formula.')
+        if rule.get('overtime_rate_method') not in (None,'','Formula','Policy Rate'):
+            frappe.throw('Choose Formula or Policy Rate for overtime.')
+        if rule.get('overtime_rate_method') != 'Policy Rate': validate_expression(rule.overtime_rate_formula, allowed)
     for expression, label in (
         (rule.calculation_base, "Calculation Base"),
         (rule.formula, "Formula"),
@@ -211,9 +222,45 @@ def ordered_rule_rows(rows, company, on_date):
         rule = approved_rule(company, row.salary_component, on_date)
         rules[row.salary_component] = rule
         rule_rows[row.salary_component] = row
-    ordered_components = _dependency_order(rules)
-    ordered = [rule_rows[name] for name in ordered_components]
-    ordered.extend(row for row in rows if row.rule_mode != "Approved Payroll Rule")
+    # Legacy and approved earnings share one dependency graph. In particular,
+    # employer contributions must see the completed gross, not an initial zero.
+    by_name = {row.salary_component: row for row in rows}
+    aliases = {}
+    for name in by_name:
+        component = employee_gateway.get_doc('Salary Component', name)
+        if component.abbr:
+            aliases[component.abbr.lower()] = name
+        if component.is_basic:
+            aliases['basic'] = name
+    gross_rows = {name for name, row in by_name.items()
+                  if row.component_type == 'Earning'
+                  and (name not in rules or rules[name].affects_gross)}
+    graph = {}
+    for name, row in by_name.items():
+        rule = rules.get(name)
+        refs = expression_names(rule.formula, rule.calculation_base,
+                                rule.condition_expression, rule.post_calculation_formula,
+                                rule.get('overtime_rate_formula')) if rule else expression_names(row.formula)
+        if rule and rule.get('use_recorded_overtime') and rule.get('overtime_rate_method') == 'Policy Rate':
+            refs.add('basic')
+        graph[name] = {aliases[ref] for ref in refs if ref in aliases and aliases[ref] != name}
+        if rule and rule.category == 'Employer Contribution':
+            graph[name].update(gross_rows - {name})
+    ordered, visiting, visited = [], set(), set()
+    def visit(name):
+        if name in visiting:
+            frappe.throw(_('Circular salary component dependency detected at {0}.').format(name))
+        if name in visited:
+            return
+        visiting.add(name)
+        for dependency in by_name:
+            if dependency in graph[name]:
+                visit(dependency)
+        visiting.remove(name)
+        visited.add(name)
+        ordered.append(by_name[name])
+    for name in by_name:
+        visit(name)
     return ordered
 
 
@@ -441,9 +488,10 @@ def approved_rule_segments(company, salary_component, start_date, end_date):
 
 
 def calculate_effective_rule(
-    company, salary_component, context, assignment, employee, start_date, end_date, settings=None
+    company, salary_component, context, assignment, employee, start_date, end_date, settings=None,
+    rule_segments=None,
 ):
-    segments = approved_rule_segments(company, salary_component, start_date, end_date)
+    segments = rule_segments if rule_segments is not None else approved_rule_segments(company, salary_component, start_date, end_date)
     if len(segments) == 1:
         segment = segments[0]
         return segment.rule, calculate_rule(
@@ -460,6 +508,11 @@ def calculate_effective_rule(
         frappe.throw(_("Payroll Rule category cannot change inside one payroll period."))
     for segment in segments:
         segment_context = frappe._dict(context.copy())
+        uses_overtime = (segment.rule.get('use_recorded_overtime')
+                         or 'overtime_hours' in (segment.rule.get('formula') or ''))
+        if uses_overtime:
+            from sr_hrms.services.policy_overtime import overtime_hours
+            segment_context.overtime_hours = overtime_hours(employee, company, segment.start, segment.end)
         segment_context.salary_proration_factor = 1
         segment_context.calendar_proration_factor = 1
         result = calculate_rule(
@@ -473,13 +526,13 @@ def calculate_effective_rule(
         )
         segment_days = date_diff(segment.end, segment.start) + 1
         weight = segment_days / employment_days
-        if segment.rule.calculation_method in {"Manual Input", "Quantity x Rate"}:
+        if segment.rule.calculation_method in {"Manual Input", "Quantity x Rate"} or uses_overtime:
             monthly_amount += result.monthly_amount
             amount += result.amount
         else:
             monthly_amount += result.monthly_amount * weight
             if segment.rule.proration_method == "Attendance":
-                amount += result.monthly_amount * weight * flt(context.salary_proration_factor, 6)
+                amount += result.monthly_amount * weight * flt(context.salary_proration_factor)
             elif segment.rule.proration_method == "Calendar":
                 amount += result.monthly_amount * segment_days / flt(context.payroll_month_days, 6)
             else:
@@ -539,7 +592,20 @@ def calculate_rule(rule, context, assignment, employee, start_date, end_date, se
 
     if override and override.disabled:
         return _result(rule, 0, 0, "Not applicable for this employee.", local_context, settings)
-    if rule.condition_expression and not evaluate_expression(rule.condition_expression, local_context):
+    is_esi = rule.template_code in {'ESI_EMPLOYEE', 'ESI_EMPLOYER'}
+    if is_esi and 'esi_applicable' in local_context and not local_context.esi_applicable:
+        return _result(rule, 0, 0, 'ESI disabled in the employee payroll profile.', local_context, settings)
+    if rule.template_code in {'EPF_EMPLOYER', 'EPS_EMPLOYER', 'EDLI_EMPLOYER'} and assignment.get('pf_override_method') == 'Not Applicable':
+        return _result(rule, 0, 0, 'PF not applicable on the salary assignment.', local_context, settings)
+    if rule.template_code in {'TDS','TDS_NEW','TDS_OLD'}:
+        explicit_tds = employee_statutory_override(rule, assignment, local_context, settings)
+        if explicit_tds is not None:
+            return explicit_tds
+    def expression_value(expression):
+        if is_esi and 'esi_eligibility_wages' in local_context:
+            expression = esi_coverage_expression(expression)
+        return evaluate_expression(expression, local_context)
+    if rule.condition_expression and not expression_value(rule.condition_expression):
         return _result(rule, 0, 0, f"Condition not met: {rule.condition_expression}", local_context, settings)
 
     statutory_result = employee_statutory_override(
@@ -547,6 +613,8 @@ def calculate_rule(rule, context, assignment, employee, start_date, end_date, se
     )
     if statutory_result is not None:
         return statutory_result
+    if rule.template_code in {'TDS','TDS_NEW','TDS_OLD'} and 'tds_applicable' in local_context and not local_context.tds_applicable:
+        return _result(rule, 0, 0, 'Automatic TDS disabled in the employee payroll profile.', local_context, settings)
 
     method = rule.calculation_method
     expression = rule.formula
@@ -561,7 +629,7 @@ def calculate_rule(rule, context, assignment, employee, start_date, end_date, se
         )
         detail = f"Fixed amount {flt(monthly, 2)}"
     elif method == "Percentage":
-        base = flt(evaluate_expression(rule.calculation_base, local_context), 6)
+        base = flt(expression_value(rule.calculation_base), 6)
         percentage = (
             override.override_percentage
             if override and override.override_percentage is not None
@@ -570,15 +638,34 @@ def calculate_rule(rule, context, assignment, employee, start_date, end_date, se
         monthly = base * flt(percentage, 6) / 100
         detail = f"{rule.calculation_base} ({base}) x {flt(percentage, 6)}%"
     elif method == "Formula":
-        monthly = evaluate_expression(expression, local_context)
+        monthly = expression_value(expression)
         detail = f"Formula: {expression}"
     elif method == "Slab Based":
-        base = flt(evaluate_expression(rule.calculation_base, local_context), 6)
+        base = flt(expression_value(rule.calculation_base), 6)
         monthly = _calculate_slabs(base, rule.slabs, rule.slab_mode)
         detail = f"{rule.slab_mode} slabs on {rule.calculation_base} ({base})"
     elif method in {"Manual Input", "Quantity x Rate"}:
-        inputs = approved_variable_inputs(employee, rule.salary_component, start_date, end_date)
-        if method == "Manual Input":
+        inputs = [] if context.get('ctc_preview') else approved_variable_inputs(employee, rule.salary_component, start_date, end_date)
+        if method == 'Quantity x Rate' and rule.get('use_recorded_overtime'):
+            if inputs:
+                frappe.throw('Manual salary inputs overlap automatic OT for this component. Use a separate adjustment component.')
+            if not flt(local_context.get('overtime_hours')):
+                return _result(rule, 0, 0, 'No payable recorded overtime under the effective HR policy.', local_context, settings)
+            if rule.get('overtime_rate_method') == 'Policy Rate':
+                from sr_hrms.services.overtime_policy import hourly_rate
+                from sr_hrms.services.hr_policy import policy_for
+                from sr_hrms.services.holiday_benefits import work_event
+                rate,evidence=hourly_rate(policy_for(rule.company,start_date,employee),local_context,start_date,
+                    work_event(employee,rule.company,start_date))
+                local_context['_ot_rate_evidence']=evidence
+            else:
+                rate = evaluate_expression(rule.overtime_rate_formula, local_context)
+            from sr_hrms.services.policy_math import number
+            if number(rate) < 0:
+                frappe.throw('Overtime hourly rate cannot be negative.')
+            monthly = flt(local_context.get('overtime_hours')) * rate
+            detail = f"Recorded overtime {local_context.get('overtime_hours', 0):g} hours x hourly rate {rate:g}"
+        elif method == "Manual Input":
             monthly = sum(flt(row.amount) for row in inputs)
             detail = f"Approved manual inputs: {len(inputs)}"
         else:
@@ -593,7 +680,7 @@ def calculate_rule(rule, context, assignment, employee, start_date, end_date, se
     monthly = flt(monthly, 6)
     local_context.calculated_amount = monthly
     if rule.post_calculation_formula:
-        monthly = flt(evaluate_expression(rule.post_calculation_formula, local_context), 6)
+        monthly = flt(expression_value(rule.post_calculation_formula), 6)
     if rule.result_period == "Annual":
         monthly = monthly / 12
     if rule.minimum_amount is not None:
@@ -603,12 +690,31 @@ def calculate_rule(rule, context, assignment, employee, start_date, end_date, se
 
     factor = 1
     if rule.proration_method == "Attendance":
-        factor = flt(local_context.salary_proration_factor, 6)
+        factor = flt(local_context.salary_proration_factor)
     elif rule.proration_method == "Calendar":
-        factor = flt(local_context.calendar_proration_factor or 1, 6)
+        factor = flt(local_context.calendar_proration_factor if local_context.calendar_proration_factor is not None else 1)
     amount = monthly * factor
     explanation = f"{detail}; proration {rule.proration_method} ({factor}); result {amount}"
+    if is_esi and 'esi_eligibility_wages' in local_context:
+        explanation += (f"; ESI eligibility wages {local_context.esi_eligibility_wages}"
+                        f"; contribution gross {local_context.get('gross', 0)}")
     return _result(rule, monthly, amount, explanation, local_context, settings)
+
+
+def esi_coverage_expression(expression):
+    """Keep existing ESI ceiling comparisons on coverage wages, not paid OT.
+
+    Multiplication/base expressions still use actual gross for contributions.
+    New rules may use esi_eligibility_wages explicitly; old approved rule text
+    is preserved and the effective context remains in the payslip snapshot.
+    """
+    class CoverageComparison(ast.NodeTransformer):
+        def visit_Compare(self, node):
+            for child in ast.walk(node):
+                if isinstance(child, ast.Name) and child.id == 'gross':
+                    child.id = 'esi_eligibility_wages'
+            return node
+    return ast.unparse(CoverageComparison().visit(ast.parse(_normalize_expression(expression), mode='eval')))
 
 
 def employee_statutory_override(rule, assignment, context, settings):
@@ -672,9 +778,9 @@ def employee_statutory_override(rule, assignment, context, settings):
         return None
 
     if rule.proration_method == "Attendance":
-        factor = flt(context.salary_proration_factor, 6)
+        factor = flt(context.salary_proration_factor)
     elif rule.proration_method == "Calendar":
-        factor = flt(context.calendar_proration_factor or 1, 6)
+        factor = flt(context.calendar_proration_factor if context.calendar_proration_factor is not None else 1)
     amount = monthly * factor
     if override.get("type") == "PF" and override.get("pf_wages"):
         override["pf_wages"] = flt(override["pf_wages"] * factor, 6)
@@ -719,11 +825,14 @@ def approved_variable_inputs(employee, salary_component, start_date, end_date):
     )
 
 
-def employee_tax_context(employee, company, on_date):
+def employee_tax_context(employee, company, on_date, profile=None, settings=None):
     on_date = getdate(on_date)
-    start_year = on_date.year if on_date.month >= 4 else on_date.year - 1
-    financial_year_start = date(start_year, 4, 1)
-    financial_year_end = date(start_year + 1, 3, 31)
+    settings = settings or company_payroll_settings(company)
+    from frappe.utils import add_months, get_first_day
+    fiscal_month = int(settings.get('financial_year_start_month') or 4)
+    start_year = on_date.year if on_date.month >= fiscal_month else on_date.year - 1
+    financial_year_start = date(start_year, fiscal_month, 1)
+    financial_year_end = getdate(add_days(add_months(financial_year_start, 12), -1))
     names = employee_gateway.get_all(
         "Payroll Tax Declaration",
         filters={
@@ -741,7 +850,7 @@ def employee_tax_context(employee, company, on_date):
     declaration = employee_gateway.get_doc("Payroll Tax Declaration", names[0]) if names else frappe._dict()
     tds_deducted_ytd = frappe.db.sql(
         """
-        select coalesce(sum(tds_amount), 0)
+        select coalesce(sum(tds_amount), 0), coalesce(sum(taxable_income), 0)
         from `tabSalary Slip`
         where employee = %(employee)s
           and company = %(company)s
@@ -753,10 +862,10 @@ def employee_tax_context(employee, company, on_date):
             "employee": employee,
             "company": company,
             "financial_year_start": financial_year_start,
-            "on_date": on_date,
+            "on_date": get_first_day(on_date),
         },
-    )[0][0]
-    regime = declaration.get("tax_regime")
+    )[0]
+    regime = declaration.get("tax_regime") or (profile or {}).get('tax_regime')
     return frappe._dict(
         financial_year_start=financial_year_start,
         financial_year_end=financial_year_end,
@@ -765,8 +874,9 @@ def employee_tax_context(employee, company, on_date):
         standard_deduction=flt(declaration.get("standard_deduction"), 6),
         previous_employer_income=flt(declaration.get("previous_employer_income"), 6),
         previous_employer_tds=flt(declaration.get("previous_employer_tds"), 6),
-        tds_deducted_ytd=flt(tds_deducted_ytd, 6),
-        months_remaining=((3 - on_date.month) % 12) + 1,
+        tds_deducted_ytd=flt(tds_deducted_ytd[0], 6),
+        taxable_income_ytd=flt(tds_deducted_ytd[1], 6),
+        months_remaining=(financial_year_end.year-on_date.year)*12+financial_year_end.month-on_date.month+1,
         surcharge_rate=flt(declaration.get("surcharge_rate"), 6),
         new_regime=int(regime == "New"),
         old_regime=int(regime == "Old"),
@@ -780,6 +890,10 @@ def _result(rule, monthly, amount, explanation, context, settings):
         {
             "rule": rule.name,
             "rule_name": rule.rule_name,
+            "template_code": rule.template_code,
+            "effective_formula": esi_coverage_expression(rule.formula)
+                if rule.template_code in {'ESI_EMPLOYEE', 'ESI_EMPLOYER'} and rule.formula
+                and 'esi_eligibility_wages' in context else rule.formula,
             "version_effective_from": str(rule.effective_from),
             "calculation_method": rule.calculation_method,
             "parameters": {row.parameter_name: row.value for row in rule.parameters},
@@ -792,6 +906,9 @@ def _result(rule, monthly, amount, explanation, context, settings):
             "monthly_amount": rounded_monthly,
             "amount": rounded_amount,
             "explanation": explanation,
+            **({'recorded_overtime': True, 'overtime_rate_formula': rule.overtime_rate_formula}
+               if rule.get('use_recorded_overtime') else {}),
+            **({'policy_rate':context['_ot_rate_evidence']} if context.get('_ot_rate_evidence') else {}),
         },
         sort_keys=True,
         default=str,

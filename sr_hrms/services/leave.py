@@ -38,7 +38,7 @@ def calculate_chargeable_dates(employee, company, from_date, to_date, half_day=F
     working_only = employee_gateway.get_value("Company", company, "leave_counting_basis") == "Working Days"
     result, schedules = {}, {}
     for day in iter_dates(from_date, to_date):
-        policy = policy_for(company, day)
+        policy = policy_for(company, day, employee)
         count_working_days = policy.leave_counting_basis == "Working Days" if policy else working_only
         if count_working_days:
             assignment = _effective_assignment("Work Schedule Assignment", employee, company, day)
@@ -48,6 +48,8 @@ def calculate_chargeable_dates(employee, company, from_date, to_date, half_day=F
             if schedule is None:
                 schedule = schedules[assignment.work_schedule] = employee_gateway.get_doc("Work Schedule", assignment.work_schedule)
             row = _schedule_day(schedule, assignment.from_date, day)
+            from sr_hrms.services.schedule_exceptions import effective_day
+            row = effective_day(employee, day, row)
             if not row:
                 frappe.throw(_("The Work Schedule does not define {0}.").format(day))
             holiday = schedule.holiday_list and employee_gateway.exists("Holiday", {

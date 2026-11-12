@@ -120,3 +120,13 @@ class AttendancePeriod(Document):
         for doctype, filters in pending_checks:
             if frappe.db.exists(doctype, filters):
                 frappe.throw(_("{0} has unresolved records in this period.").format(doctype))
+        for doctype in ('Early Departure Request', 'Overtime Approval'):
+            # Current read after the period lock, including requests committed
+            # while this closure was waiting for that lock.
+            if frappe.db.sql(f'''SELECT name FROM `tab{doctype}`
+                    WHERE company=%s AND status='Pending Approval'
+                      AND attendance_date BETWEEN %s AND %s LIMIT 1 FOR UPDATE''',
+                    (self.company, self.from_date, self.to_date)):
+                frappe.throw(_('{0} has unresolved records in this period.').format(doctype))
+        from sr_hrms.services.policy_overtime import validate_reviewed_overtime
+        validate_reviewed_overtime(self.company, self.from_date, self.to_date)

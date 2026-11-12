@@ -207,7 +207,7 @@ def create_india_payroll_template(company, effective_from=None):
             "Employee HRO ESI",
             components,
             "Formula",
-            formula="if(gross <= esi_wage_limit, gross * esi_employee_rate / 100, 0)",
+            formula="gross * esi_employee_rate / 100 if esi_eligibility_wages <= esi_wage_limit else 0",
             parameters={"esi_wage_limit": 21000, "esi_employee_rate": 0.75},
             is_statutory=1,
             statutory_reference=ESIC_REFERENCE,
@@ -222,7 +222,7 @@ def create_india_payroll_template(company, effective_from=None):
             "Employer ESI",
             components,
             "Formula",
-            formula="if(gross <= esi_wage_limit, gross * esi_employer_rate / 100, 0)",
+            formula="gross * esi_employer_rate / 100 if esi_eligibility_wages <= esi_wage_limit else 0",
             parameters={"esi_wage_limit": 21000, "esi_employer_rate": 3.25},
             is_statutory=1,
             statutory_reference=ESIC_REFERENCE,
@@ -351,16 +351,17 @@ def _tds_rule(code, label, components, slabs, effective_from):
         components,
         "Slab Based",
         calculation_base=(
-            "max(taxable_income * 12 + previous_employer_income - annual_exemptions "
-            "- annual_deductions - standard_deduction, 0)"
+            "annual_projected_taxable_income"
         ),
         slab_mode="Progressive",
         post_calculation_formula=(
-            "max(if(annual_projected_taxable_income <= rebate_limit, 0, calculated_amount) "
+            "max(if(annual_projected_taxable_income <= rebate_limit, 0, "
+            "if(marginal_relief_enabled, min(calculated_amount, annual_projected_taxable_income - rebate_limit), calculated_amount)) "
             "* (1 + surcharge_rate / 100) * (1 + cess_rate / 100) "
             "- previous_employer_tds - tds_deducted_ytd, 0) / months_remaining"
         ),
-        parameters={"rebate_limit": 1200000 if code == "TDS_NEW" else 500000, "cess_rate": 4},
+        parameters={"rebate_limit": 1200000 if code == "TDS_NEW" else 500000, "cess_rate": 4,
+                    "marginal_relief_enabled": 1 if code == 'TDS_NEW' else 0},
         slabs=slabs,
         condition_expression="new_regime" if code == "TDS_NEW" else "old_regime",
         proration_method="None",

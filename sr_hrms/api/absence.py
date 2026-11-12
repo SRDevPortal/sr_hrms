@@ -113,7 +113,11 @@ def review(doctype,name,action,reason=None):
         frappe.throw('Invalid review action.')
     doc=employee_gateway.get_doc(doctype,name)
     doc.check_permission('read')
-    require_company_hr_manager(doc.company)
+    if doctype == 'Leave Application':
+        from sr_hrms.services.policy_approvals import require_leave_reviewer
+        require_leave_reviewer(doc)
+    else:
+        require_company_hr_manager(doc.company)
     getattr(doc,action)(review_notes=reason or '')
     return doc.status
 
@@ -134,8 +138,17 @@ def my_schedule():
         assignment = _effective_assignment('Work Schedule Assignment', employee, company, day)
         schedule = employee_gateway.get_doc('Work Schedule', assignment.work_schedule) if assignment else None
         row = _schedule_day(schedule, assignment.from_date, day) if schedule else None
+        from sr_hrms.services.schedule_exceptions import effective_day
+        row = effective_day(employee, day, row)
         shift_assignment = _effective_assignment('Shift Assignment', employee, company, day)
         shift_id = (shift_assignment.shift_type if shift_assignment else None) or (row.shift_type if row else None) or (schedule.default_shift_type if schedule else None)
+        if row and row.get('policy_exception'):
+            shift_id = row.shift_type or (schedule.default_shift_type if schedule else None)
+        from sr_hrms.services.hr_policy import policy_for
+        from sr_hrms.services.holiday_benefits import work_event
+        version = policy_for(company, day, employee)
+        if version and version.get('holiday_shift_type') and work_event(employee, company, day) == 'Holiday':
+            shift_id = version.holiday_shift_type
         shift = employee_gateway.get_value('Shift Type', shift_id, ['start_time', 'end_time'], as_dict=True) if shift_id else None
         status = employee_gateway.get_value('Attendance', {'employee':employee,'company':company,'attendance_date':day}, 'attendance_status') if day <= today else None
         days.append(dict(attendance_status=status, day=day.strftime('%a'), date=str(day), working=bool(row.is_working_day) if row else None,

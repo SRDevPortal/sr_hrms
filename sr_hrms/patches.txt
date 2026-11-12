@@ -1,4 +1,5 @@
 [pre_model_sync]
+sr_hrms.patches.v1_0.comp_off_credit_mode
 sr_hrms.patches.v1_0.add_employee_company_code_unique
 sr_hrms.patches.v1_0.rename_hrms_workspace_to_hr_home
 sr_hrms.patches.v1_0.configurable_payroll_foundation
@@ -27,3 +28,5 @@ sr_hrms.patches.v1_0.migrate_native_transactions
 sr_hrms.patches.v1_0.native_earned_leave_ownership
 
 [post_model_sync]
+sr_hrms.patches.v1_0.configurable_overtime
+sr_hrms.patches.v1_0.configurable_statutory_payroll

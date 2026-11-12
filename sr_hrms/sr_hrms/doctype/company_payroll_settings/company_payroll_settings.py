@@ -14,6 +14,20 @@ class CompanyPayrollSettings(Document):
 
     def validate(self):
         validate_company_immutable(self)
+        for field, default in (('esi_period_start_month',4),('esi_period_months',6),('financial_year_start_month',4)):
+            value = self.get(field)
+            if value is not None and (not 1 <= value <= 12 or int(value) != value):
+                frappe.throw(_('Payroll period months must be whole numbers from 1 to 12.'))
+        if self.get('esi_period_months') and 12 % self.esi_period_months:
+            frappe.throw(_('ESI period length must divide a twelve-month year.'))
+        for field, options in {
+            'statutory_source_policy': ('Approved Rule First','Reject Mixed'),
+            'esi_coverage_mode': ('Contribution Period','Current Salary'),
+            'tax_projection_mode': ('Remaining Employment','Annualized Current Month'),
+            'legacy_employer_pf_policy': ('Employee Profile','Explicit Rules Only'),
+        }.items():
+            if self.get(field) and self.get(field) not in options:
+                frappe.throw(_('Invalid payroll calculation setting: {0}').format(field))
         if frappe.db.exists(
             "Company Payroll Settings", {"company": self.company, "name": ["!=", self.name or ""]}
         ):

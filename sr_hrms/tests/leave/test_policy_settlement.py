@@ -38,6 +38,9 @@ class TestPolicySettlement(FrappeTestCase):
         frappe.set_user("Administrator")
 
     def version(self, mode="Monthly Encashment", **kwargs):
+        # These historical fixtures explicitly exercise the pre-upgrade workflow.
+        from sr_hrms.patches.v1_0.comp_off_credit_mode import MODES
+        kwargs.setdefault('comp_off_credit_mode', MODES.get(kwargs.get('attendance_benefit_workflow'), 'Application + HR Approval'))
         values=dict(doctype="HR Policy Settings", company=self.company.name, policy_title="Rules", effective_from=self.start,
             leave_policy=self.leave_policy.name, leave_counting_basis="Calendar Days", unused_leave_policy=mode, daily_divisor="Fixed Days", fixed_days=30)
         values.update(kwargs)

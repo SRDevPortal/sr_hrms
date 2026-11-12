@@ -30,6 +30,11 @@ class TestFifteenEmployees(FrappeTestCase):
             deduction = (index % 3) * 500  # Explicit synthetic policy, not statutory TDS certification.
             employee = fixture._employee_with_payroll(first_name=first, last_name=last,
                 reports_to=manager, tds_applicable=int(deduction > 0), tds_monthly_amount=deduction)
+            # This cohort explicitly tests a synthetic fixed employee PF amount.
+            # Do not inherit the unrelated Company Rule (12% of Basic + HRA).
+            assignment = employee_gateway.get_doc('Salary Structure Assignment', {'employee': employee.name})
+            assignment.update(dict(pf_override_method='Fixed Employee Contribution', pf_override_amount=1800))
+            assignment.save()
             manager = manager or employee.name
             expected[employee.name] = 100000 - 1800 - deduction
         self.assertEqual(len(expected), 15)

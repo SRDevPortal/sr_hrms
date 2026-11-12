@@ -17,7 +17,7 @@ class CompOffLedgerEntry(Document):
             frappe.throw(_("Comp-off days must be greater than zero."))
         if self.transaction_type == "Earned" and not self.expiry_date:
             from sr_hrms.services.hr_policy import comp_expiry
-            if comp_expiry(self.company, self.work_date) is not None:
+            if comp_expiry(self.company, self.work_date, self.employee) is not None:
                 frappe.throw(_("Expiry Date is required unless the effective policy specifies No Expiry."))
         if self.expiry_date and self.work_date and getdate(self.expiry_date) < getdate(self.work_date):
             frappe.throw(_("Expiry Date cannot be before Work Date."))

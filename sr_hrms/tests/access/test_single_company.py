@@ -126,7 +126,8 @@ class TestSingleCompany(FrappeTestCase):
         frappe.set_user(self.users['HR HRO'])
         doc = employee_gateway.get_doc('Company', self.fixture.company.name)
         doc.company_name = 'HR updated display name'
-        doc.save()
+        with self.assertRaises(frappe.PermissionError):
+            doc.save()
         self.assertEqual(doc.name, self.fixture.company.name)
         for role in ('Employee HRO',):
             frappe.set_user(self.users[role])
@@ -169,9 +170,9 @@ class TestSingleCompany(FrappeTestCase):
         with self.assertRaises(frappe.ValidationError):
             save_user(self.users['Admin HRO'],'Admin HRO','Employee HRO')
 
-    def test_hr_and_admin_can_edit_configured_company_profile(self):
+    def test_company_profile_edit_is_admin_only(self):
         frappe.set_user(self.users['HR HRO'])
-        self.assertTrue(employee_gateway.has_permission('Company','write',doc=self.fixture.company))
+        self.assertFalse(employee_gateway.has_permission('Company','write',doc=self.fixture.company))
         self.assertFalse(employee_gateway.has_permission('Company','write',doc=self.foreign_company))
         frappe.set_user(self.users['Admin HRO'])
         self.assertTrue(employee_gateway.has_permission('Company','write',doc=self.fixture.company))

@@ -35,6 +35,7 @@ _route_compat_version = sha256((Path(__file__).parent / "public/js/attendance_ro
 app_include_js = ["sr_hrms.bundle.js", "/assets/sr_hrms/js/single_company.js",
                   f"/assets/sr_hrms/js/attendance_route_compat.js?v={_route_compat_version}"]
 doctype_list_js = {"User": "public/js/user_list.js", "Employee": "public/js/native_employee_list.js",
+    "Attendance": "public/js/native_attendance_list.js",
     "Leave Allocation": "public/js/native_leave_allocation_list.js",
     "Leave Application": "public/js/native_leave_application_list.js",
     "Salary Structure Assignment": "public/js/native_salary_structure_assignment_list.js"}
@@ -245,7 +246,7 @@ has_permission.update({
     "HR Message": "sr_hrms.services.people_notifications.message_permission",
 })
 for _request_type in ("Leave Application", "Holiday Work Request", "Attendance Request"):
-    doc_events.setdefault(_request_type, {})["on_update"] = "sr_hrms.services.people_notifications.request_changed"
+    doc_events.setdefault(_request_type, {})["on_update"] = "sr_hrms.services.policy_approvals.request_changed"
 scheduler_events["daily"].append("sr_hrms.services.people_notifications.daily_reminders")
 
 
@@ -347,3 +348,15 @@ after_install.append("sr_hrms.setup.absence_defaults.install")
 after_migrate.append("sr_hrms.setup.absence_defaults.install")
 
 scheduler_events.setdefault('hourly', []).append('sr_hrms.services.employee_requests.apply_due_transfers')
+
+# Optional rules preserve all current defaults until HR publishes assignments.
+after_install.append('sr_hrms.setup.optional_policy_schema.install')
+after_migrate.append('sr_hrms.setup.optional_policy_schema.install')
+after_install.append('sr_hrms.setup.attendance_integrity.install')
+after_migrate.append('sr_hrms.setup.attendance_integrity.install')
+for _optional_type in ('HR Policy Assignment', 'Work Schedule Exception'):
+    permission_query_conditions[_optional_type] = 'sr_hrms.access.policies.company_scoped_query'
+    has_permission[_optional_type] = 'sr_hrms.access.policies.company_scoped_has_permission'
+for _optional_request in ('Early Departure Request', 'Overtime Approval'):
+    permission_query_conditions[_optional_request] = 'sr_hrms.services.policy_requests.request_query'
+    has_permission[_optional_request] = 'sr_hrms.services.policy_requests.request_permission'

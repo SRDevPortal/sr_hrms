@@ -65,20 +65,20 @@ def close_month(albranch, month):
         frappe.throw("Month is outside the allocation period.")
     existing = employee_gateway.get_value("Leave Monthly Settlement", {"allocation": allocation.name, "month": start, "status": "Posted"}, "name")
     if existing: return existing
-    policy = policy_for(allocation.company, start)
+    policy = policy_for(allocation.company, start, allocation.employee)
     if not policy: frappe.throw("No active HR Policy Settings version covers this month.")
     assignments = employee_gateway.get_all("Leave Policy Assignment", filters={"employee": allocation.employee,
         "company": allocation.company, "status": "Active", "from_date": ["<=", end]}, fields=["leave_policy", "to_date"])
     if not any(a.leave_policy == policy.leave_policy and (not a.to_date or getdate(a.to_date) >= start) for a in assignments):
         frappe.throw("Assign the selected Leave Policy to this employee before settlement.")
     previous = get_first_day(add_months(start, -1))
-    first_version = employee_gateway.get_value("HR Policy Settings", {"company": allocation.company, "status": "Active"}, "effective_from", order_by="effective_from asc")
-    if previous >= max(get_first_day(allocation.from_date), getdate(first_version)) and not employee_gateway.exists("Leave Monthly Settlement", {"allocation": allocation.name, "month": previous, "status": "Posted"}):
+    previous_policy = policy_for(allocation.company, previous, allocation.employee)
+    if previous_policy and previous >= get_first_day(allocation.from_date) and not employee_gateway.exists("Leave Monthly Settlement", {"allocation": allocation.name, "month": previous, "status": "Posted"}):
         frappe.throw("Close the previous month first so carry-forward and encashment are calculated in order.")
     from sr_hrms.services.leave_accrual import accrue_policy
     accrue_policy(policy.leave_policy, as_of=add_days(end, 1))
     allocation.reload()
-    rule = leave_rule(allocation.company, start, allocation.leave_type)
+    rule = leave_rule(allocation.company, start, allocation.leave_type, employee=allocation.employee)
     if not rule: frappe.throw("Leave type is not included in this policy version.")
     if employee_gateway.exists("Leave Application", {"employee": allocation.employee, "leave_type": allocation.leave_type,
             "status": "Pending Approval", "from_date": ["<=", end], "to_date": [">=", start]}):
@@ -111,8 +111,12 @@ def close_month(albranch, month):
     carry = expired = 0
     target = None
     balance_after_encashment = flt(allocation.balance_leaves) - encashed
+    if policy.unused_leave_policy == 'Monthly Lapse':
+        from sr_hrms.services.policy_math import lapse_amount
+        expired = float(lapse_amount(balance_after_encashment, credits, consumed,
+                                    policy.get('monthly_lapse_scope') or 'All Remaining Balance'))
     if getdate(allocation.to_date) == end:
-        if rule.carry_forward and not (policy.unused_leave_policy == "Year-end Encashment" and rule.encashable):
+        if rule.carry_forward and policy.unused_leave_policy not in ('Monthly Lapse', 'Period-end Lapse') and not (policy.unused_leave_policy == "Year-end Encashment" and rule.encashable):
             carry = min(balance_after_encashment, flt(rule.max_carry_forward)) if rule.max_carry_forward else balance_after_encashment
             if carry: target = next_allocation(allocation)
             if not target: carry = 0
@@ -134,7 +138,7 @@ def close_month(albranch, month):
     save_balance(allocation)
     ledger(allocation, end, "Encashment", -encashed, doc.name, calculation)
     ledger(allocation, end, "Adjustment", -carry, doc.name, "Transferred to next leave period")
-    ledger(allocation, end, "Expiry", -expired, doc.name, "Year-end unused leave expiry")
+    ledger(allocation, end, "Expiry", -expired, doc.name, "Unused leave expiry: " + policy.unused_leave_policy)
     if target:
         target.carried_forward_leaves = flt(target.carried_forward_leaves) + carry
         save_balance(target)
@@ -180,7 +184,7 @@ def cancel_settlement(name, reason):
 def add_encashment(doc):
     employee_gateway.get_doc("Employee HRO", doc.employee, for_update=True)
     # Payroll must not silently omit encashment when the scheduled job was delayed.
-    if policy_for(doc.company, get_first_day(doc.end_date)):
+    if policy_for(doc.company, get_first_day(doc.end_date), doc.employee):
         for allocation in employee_gateway.get_all("Leave Allocation", filters={"employee": doc.employee,
                 "company": doc.company, "status": "Active", "from_date": ["<=", doc.end_date],
                 "to_date": [">=", get_first_day(doc.end_date)]}, pluck="name"):
@@ -210,6 +214,10 @@ def settle_completed_months():
         if not policy_names: continue
         month = max(get_first_day(row.from_date), getdate(policy_names[0].effective_from))
         while get_last_day(month) < getdate(today()) and month <= getdate(row.to_date):
+            employee = employee_gateway.get_value('Leave Allocation', row.name, 'employee')
+            if not policy_for(row.company, month, employee):
+                month = get_first_day(add_months(month, 1))
+                continue
             frappe.db.savepoint("leave_settlement_job")
             try: close_month(row.name, month)
             except Exception:

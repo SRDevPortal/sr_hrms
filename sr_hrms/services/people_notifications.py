@@ -127,7 +127,8 @@ def overdue_approval_reminders():
             escalated = age >= escalation_days
             # One reminder and one escalation per unchanged pending revision.
             key = f'overdue:{dt}:{row.name}:{row.modified}:{"escalated" if escalated else "reminder"}'
-            for user in set(hr_users() + (admins if escalated else [])):
+            from sr_hrms.services.policy_approvals import reminder_recipients
+            for user in set(reminder_recipients(dt, row.name, hr_users()) + (admins if escalated else [])):
                 send_once(key, user, ('Escalated: ' if escalated else '') + 'Approval overdue',
                     f'{dt} {row.name} for {row.employee} has awaited action for at least {age} days.',
                     frappe._dict(doctype=dt, name=row.name))
@@ -136,6 +137,9 @@ def overdue_approval_reminders():
 def request_changed(doc,method=None):
     old=doc.get_doc_before_save()
     if not old or old.status==doc.status:return
+    if (doc.doctype == 'Holiday Work Request' and doc.status == 'Pending Approval'
+            and doc.flags.automatic_attendance_approval):
+        return  # The policy service will approve in this transaction; no HR action is needed.
     if doc.status=='Pending Approval':
         users=hr_users();subject=f'{doc.doctype} awaiting approval'
     elif doc.status in {'Approved','Rejected'}:
@@ -153,9 +157,10 @@ def daily_reminders():
     for name in employee_gateway.get_all('Employee HRO',filters={'company':company(),'status':['in',['Active','On Leave']]},pluck='name'):
         notify_employee_dates(employee_gateway.get_doc('Employee HRO',name))
     overdue_approval_reminders()
-    # Lock rows so concurrent worker/retry cannot enqueue the same email twice.
-    rows=frappe.db.sql("SELECT name FROM `tabHR Message` WHERE email_status IN ('Awaiting email setup','Failed') ORDER BY creation LIMIT 200 FOR UPDATE",as_dict=True)
-    for row in rows:queue_email(employee_gateway.get_doc('HR Message',row.name))
+    # Never sweep historical HR messages into outgoing mail. This used to drain
+    # old welcome messages to employees and HR in batches of 200 every midnight.
+    # New workflow actions queue their own messages; login invitations belong
+    # exclusively to employee_activation.activate.
 
 
 @frappe.whitelist()

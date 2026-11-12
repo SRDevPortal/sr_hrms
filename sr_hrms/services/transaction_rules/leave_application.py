@@ -53,6 +53,10 @@ class Rules(Document):
             self.review_notes = None
             self.cancellation_reason = None
         old = self.get_doc_before_save()
+        for field in ('custom_sr_policy_approver', 'custom_sr_policy_fallback',
+                      'custom_sr_approval_policy', 'custom_sr_policy_self_approval'):
+            if self.meta.has_field(field) and not self.flags.get('freeze_policy_routing'):
+                self.set(field, old.get(field) if old else None)
         if old and old.status == 'Approved' or old and old.status != 'Draft' and not getattr(self.flags, 'split_calculated', False):
             self.paid_leave_days = old.paid_leave_days
             self.unpaid_leave_days = old.unpaid_leave_days
@@ -69,8 +73,8 @@ class Rules(Document):
                 self._calculate_split()
 
     def validate(self):
+        employee_gateway.get_doc("Employee HRO", self.employee, for_update=True)
         if not self.use_comp_off:
-            employee_gateway.get_doc("Employee HRO", self.employee, for_update=True)
             from sr_hrms.services.leave_settlement import assert_month_open
             assert_month_open(self.employee, self.leave_type, self.from_date, self.to_date)
         validate_employee_immutable(self)
@@ -80,6 +84,11 @@ class Rules(Document):
         validate_leave_links(self)
         ensure_leave_period_open(self.company, self.from_date, self.to_date)
         ensure_period_is_open(self.company, self.from_date, self.to_date)
+        if self.status not in ('Cancelled', 'Rejected'):
+            if frappe.db.exists('Early Departure Request', {'employee': self.employee,
+                    'attendance_date': ['between', [self.from_date, self.to_date]],
+                    'status': ['in', ['Pending Approval', 'Approved']]}):
+                frappe.throw('Resolve overlapping early departure requests before applying leave.')
         leave_type = get_leave_type(self.leave_type, self.company)
         if leave_type.leave_type_name in {"Party", "DH", "NH"}:
             frappe.throw(_("For Party/DH use Attendance Request so earned leave is not deducted. NH is managed through the Holiday HRO Calendar and holiday-work policy."))
@@ -150,6 +159,9 @@ class Rules(Document):
         if not can_submit_employee_request(self.employee):
             frappe.throw(_("You cannot submit this employee's leave application."), frappe.PermissionError)
         self._check_paid_balance()
+        from sr_hrms.services.policy_approvals import freeze_leave_routing
+        freeze_leave_routing(self)
+        self.flags.freeze_policy_routing = True
         self.flags.workflow_action = True
         self.status = "Pending Approval"
         self.save(ignore_permissions=True)
@@ -164,7 +176,8 @@ class Rules(Document):
     @frappe.whitelist(methods=["POST"])
     def approve(self, review_notes=None):
         self._reload_for_action()
-        require_company_hr_manager(self.company)
+        from sr_hrms.services.policy_approvals import require_leave_reviewer
+        require_leave_reviewer(self)
         if self.status != "Pending Approval":
             frappe.throw(_("Only Pending Approval leave applications can be approved."))
         if not self.use_comp_off:
@@ -206,7 +219,8 @@ class Rules(Document):
     @frappe.whitelist(methods=["POST"])
     def reject(self, review_notes=None):
         self._reload_for_action()
-        require_company_hr_manager(self.company)
+        from sr_hrms.services.policy_approvals import require_leave_reviewer
+        require_leave_reviewer(self)
         if self.status != "Pending Approval":
             frappe.throw(_("Only Pending Approval leave applications can be rejected."))
         if not (review_notes or '').strip():

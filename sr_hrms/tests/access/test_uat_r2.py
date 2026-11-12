@@ -25,15 +25,16 @@ class TestUatR2(FrappeTestCase):
         frappe.set_user("Administrator")
 
     def test_retired_accounts_roles_do_not_grant_private_profile_access(self):
-        # Public roles are Employee, HR and Admin. Retired Accounts roles must
-        # not resurrect access to native Employee records during migration.
+        # Compatibility payroll roles can select an employee identity in their
+        # assigned company, but cannot read or edit the private employee profile.
         for role in ('Accounts Manager HRO', 'Accounts User HRO'):
             frappe.set_user('Administrator')
             user = create_user(role)
             assign_company(user, self.company)
             frappe.set_user(user.name)
             for permission in ('select', 'read', 'write'):
-                self.assertFalse(employee_gateway.has_permission('Employee HRO', permission, self.employee))
+                self.assertEqual(employee_gateway.has_permission('Employee HRO', permission, self.employee),
+                                 permission == 'select', (role,permission))
                 self.assertFalse(employee_gateway.has_permission('Employee HRO', permission, self.foreign))
 
     def test_hr_payroll_links_and_reports_are_company_scoped(self):

@@ -20,6 +20,7 @@
   "fixed_days",
   "comp_section",
   "comp_off_benefit",
+  "comp_off_credit_mode",
   "attendance_benefit_workflow",
   "weekly_off_benefit",
   "holiday_benefit",
@@ -35,12 +36,109 @@
   "special_dates",
   "full_day_hours",
   "half_day_hours",
+  "holiday_full_benefit_hours",
+  "holiday_half_benefit_hours",
+  "weekly_off_full_benefit_hours",
+  "weekly_off_half_benefit_hours",
   "allow_hr_direct",
   "snapshot",
   "activated_by",
-  "activated_on"
+  "activated_on",
+  "scope_settings",
+  "assignment_only",
+  "probation_settings",
+  "probation_credit_enabled",
+  "probation_leave_type",
+  "probation_monthly_credit",
+  "confirmed_monthly_credit",
+  "probation_transition",
+  "probation_service_months",
+  "probation_partial_month",
+  "probation_transition_month",
+  "probation_credit_timing",
+  "monthly_lapse_scope",
+  "ed_settings",
+  "ed_enabled",
+  "ed_monthly_count",
+  "ed_monthly_minutes",
+  "ed_max_minutes",
+  "ed_attendance_treatment",
+  "ed_approval_mode",
+  "ed_approver",
+  "ed_fallback_approver",
+  "ed_allow_self_approval",
+  "ot_settings",
+  "ot_payroll_enabled",
+  "ot_approval_mode",
+  "ot_min_minutes",
+  "ot_max_minutes",
+  "ot_round_minutes",
+  "ot_rounding",
+  "ot_allow_off_days",
+  "ot_allow_with_benefit",
+  "approval_settings",
+  "leave_approval_mode",
+  "leave_named_approver",
+  "leave_fallback_approver",
+  "leave_allow_self_approval",
+  "staff_leave_approver",
+  "holiday_shift_settings",
+  "holiday_shift_type",
+  "holiday_expected_hours",
+  "roster_settings",
+  "off_quota_enabled",
+  "off_quota_count",
+  "ot_calculation_section",
+  "ot_eligibility_mode",
+  "ot_normal_hours",
+  "ot_weekly_off_hours",
+  "ot_holiday_hours",
+  "ot_break_treatment",
+  "ot_break_allocation",
+  "ot_late_treatment",
+  "weekly_off_shift_type",
+  "ot_rate_section",
+  "ot_salary_basis",
+  "ot_divisor_mode",
+  "ot_fixed_days",
+  "ot_hour_divisor",
+  "ot_multiplier",
+  "ot_weekly_off_multiplier",
+  "ot_holiday_multiplier",
+  "ot_rate_help",
+  "ot_routing_section",
+  "ot_allow_self_approval",
+  "ot_approval_stages"
  ],
  "fields": [
+  {
+   "fieldname": "holiday_full_benefit_hours",
+   "fieldtype": "Float",
+   "label": "Holiday Full-benefit Minimum Hours",
+   "default": "0",
+   "description": "Zero inherits Full Benefit Minimum Hours."
+  },
+  {
+   "fieldname": "holiday_half_benefit_hours",
+   "fieldtype": "Float",
+   "label": "Holiday Half-benefit Minimum Hours",
+   "default": "0",
+   "description": "Zero inherits Half Benefit Minimum Hours."
+  },
+  {
+   "fieldname": "weekly_off_full_benefit_hours",
+   "fieldtype": "Float",
+   "label": "Weekly-off Full-benefit Minimum Hours",
+   "default": "0",
+   "description": "Zero inherits Full Benefit Minimum Hours."
+  },
+  {
+   "fieldname": "weekly_off_half_benefit_hours",
+   "fieldtype": "Float",
+   "label": "Weekly-off Half-benefit Minimum Hours",
+   "default": "0",
+   "description": "Zero inherits Half Benefit Minimum Hours."
+  },
   {
    "fieldname": "company",
    "fieldtype": "Link",
@@ -89,7 +187,7 @@
    "fieldname": "unused_leave_policy",
    "fieldtype": "Select",
    "label": "Unused Leave",
-   "options": "Carry Forward\nMonthly Encashment\nYear-end Encashment",
+   "options": "Carry Forward\nMonthly Encashment\nYear-end Encashment\nMonthly Lapse\nPeriod-end Lapse",
    "default": "Carry Forward",
    "reqd": 1,
    "description": "Monthly: pay unused monthly credit each month. Year-end: accumulate unused leave and pay the remaining balance at the end of the Leave Period. Carry Forward: retain leave under the entitlement policy."
@@ -116,7 +214,7 @@
    "fieldname": "daily_salary_basis",
    "fieldtype": "Select",
    "label": "Salary Basis",
-   "options": "Monthly Gross\nBasic",
+   "options": "Monthly Gross\nBasic\nMonthly TCTC",
    "default": "Monthly Gross"
   },
   {
@@ -218,12 +316,21 @@
    "read_only": 1
   },
   {
+   "fieldname": "comp_off_credit_mode",
+   "fieldtype": "Select",
+   "label": "Comp-off Credit Mode",
+   "reqd": 1,
+   "options": "Automatic from Attendance\nApplication + HR Approval\nAttendance + HR Approval",
+   "default": "Automatic from Attendance",
+   "description": "Automatic credits eligible processed attendance. Application mode credits only after an employee/HR request is approved. Attendance + HR Approval creates a pending request. Uses the policy effective on the worked date; applies only when the benefit is Comp-off leave."
+  },
+  {
    "fieldname": "attendance_benefit_workflow",
    "fieldtype": "Select",
-   "label": "Benefit From Recorded Attendance",
+   "label": "Double-pay Attendance Workflow",
    "options": "Employee / HR Request\nCreate for HR Approval\nAutomatic Approval",
    "default": "Employee / HR Request",
-   "description": "The current workflow applies when attendance is processed, including open past dates. Benefit type and eligibility use the work-date policy. Existing approved, rejected or cancelled requests are never duplicated."
+   "description": "Controls double-pay requests separately from comp-off. The current workflow applies when attendance is processed, including open past dates. Existing approved, rejected or cancelled requests are never duplicated."
   },
   {
    "fieldname": "weekly_off_benefit",
@@ -275,6 +382,449 @@
    "label": "Validity (Days)",
    "default": "30",
    "depends_on": "eval:doc.comp_off_expiry_mode=='Days'"
+  },
+  {
+   "fieldname": "scope_settings",
+   "fieldtype": "Section Break",
+   "label": "Optional Policy Assignment"
+  },
+  {
+   "fieldname": "assignment_only",
+   "fieldtype": "Check",
+   "label": "Use Only Through Dated Assignments",
+   "default": "0",
+   "description": "Off preserves existing company-wide policy selection. On creates a policy group that affects only explicitly assigned employees."
+  },
+  {
+   "fieldname": "probation_settings",
+   "fieldtype": "Section Break",
+   "label": "Optional Probation Leave Credit"
+  },
+  {
+   "fieldname": "probation_credit_enabled",
+   "fieldtype": "Check",
+   "label": "Enable Probation Leave Rates",
+   "default": "0",
+   "description": "The existing annual entitlement and maximum balance still cap credits. Previously posted credits are never changed."
+  },
+  {
+   "fieldname": "probation_leave_type",
+   "fieldtype": "Link",
+   "label": "Leave Type",
+   "options": "Leave Type",
+   "depends_on": "eval:doc.probation_credit_enabled"
+  },
+  {
+   "fieldname": "probation_monthly_credit",
+   "fieldtype": "Float",
+   "label": "Monthly Credit During Probation",
+   "default": "0.5",
+   "depends_on": "eval:doc.probation_credit_enabled"
+  },
+  {
+   "fieldname": "confirmed_monthly_credit",
+   "fieldtype": "Float",
+   "label": "Monthly Credit After Transition",
+   "default": "1.5",
+   "depends_on": "eval:doc.probation_credit_enabled"
+  },
+  {
+   "fieldname": "probation_transition",
+   "fieldtype": "Select",
+   "label": "Transition Trigger",
+   "options": "Completed Service Months\nProbation End Date",
+   "default": "Completed Service Months",
+   "depends_on": "eval:doc.probation_credit_enabled",
+   "description": "Probation End Date: the following day is the first confirmed day; without an end date, the probation rate continues."
+  },
+  {
+   "fieldname": "probation_service_months",
+   "fieldtype": "Int",
+   "label": "Service Months",
+   "default": "3",
+   "depends_on": "eval:doc.probation_credit_enabled"
+  },
+  {
+   "fieldname": "probation_partial_month",
+   "fieldtype": "Select",
+   "label": "Partial Employment Month",
+   "options": "Skip\nProrate\nFull Month",
+   "default": "Skip",
+   "depends_on": "eval:doc.probation_credit_enabled"
+  },
+  {
+   "fieldname": "probation_transition_month",
+   "fieldtype": "Select",
+   "label": "Transition Month",
+   "options": "Next Month\nDaily Proration",
+   "default": "Next Month",
+   "depends_on": "eval:doc.probation_credit_enabled"
+  },
+  {
+   "fieldname": "probation_credit_timing",
+   "fieldtype": "Select",
+   "label": "Credit Timing",
+   "options": "Existing Leave Policy\nMonth End\nMonth Start",
+   "default": "Existing Leave Policy",
+   "depends_on": "eval:doc.probation_credit_enabled"
+  },
+  {
+   "fieldname": "monthly_lapse_scope",
+   "fieldtype": "Select",
+   "label": "Monthly Lapse Scope",
+   "options": "All Remaining Balance\nCurrent Month Credit",
+   "default": "All Remaining Balance",
+   "depends_on": "eval:doc.unused_leave_policy === 'Monthly Lapse'"
+  },
+  {
+   "fieldname": "ed_settings",
+   "fieldtype": "Section Break",
+   "label": "Optional Early Departure"
+  },
+  {
+   "fieldname": "ed_enabled",
+   "fieldtype": "Check",
+   "label": "Enable Early Departure",
+   "default": "0"
+  },
+  {
+   "fieldname": "ed_monthly_count",
+   "fieldtype": "Int",
+   "label": "Requests per Month",
+   "default": "1",
+   "depends_on": "eval:doc.ed_enabled"
+  },
+  {
+   "fieldname": "ed_monthly_minutes",
+   "fieldtype": "Float",
+   "label": "Minutes per Month",
+   "default": "120",
+   "depends_on": "eval:doc.ed_enabled"
+  },
+  {
+   "fieldname": "ed_max_minutes",
+   "fieldtype": "Float",
+   "label": "Maximum Minutes per Request",
+   "default": "120",
+   "depends_on": "eval:doc.ed_enabled"
+  },
+  {
+   "fieldname": "ed_attendance_treatment",
+   "fieldtype": "Select",
+   "label": "Approved ED Attendance Treatment",
+   "options": "Record Only\nCredit Approved Minutes",
+   "default": "Record Only",
+   "depends_on": "eval:doc.ed_enabled"
+  },
+  {
+   "fieldname": "ed_approval_mode",
+   "fieldtype": "Select",
+   "label": "ED Approver",
+   "options": "HR\nReporting Manager\nNamed User",
+   "default": "HR",
+   "depends_on": "eval:doc.ed_enabled"
+  },
+  {
+   "fieldname": "ed_approver",
+   "fieldtype": "Link",
+   "label": "Named ED Approver",
+   "options": "User",
+   "depends_on": "eval:doc.ed_enabled && doc.ed_approval_mode === 'Named User'"
+  },
+  {
+   "fieldname": "ed_fallback_approver",
+   "fieldtype": "Link",
+   "label": "ED Fallback Approver",
+   "options": "User",
+   "depends_on": "eval:doc.ed_enabled"
+  },
+  {
+   "fieldname": "ed_allow_self_approval",
+   "fieldtype": "Check",
+   "label": "Allow ED Self Approval",
+   "default": "0",
+   "depends_on": "eval:doc.ed_enabled"
+  },
+  {
+   "fieldname": "ot_settings",
+   "fieldtype": "Section Break",
+   "label": "Optional Overtime Payroll"
+  },
+  {
+   "fieldname": "ot_payroll_enabled",
+   "fieldtype": "Check",
+   "label": "Enable Attendance Overtime in Payroll",
+   "default": "0"
+  },
+  {
+   "fieldname": "ot_approval_mode",
+   "fieldtype": "Select",
+   "label": "OT Approval",
+   "options": "HR Approval Required\nRecorded Attendance\nApproval Chain",
+   "default": "HR Approval Required",
+   "depends_on": "eval:doc.ot_payroll_enabled"
+  },
+  {
+   "fieldname": "ot_min_minutes",
+   "fieldtype": "Float",
+   "label": "Minimum OT Minutes",
+   "default": "0",
+   "depends_on": "eval:doc.ot_payroll_enabled"
+  },
+  {
+   "fieldname": "ot_max_minutes",
+   "fieldtype": "Float",
+   "label": "Daily OT Cap (0 = Unlimited)",
+   "default": "0",
+   "depends_on": "eval:doc.ot_payroll_enabled"
+  },
+  {
+   "fieldname": "ot_round_minutes",
+   "fieldtype": "Float",
+   "label": "Rounding Increment (Minutes)",
+   "default": "1",
+   "depends_on": "eval:doc.ot_payroll_enabled"
+  },
+  {
+   "fieldname": "ot_rounding",
+   "fieldtype": "Select",
+   "label": "OT Rounding",
+   "options": "Down\nNearest\nUp",
+   "default": "Down",
+   "depends_on": "eval:doc.ot_payroll_enabled"
+  },
+  {
+   "fieldname": "ot_allow_off_days",
+   "fieldtype": "Check",
+   "label": "Allow OT on Holidays and Weekly Offs",
+   "default": "0",
+   "depends_on": "eval:doc.ot_payroll_enabled"
+  },
+  {
+   "fieldname": "ot_allow_with_benefit",
+   "fieldtype": "Check",
+   "label": "Allow OT Alongside Approved Off-day Benefit",
+   "default": "0",
+   "description": "OT rate/formula is configured in Salary Structure / Payroll Rule using overtime_hours. Without an OT earning component payroll is blocked when payable OT exists.",
+   "depends_on": "eval:doc.ot_payroll_enabled"
+  },
+  {
+   "fieldname": "approval_settings",
+   "fieldtype": "Section Break",
+   "label": "Optional Leave Approval Routing"
+  },
+  {
+   "fieldname": "leave_approval_mode",
+   "fieldtype": "Select",
+   "label": "Leave Approval",
+   "options": "Existing HR Approval\nReporting Manager\nNamed User",
+   "default": "Existing HR Approval"
+  },
+  {
+   "fieldname": "leave_named_approver",
+   "fieldtype": "Link",
+   "label": "Named Leave Approver",
+   "options": "User",
+   "depends_on": "eval:doc.leave_approval_mode && doc.leave_approval_mode !== 'Existing HR Approval'"
+  },
+  {
+   "fieldname": "leave_fallback_approver",
+   "fieldtype": "Link",
+   "label": "Fallback Leave Approver",
+   "options": "User",
+   "depends_on": "eval:doc.leave_approval_mode && doc.leave_approval_mode !== 'Existing HR Approval'"
+  },
+  {
+   "fieldname": "leave_allow_self_approval",
+   "fieldtype": "Check",
+   "label": "Allow Self Approval in Custom Routing",
+   "default": "0",
+   "depends_on": "eval:doc.leave_approval_mode && doc.leave_approval_mode !== 'Existing HR Approval'"
+  },
+  {
+   "fieldname": "staff_leave_approver",
+   "fieldtype": "Link",
+   "label": "HR Employee Leave Approver",
+   "options": "User",
+   "depends_on": "eval:doc.leave_approval_mode && doc.leave_approval_mode !== 'Existing HR Approval'"
+  },
+  {
+   "fieldname": "holiday_shift_settings",
+   "fieldtype": "Section Break",
+   "label": "Optional Holiday Shift"
+  },
+  {
+   "fieldname": "holiday_shift_type",
+   "fieldtype": "Link",
+   "label": "Holiday Shift Override",
+   "options": "Shift Type"
+  },
+  {
+   "fieldname": "holiday_expected_hours",
+   "fieldtype": "Float",
+   "label": "Holiday Expected Working Hours",
+   "default": "6",
+   "depends_on": "eval:!!doc.holiday_shift_type"
+  },
+  {
+   "fieldname": "roster_settings",
+   "fieldtype": "Section Break",
+   "label": "Optional Monthly Weekly-off Quota"
+  },
+  {
+   "fieldname": "off_quota_enabled",
+   "fieldtype": "Check",
+   "label": "Validate Monthly Weekly-off Quota",
+   "default": "0"
+  },
+  {
+   "fieldname": "off_quota_count",
+   "fieldtype": "Int",
+   "label": "Required Weekly Offs per Full Month",
+   "default": "4",
+   "depends_on": "eval:doc.off_quota_enabled"
+  },
+  {
+   "fieldname": "ot_calculation_section",
+   "label": "Overtime Calculation",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "ot_eligibility_mode",
+   "label": "OT Starts",
+   "fieldtype": "Select",
+   "options": "After Shift End\nAfter Worked Hours\nAfter Shift End and Worked Hours",
+   "description": "After Worked Hours counts excess actual work, including before shift start. Combined mode requires excess work after shift end.",
+   "default": "After Shift End"
+  },
+  {
+   "fieldname": "ot_normal_hours",
+   "label": "Normal-day Required Hours",
+   "fieldtype": "Float",
+   "description": "Zero inherits scheduled shift duration.",
+   "default": "0"
+  },
+  {
+   "fieldname": "ot_weekly_off_hours",
+   "label": "Weekly-off Required Hours",
+   "fieldtype": "Float",
+   "description": "Zero inherits normal-day required hours.",
+   "default": "0"
+  },
+  {
+   "fieldname": "ot_holiday_hours",
+   "label": "Holiday Required Hours",
+   "fieldtype": "Float",
+   "description": "Zero inherits normal-day required hours.",
+   "default": "0"
+  },
+  {
+   "fieldname": "ot_break_treatment",
+   "label": "Breaks for Required Hours",
+   "fieldtype": "Select",
+   "options": "Exclude Breaks\nCount Toward Threshold",
+   "description": "Counting breaks only affects the required-hours threshold. OT never exceeds actual worked duration.",
+   "default": "Exclude Breaks"
+  },
+  {
+   "fieldname": "ot_break_allocation",
+   "label": "Manual Break Allocation",
+   "fieldtype": "Select",
+   "options": "Reduce Overtime First\nBefore Overtime",
+   "description": "Manual breaks have no timestamps. Choose where to deduct them for shift-end OT. Timestamped gaps use their actual position.",
+   "default": "Reduce Overtime First"
+  },
+  {
+   "fieldname": "ot_late_treatment",
+   "label": "Late Arrival and OT",
+   "fieldtype": "Select",
+   "options": "Allow\nDisallow When Late",
+   "description": "Uses the Attendance Policy late-entry grace period.",
+   "default": "Allow"
+  },
+  {
+   "fieldname": "weekly_off_shift_type",
+   "label": "Weekly-off Shift Override",
+   "fieldtype": "Link",
+   "options": "Shift Type",
+   "description": "Overrides regular shift assignments only on actual weekly offs. Leave blank to use the roster."
+  },
+  {
+   "fieldname": "ot_rate_section",
+   "label": "Policy OT Rate",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "ot_salary_basis",
+   "label": "OT Salary Basis",
+   "fieldtype": "Select",
+   "options": "Basic\nMonthly Gross\nMonthly TCTC",
+   "default": "Monthly Gross"
+  },
+  {
+   "fieldname": "ot_divisor_mode",
+   "label": "OT Month Divisor",
+   "fieldtype": "Select",
+   "options": "Calendar Days\nFixed Days",
+   "default": "Calendar Days"
+  },
+  {
+   "fieldname": "ot_fixed_days",
+   "label": "OT Fixed Days",
+   "fieldtype": "Float",
+   "depends_on": "eval:doc.ot_divisor_mode === 'Fixed Days'",
+   "default": "30"
+  },
+  {
+   "fieldname": "ot_hour_divisor",
+   "label": "OT Hours per Day Divisor",
+   "fieldtype": "Float",
+   "default": "8"
+  },
+  {
+   "fieldname": "ot_multiplier",
+   "label": "Normal-day OT Multiplier",
+   "fieldtype": "Float",
+   "default": "1"
+  },
+  {
+   "fieldname": "ot_weekly_off_multiplier",
+   "label": "Weekly-off OT Multiplier",
+   "fieldtype": "Float",
+   "description": "Zero inherits the normal-day multiplier.",
+   "default": "0"
+  },
+  {
+   "fieldname": "ot_holiday_multiplier",
+   "label": "Holiday OT Multiplier",
+   "fieldtype": "Float",
+   "description": "Zero inherits the normal-day multiplier.",
+   "default": "0"
+  },
+  {
+   "fieldname": "ot_rate_help",
+   "label": "Rate Setup",
+   "fieldtype": "HTML",
+   "options": "<p>To use these rates, choose Policy Rate on a recorded-overtime Payroll Rule and attach it to a Salary Structure. Formula mode remains available for custom rates. Rates use salary effective on the worked date.</p>"
+  },
+  {
+   "fieldname": "ot_routing_section",
+   "label": "OT Approval Stages",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "ot_allow_self_approval",
+   "label": "Allow OT Self Approval",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "ot_approval_stages",
+   "label": "Ordered Approval Stages",
+   "fieldtype": "Table",
+   "options": "OT Approval Stage",
+   "depends_on": "eval:doc.ot_approval_mode === 'Approval Chain'",
+   "description": "Each row must approve in order. Named User can represent Accounts Head or any other designated reviewer. Routes are frozen on submission."
   }
  ],
  "permissions": [

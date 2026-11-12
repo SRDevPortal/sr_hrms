@@ -95,7 +95,8 @@ class TestCompanyBenefitSwitch(FrappeTestCase):
                 leave_type=leave_type.name, annual_allocation=12)])).insert()
         policy = frappe.get_doc(dict(doctype='HR Policy Settings', company=self.company.name,
             policy_title='Comp-off override', effective_from=self.fixture.period_start,
-            leave_policy=leave_policy.name, comp_off_benefit='Comp-off leave')).insert()
+            leave_policy=leave_policy.name, comp_off_benefit='Comp-off leave',
+            comp_off_credit_mode='Application + HR Approval')).insert()
         with patch('sr_hrms.sr_hrms.doctype.hr_policy_settings.hr_policy_settings.today',
                    return_value=self.fixture.period_start):
             policy.activate_policy()

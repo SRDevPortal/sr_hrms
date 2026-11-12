@@ -13,11 +13,21 @@ sr_hrms.run_request_action = async function (frm, method, args) {
   // frm.call re-reads that cache and can send an empty docs argument. Capture
   // the displayed document instead, retaining the server's modified check.
   const docs = JSON.stringify(frm.doc);
+    // Submitted leave cancellation is a controller-authorized action, not a
+    // document update. Loading the saved identity avoids Frappe treating the
+    // submitted client snapshot as an update requiring generic Submit rights.
+    // cancel_application reloads and locks the row, checks HR and current state,
+    // and reverses the balance within the same transaction.
+    const saved_action = (frm.doctype === "Leave Application" && method === "cancel_application")
+      || (frm.doctype === "Payroll Entry" && ["mark_paid_and_lock", "reverse_payroll", "cancel_payroll", "create_replacement"].includes(method));
+    const action_args = saved_action
+      ? { dt: frm.doctype, dn: frm.doc.name, method, args }
+      : { docs, method, args };
   frm.__hrms_action_pending = true;
   try {
     await frappe.call({
       method: "run_doc_method",
-      args: { docs, method, args },
+        args: action_args,
       freeze: true,
       freeze_message: __("Updating document..."),
     });

@@ -1,0 +1,73 @@
+﻿PRODUCTION READINESS REVIEW - 12 NOVEMBER 2026
+
+Current outcome
+Local fixes and system regression are complete. Ready for deployment to the
+intended test site and its acceptance checks; production go-live still requires
+site configuration and deployed integration verification. No commit, GitLab push
+or remote deployment has occurred. GitLab HTTPS authentication is unavailable;
+the SSH connection on port 22 timed out.
+
+Implemented fixes
+- Site-local configurable OT thresholds, salary basis, divisors, multipliers,
+  holiday/weekly-off benefits, department exceptions, comp-off expiry and staged
+  approvals. Policy versions and assignments determine applicable work dates.
+- Prevent duplicate legacy/approved PF and TDS; reconcile employer PF into CTC.
+- Respect assignment TDS overrides, profile enablement and tax regime fallback.
+- Configurable ESI contribution-period continuity and fiscal-year projection.
+- Project remaining employment and recurring income correctly for joiners;
+  new starter tax rules support configurable marginal relief.
+- Process comp-off ledger dependencies before reversals, preserving restored
+  credit and reservation amounts even when query order differs.
+- Check attendance deletion authorization before accessing protected records;
+  retain locking and reversal requirements for approved benefits.
+- Make pre-model-sync comp-off migration additive and preserve existing policy
+  values. Exclude temporary credentials and audit artifacts from distributions.
+
+Test evidence
+- 969 distinct backend cases: 965 passed, zero unresolved failures, four retired
+  cross-company-transfer tests intentionally skipped. This is an aggregation of
+  a 948-test full run and focused reruns after corrections, not one clean run.
+- Dedicated reruns include actual activation callbacks, transaction/email
+  behavior, MariaDB contention, comp-off restoration and DDL constraint repair.
+  DDL tests ran in a separate verified disposable database.
+- 37 frontend test scripts passed. Static validation passed for 489 Python,
+  130 JSON and 125 JavaScript files. Dependency and git whitespace checks passed.
+- Two real site databases retained independent settings after cache clearing;
+  original configuration was restored and approved rules were unchanged.
+- Browser configuration forms opened and an unsaved edit worked. Payroll browser
+  checks passed: generate, reconcile PF/net/CTC, review, deny self-approval,
+  separate-user approval, submit, five core lists and employee access denial.
+- OT browser workflow passed: manager approval keeps the request pending;
+  a separate named reviewer completes approval with both audit entries.
+- Browser fixtures and temporary sessions were removed. Original counts were
+  restored (12 employees, five salary slips).
+- Final backup and migration used the exact current working source. Existing
+  business policy values were preserved; optional schemas and workspace verified.
+
+Evidence files (local ignored tmp directory)
+production-readiness-final-backend-result.json
+production-readiness-static-result.json
+production-fixes-ui.log
+real-site-isolation-result.json
+readiness-forms-browser-result.json
+payroll-browser-done.json
+overtime-browser-done.json
+production-readiness-final-state.json
+production-readiness-migrate-result.json
+production-final-backup.log
+production-readiness-source-manifest.json
+production-readiness-wheel-result.json
+
+Required deployment checks
+1. Authenticate GitLab, reconcile remote dev and review/record the release commit.
+2. Deploy that revision to the intended test site with database/file backup,
+   migration, asset build, cache clearing and web/worker restart.
+3. Configure and activate the site's approved policies, assignments and approvers.
+   Existing approved tax rules are intentionally not rewritten: create reviewed,
+   dated successor rules where the revised starter calculation is needed.
+4. Verify actual mail, queues, scheduled jobs and attendance-device ingestion.
+   Local tests mock outbound delivery/jobs and cannot certify remote services.
+5. Have the payroll owner accept representative payroll and OT results before
+   releasing the same revision to production with a rollback backup.
+
+See site-scoped-payroll-release-2026-11-12.txt for configuration and rollout.

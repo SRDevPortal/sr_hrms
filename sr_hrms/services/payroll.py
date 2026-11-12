@@ -18,6 +18,7 @@ from sr_hrms.services.payroll_rules import (
     company_payroll_settings,
     employee_tax_context,
     ordered_rule_rows,
+    round_amount,
 )
 
 PAYROLL_MANAGER_ROLES = {"HR Manager HRO", "Accounts Manager HRO"}
@@ -164,6 +165,7 @@ def get_active_payroll_profile(employee, company, start_date, end_date):
             "pf_wage_limit",
             "tds_applicable",
             "tds_monthly_amount",
+            "tax_regime",
             "professional_tax_applicable",
             "esi_applicable",
         ],
@@ -238,6 +240,10 @@ def calculate_employee_payroll_detail(employee_name, payroll_entry):
     if employee_start > employee_end:
         return None
 
+    if frappe.db.exists('Attendance', {'employee': employee.name, 'company': payroll_entry.company,
+            'attendance_date': ['between', [employee_start, employee_end]], 'processing_status': 'Exception'}):
+        frappe.throw(_('Resolve attendance exceptions for {0} before calculating payroll.').format(employee.name))
+
     salary_assignment = get_active_salary_assignment(
         employee.name, payroll_entry.company, employee_start, employee_end
     )
@@ -257,6 +263,8 @@ def calculate_employee_payroll_detail(employee_name, payroll_entry):
     schedule_map = _schedule_map(schedule)
     leave_map = _leave_map(employee.name, employee_start, employee_end)
     attendance_map = _attendance_map(employee.name, employee_start, employee_end)
+    from sr_hrms.services.schedule_exceptions import effective_day, validate_monthly_quota
+    validate_monthly_quota(employee.name, payroll_entry.company, employee_start, employee_end)
 
     counts = frappe._dict(
         calendar_days=date_diff(employee_end, employee_start) + 1,
@@ -284,12 +292,13 @@ def calculate_employee_payroll_detail(employee_name, payroll_entry):
                 counts.approved_off_work_days += present
             continue
 
-        if not _is_working_day(
+        working = _is_working_day(
             day,
             schedule_map,
             work_assignment.from_date,
             schedule.cycle_length_weeks,
-        ):
+        )
+        if not effective_day(employee.name, day, frappe._dict(is_working_day=working)).is_working_day:
             counts.weekly_off_days += 1
             if present:
                 counts.approved_off_work_days += present
@@ -320,6 +329,7 @@ def calculate_employee_payroll_detail(employee_name, payroll_entry):
             work_assignment.from_date,
             schedule.cycle_length_weeks,
             _holiday_dates(schedule.holiday_list, period_start, period_end),
+            employee=employee.name,
         )
         paid_working_days = counts.present_days + counts.paid_leave_days
         salary_proration_factor = paid_working_days / full_working_days if full_working_days else 0
@@ -418,6 +428,11 @@ def calculate_salary_slip(doc):
         doc.employee_period_start_date or doc.start_date,
         doc.employee_period_end_date or doc.end_date,
     )
+    from sr_hrms.services.payroll_ctc import resolve_monthly_gross
+    for segment in assignment_segments:
+        if segment.assignment.salary_basis == 'Annual CTC':
+            segment.assignment.monthly_gross = resolve_monthly_gross(segment.assignment, segment.start, profile, segment.end)
+            segment.assignment.base_salary = segment.assignment.monthly_gross
     # Salary-revision choices also apply to legacy salary components.
     pf_mode = assignment.get('pf_override_method') or 'Company Rule'
     if pf_mode == 'Fixed Employee Contribution':
@@ -459,7 +474,11 @@ def calculate_salary_slip(doc):
     )
     doc.earnings = []
     doc.deductions = []
+    doc.pf_employee_contribution = doc.pf_employer_contribution = doc.tds_amount = 0
+    from sr_hrms.services.payroll_statutory import deduction_sources, esi_wages, annual_projection
+    sources = deduction_sources(structure, doc.company, doc.end_date, settings)
 
+    from sr_hrms.services.policy_overtime import overtime_hours
     context = frappe._dict(
         base_salary=doc.monthly_gross,
         monthly_gross=doc.monthly_gross,
@@ -474,22 +493,49 @@ def calculate_salary_slip(doc):
         calendar_proration_factor=(
             flt(doc.calendar_days, 6) / flt(doc.payroll_month_days, 6) if doc.payroll_month_days else 0
         ),
-        overtime_hours=0,
+        overtime_hours=overtime_hours(doc.employee, doc.company,
+            doc.employee_period_start_date or doc.start_date, doc.employee_period_end_date or doc.end_date, structure),
         leave_without_pay_days=flt(doc.leave_without_pay_days, 2),
         absent_days=flt(doc.absent_days, 2),
         basic=0,
         hra=0,
         gross=0,
         taxable_income=0,
+        esi_applicable=int(bool(profile.esi_applicable)),
+        esi_eligibility_wages=doc.monthly_gross,
+        tds_applicable=int(bool(profile.tds_applicable)),
     )
-    context.update(employee_tax_context(doc.employee, doc.company, doc.end_date))
+    if profile.esi_applicable:
+        context.esi_eligibility_wages = esi_wages(doc.employee, doc.company,
+            doc.employee_period_end_date or doc.end_date, doc.monthly_gross, settings)
+    context.update(employee_tax_context(doc.employee, doc.company, doc.end_date, profile=profile, settings=settings))
 
     snapshots = []
     employer_contribution_total = reimbursement_total = net_additions = 0
+    configured_employer_pf = None
+    recurring_taxable = 0
+    extras_added = False
+    def add_period_extras():
+        nonlocal extras_added
+        if extras_added:
+            return
+        extras_added = True
+        from sr_hrms.services.holiday_benefits import add_double_pay
+        from sr_hrms.services.leave_settlement import add_encashment
+        extra = 0 if segment_detail else add_double_pay(doc) + add_encashment(doc)
+        context.gross += extra
+        context.taxable_income += extra
     for row in ordered_rule_rows(structure.earnings, doc.company, doc.end_date):
         component = employee_gateway.get_doc("Salary Component", row.salary_component)
+        from sr_hrms.services.overtime_pay import uses_overtime, calculate as calculate_dated_overtime
+        ot_start,ot_end=doc.employee_period_start_date or doc.start_date,doc.employee_period_end_date or doc.end_date
+        dated_ot = calculate_dated_overtime(row,structure,assignment_segments,context,doc.employee,
+            doc.company,ot_start,ot_end,settings) if uses_overtime(row,doc.company,ot_start,ot_end) else None
         if row.rule_mode == "Approved Payroll Rule":
-            rule, result = calculate_effective_rule(
+            from sr_hrms.services.payroll_rules import approved_rule
+            if approved_rule(doc.company, component.name, doc.end_date).category == 'Employer Contribution':
+                add_period_extras()
+            rule, result = dated_ot or calculate_effective_rule(
                 doc.company,
                 component.name,
                 context,
@@ -508,20 +554,31 @@ def calculate_salary_slip(doc):
                 context.taxable_income += amount
             if result.category == "Employer Contribution":
                 employer_contribution_total += amount
+                if rule.template_code in {'EPF_EMPLOYER', 'EPS_EMPLOYER'}:
+                    configured_employer_pf = (configured_employer_pf or 0) + amount
             if result.category == "Reimbursement":
                 reimbursement_total += amount
                 if result.affects_net_pay:
                     net_additions += amount
         else:
-            monthly_amount = component_monthly_amount(row, context)
+            monthly_amount = dated_ot[1].amount if dated_ot else component_monthly_amount(row, context, settings)
             amount = prorate_amount(monthly_amount, row.depends_on_payment_days, doc.salary_proration_factor)
-            if segment_detail and not row.depends_on_payment_days:
+            if segment_detail and not row.depends_on_payment_days and not dated_ot:
                 amount = flt(amount * doc.flags.segment_share, 2)
             line = salary_slip_component(row, component, monthly_amount, amount)
+            if dated_ot:
+                line.update(calculation_explanation=dated_ot[1].explanation,rule_snapshot=dated_ot[1].snapshot)
+                snapshots.append(json.loads(dated_ot[1].snapshot))
             context.gross += amount
             if row.is_taxable:
                 context.taxable_income += amount
         from sr_hrms.services.company_pf import is_hra
+        if not dated_ot:
+            if row.rule_mode == 'Approved Payroll Rule':
+                if result.affects_taxable_income and rule.calculation_method not in ('Manual Input','Quantity x Rate'):
+                    recurring_taxable += monthly_amount
+            elif row.is_taxable:
+                recurring_taxable += monthly_amount
         if is_hra(component):
             context.hra += monthly_amount
         if component.is_basic:
@@ -532,25 +589,28 @@ def calculate_salary_slip(doc):
             context[component.abbr.lower()] = monthly_amount
         doc.append("earnings", line)
 
-    from sr_hrms.services.holiday_benefits import add_double_pay
-    holiday_extra = 0 if segment_detail else add_double_pay(doc)
-    from sr_hrms.services.leave_settlement import add_encashment
-    holiday_extra += 0 if segment_detail else add_encashment(doc)
-    context.gross += holiday_extra
-    context.taxable_income += holiday_extra
+    add_period_extras()
     gross_pay = flt(context.gross, 2)
-    context.annual_projected_taxable_income = max(
-        context.taxable_income * 12
-        + context.previous_employer_income
-        - context.annual_exemptions
-        - context.annual_deductions
-        - context.standard_deduction,
-        0,
-    )
+    context.annual_projected_taxable_income = annual_projection(context, recurring_taxable,
+        doc.employee, doc.end_date, settings)
     total_deduction = 0
+    charged_tds = False
     for row in ordered_rule_rows(structure.deductions, doc.company, doc.end_date):
         component = employee_gateway.get_doc("Salary Component", row.salary_component)
+        if row.rule_mode != 'Approved Payroll Rule' and (
+                (component.is_pf and 'PF' in sources) or (component.is_tds and 'TDS' in sources)):
+            if component.is_pf:
+                # Retain the legacy employer cost while the approved employee
+                # deduction replaces the legacy employee line.
+                saved_employee_pf = (doc.pf_employee_contribution, doc.pf_wages)
+                calculate_deduction_amount(component, context.basic, row, doc, profile, assignment, context)
+                doc.pf_employee_contribution, doc.pf_wages = saved_employee_pf
+            continue
         if row.rule_mode == "Approved Payroll Rule":
+            from sr_hrms.services.payroll_rules import approved_rule
+            if (charged_tds and assignment.get('tds_override_method') == 'Fixed Monthly Amount'
+                    and approved_rule(doc.company,component.name,doc.end_date).template_code in {'TDS','TDS_NEW','TDS_OLD'}):
+                continue
             rule, result = calculate_effective_rule(
                 doc.company,
                 component.name,
@@ -583,10 +643,13 @@ def calculate_salary_slip(doc):
                         2,
                     ) * flt(doc.salary_proration_factor)
             elif rule.template_code in {"TDS", "TDS_NEW", "TDS_OLD"}:
-                doc.tds_applicable = int(amount > 0)
-                doc.tds_amount = amount
+                if amount and charged_tds:
+                    frappe.throw('Multiple approved TDS rules produce a deduction. Review the effective conditions.')
+                charged_tds = charged_tds or bool(amount)
+                doc.tds_amount += amount
+                doc.tds_applicable = int(doc.tds_amount > 0)
         else:
-            monthly_amount = component_monthly_amount(row, context)
+            monthly_amount = component_monthly_amount(row, context, settings)
             amount = calculate_deduction_amount(component, monthly_amount, row, doc, profile, assignment, context)
             if component.is_pf and profile.get('pf_calculation_method') == 'Fixed Amount':
                 monthly_amount = flt(profile.pf_fixed_amount)
@@ -613,11 +676,20 @@ def calculate_salary_slip(doc):
 
     if not any(row.rule_mode == "Approved Payroll Rule" for row in structure.deductions):
         doc.pf_applicable = 1 if pf_mode == 'Company Rule' else profile.pf_applicable
-        doc.tds_applicable = profile.tds_applicable
+        tds_mode = assignment.get('tds_override_method') or 'Automatic'
+        doc.tds_applicable = (0 if tds_mode == 'Not Applicable' else
+                              1 if tds_mode == 'Fixed Monthly Amount' else profile.tds_applicable)
     doc.gross_pay = gross_pay
     doc.total_deduction = flt(total_deduction, 2)
     doc.reimbursement_total = flt(reimbursement_total, 2)
     doc.employer_contribution_total = flt(employer_contribution_total, 2)
+    if configured_employer_pf is not None:
+        doc.pf_employer_contribution = flt(configured_employer_pf, 2)
+    else:
+        if settings.get('legacy_employer_pf_policy') == 'Explicit Rules Only':
+            doc.pf_employer_contribution = 0
+        employer_contribution_total += flt(doc.pf_employer_contribution)
+        doc.employer_contribution_total = flt(employer_contribution_total, 2)
     doc.taxable_income = flt(context.taxable_income, 2)
     doc.total_ctc = flt(gross_pay + employer_contribution_total, 2)
     doc.net_pay = flt(gross_pay + net_additions - total_deduction, 2)
@@ -630,6 +702,13 @@ def calculate_salary_slip(doc):
                 "proration_basis": settings.proration_basis,
                 "rounding_method": settings.rounding_method,
                 "decimal_precision": settings.decimal_precision,
+                "statutory_source_policy": settings.get('statutory_source_policy') or 'Approved Rule First',
+                "esi_coverage_mode": settings.get('esi_coverage_mode') or 'Contribution Period',
+                "tax_projection_mode": settings.get('tax_projection_mode') or 'Remaining Employment',
+                "legacy_employer_pf_policy": settings.get('legacy_employer_pf_policy') or 'Employee Profile',
+                "esi_period_start_month": settings.get('esi_period_start_month') or 4,
+                "esi_period_months": settings.get('esi_period_months') or 6,
+                "financial_year_start_month": settings.get('financial_year_start_month') or 4,
             },
             "salary_assignment": assignment.name,
             "salary_assignment_segments": [
@@ -643,6 +722,11 @@ def calculate_salary_slip(doc):
                 for segment in assignment_segments
             ],
             "annual_ctc": doc.annual_ctc,
+            "esi_eligibility_wages": context.esi_eligibility_wages,
+            "taxable_income_ytd": context.taxable_income_ytd,
+            "annual_projected_taxable_income": context.annual_projected_taxable_income,
+            "employer_contribution_total": doc.employer_contribution_total,
+            "employer_pf": doc.pf_employer_contribution,
             "monthly_gross": doc.monthly_gross,
             "rules": snapshots,
             "gross_pay": doc.gross_pay,
@@ -707,9 +791,9 @@ def calculate_structure_segments(doc, segments):
     doc.calculation_snapshot = json.dumps(dict(structure_segments=parts,gross_pay=doc.gross_pay,net_pay=doc.net_pay),default=str)
 
 
-def component_monthly_amount(row, context):
+def component_monthly_amount(row, context, settings=None):
     if row.formula:
-        return evaluate_formula(row.formula, context)
+        return evaluate_formula(row.formula, context, settings)
     return flt(row.amount, 2)
 
 
@@ -759,10 +843,8 @@ def calculate_deduction_amount(component, monthly_amount, row, doc, profile, ass
         doc.pf_employer_contribution = amount
         return amount
     if component.is_tds:
-        if not profile.tds_applicable:
-            doc.tds_amount = 0
-            return 0
-        doc.tds_amount = flt(profile.tds_monthly_amount, 2)
+        from sr_hrms.services.payroll_statutory import tds_amount
+        doc.tds_amount = flt(tds_amount(assignment or {}, profile, doc.flags.get('segment_share') or 1), 2)
         return doc.tds_amount
     return prorate_amount(monthly_amount, row.depends_on_payment_days, doc.salary_proration_factor)
 
@@ -813,10 +895,11 @@ def salary_slip_rule_component(component, rule, result):
     }
 
 
-def evaluate_formula(formula, context):
+def evaluate_formula(formula, context, settings=None):
     try:
         tree = ast.parse(formula, mode="eval")
-        return flt(_eval_node(tree.body, context), 2)
+        value = _eval_node(tree.body, context)
+        return round_amount(value, 'Company Default', settings) if settings else flt(value, 2)
     except Exception:
         frappe.throw(_("Invalid salary formula: {0}").format(formula))
 
@@ -875,6 +958,33 @@ def expire_comp_off_entries(posting_date=None):
     return expired
 
 
+def _comp_off_ledger_order(rows):
+    """Keep date order while applying each referenced entry before its reversal.
+
+    Equal timestamps, imported records or clock corrections must not make a
+    restoration disappear just because SQL returns it before its usage.
+    """
+    by_name = {row.name: row for row in rows}
+    ordered, visited, visiting = [], set(), set()
+
+    def visit(row):
+        if row.name in visited:
+            return
+        if row.name in visiting:
+            frappe.throw(_("Comp-off ledger contains circular references. Review its entries before proceeding."))
+        visiting.add(row.name)
+        previous = by_name.get(row.against_entry)
+        if previous:
+            visit(previous)
+        visiting.remove(row.name)
+        visited.add(row.name)
+        ordered.append(row)
+
+    for row in rows:
+        visit(row)
+    return ordered
+
+
 def get_comp_off_summary(employee, company, as_of_date=None, for_update=False):
     as_of_date = getdate(as_of_date or today())
     rows = frappe.db.get_values(
@@ -885,6 +995,7 @@ def get_comp_off_summary(employee, company, as_of_date=None, for_update=False):
         as_dict=True,
         for_update=for_update,
     )
+    rows = _comp_off_ledger_order(rows)
     credits = {r.name: frappe._dict(name=r.name, balance=flt(r.comp_off_days),
                                    expiry_date=r.expiry_date, work_date=r.work_date)
                for r in rows if getdate(r.work_date) <= as_of_date and (r.transaction_type == "Earned"
@@ -1152,12 +1263,15 @@ def _is_working_day(day: date, schedule_map, assignment_start, cycle_length_week
 
 
 def _scheduled_working_days(
-    start_date, end_date, schedule_map, assignment_start, cycle_length_weeks, holidays
+    start_date, end_date, schedule_map, assignment_start, cycle_length_weeks, holidays, employee=None
 ):
+    from sr_hrms.services.schedule_exceptions import effective_day
     return sum(
         1
         for day in iter_dates(start_date, end_date)
-        if day not in holidays and _is_working_day(day, schedule_map, assignment_start, cycle_length_weeks)
+        if day not in holidays and (effective_day(employee, day, frappe._dict(is_working_day=
+            _is_working_day(day, schedule_map, assignment_start, cycle_length_weeks))).is_working_day
+            if employee else _is_working_day(day, schedule_map, assignment_start, cycle_length_weeks))
     )
 
 

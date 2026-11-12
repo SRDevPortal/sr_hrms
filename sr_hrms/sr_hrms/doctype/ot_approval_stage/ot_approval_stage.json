@@ -1,0 +1,47 @@
+{
+ "doctype": "DocType",
+ "name": "OT Approval Stage",
+ "module": "SR HRMS",
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "fields": [
+  {
+   "fieldname": "stage_label",
+   "label": "Stage Name",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "approver_mode",
+   "label": "Approver",
+   "fieldtype": "Select",
+   "options": "Named User\nReporting Manager\nHR",
+   "reqd": 1,
+   "in_list_view": 1,
+   "default": "Named User"
+  },
+  {
+   "fieldname": "named_user",
+   "label": "Named User",
+   "fieldtype": "Link",
+   "options": "User",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "fallback_user",
+   "label": "Fallback User",
+   "fieldtype": "Link",
+   "options": "User",
+   "in_list_view": 1
+  }
+ ],
+ "field_order": [
+  "stage_label",
+  "approver_mode",
+  "named_user",
+  "fallback_user"
+ ],
+ "permissions": []
+}

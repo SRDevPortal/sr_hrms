@@ -23,6 +23,9 @@
   "post_calculation_formula",
   "result_period",
   "quantity_variable",
+  "overtime_rate_method",
+  "overtime_rate_formula",
+  "use_recorded_overtime",
   "slab_mode",
   "parameters",
   "slabs",
@@ -301,6 +304,29 @@
    "fieldtype": "Small Text",
    "label": "Rejection Reason",
    "read_only": 1
+  },
+  {
+   "fieldname": "use_recorded_overtime",
+   "fieldtype": "Check",
+   "label": "Use Recorded Overtime Quantity",
+   "default": "0",
+   "depends_on": "eval:doc.calculation_method == 'Quantity x Rate'",
+   "description": "Opt in to approved attendance overtime. Existing manual quantity/rate behaviour is unchanged while off."
+  },
+  {
+   "fieldname": "overtime_rate_formula",
+   "fieldtype": "Data",
+   "label": "Overtime Hourly Rate Formula",
+   "depends_on": "eval:doc.use_recorded_overtime && doc.overtime_rate_method !== 'Policy Rate'",
+   "description": "Use payroll variables or configurable rule parameters, e.g. hourly_rate or basic / 30 / 8 * ot_multiplier."
+  },
+  {
+   "fieldname": "overtime_rate_method",
+   "label": "OT Rate Method",
+   "fieldtype": "Select",
+   "options": "Formula\nPolicy Rate",
+   "depends_on": "eval:doc.use_recorded_overtime",
+   "default": "Formula"
   }
  ],
  "links": [],

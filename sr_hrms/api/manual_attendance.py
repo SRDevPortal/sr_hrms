@@ -29,8 +29,22 @@ def context(employee, company, day):
     assignment = _effective_assignment("Work Schedule Assignment", employee, company, day)
     schedule = employee_gateway.get_doc("Work Schedule", assignment.work_schedule) if assignment else None
     row = _schedule_day(schedule, assignment.from_date, day) if schedule else None
+    from sr_hrms.services.schedule_exceptions import effective_day
+    row = effective_day(employee, day, row)
     shift_assignment = _effective_assignment("Shift Assignment", employee, company, day)
     shift_name = (shift_assignment.shift_type if shift_assignment else None) or (row.shift_type if row else None) or (schedule.default_shift_type if schedule else None)
+    if row and row.get('policy_exception'):
+        shift_name = row.shift_type or (schedule.default_shift_type if schedule else None)
+    from sr_hrms.services.hr_policy import policy_for
+    version = policy_for(company, day, employee)
+    from sr_hrms.services.holiday_benefits import work_event
+    if version and version.get('holiday_shift_type') and work_event(employee, company, day) == 'Holiday':
+        shift_name = version.holiday_shift_type
+        if row:
+            row = frappe._dict(row.as_dict() if hasattr(row, 'as_dict') else row)
+            row.expected_working_hours = version.holiday_expected_hours
+    elif version and version.get('weekly_off_shift_type') and work_event(employee, company, day) == 'Weekly Off':
+        shift_name = version.weekly_off_shift_type
     shift = employee_gateway.get_doc("Shift Type", shift_name) if shift_name else None
     reason = None
     if _approved_leave(employee, day): reason = "Approved leave: use the leave workflow to change this day."
@@ -109,7 +123,7 @@ def prepare(company, day, change):
     if breaks<0 or (breaks and not first): frappe.throw(_("Break minutes require manual times and cannot be negative."))
     if first:
         first, last = get_datetime(first), get_datetime(last)
-        if first.date()!=day or last<=first or (last-first).total_seconds()>86400 or (last>now_datetime() and day!=getdate(today())):
+        if first.date()!=day or last<=first or (last-first).total_seconds()>86400 or last>now_datetime():
             frappe.throw(_("Times must start on this date, end after the start, stay within 24 hours and not be in the future."))
         hours = (last-first).total_seconds()/3600
         if breaks>=hours*60: frappe.throw(_("Break minutes must be less than the work interval."))
@@ -117,20 +131,24 @@ def prepare(company, day, change):
     if status == 'Calculate from times':
         if not first or not shift: frappe.throw(_("Manual times and an assigned shift are required to calculate attendance."))
         policy=employee_gateway.get_doc('Attendance Policy',shift.attendance_policy)
-        if flt(policy.full_day_work_percentage) and flt(pattern.expected_working_hours)>0:
-            status='Present' if hours*100 >= flt(pattern.expected_working_hours)*flt(policy.full_day_work_percentage) else 'Half Day'
-        else:
-            status='Present' if hours>=flt(policy.minimum_hours_present) else 'Half Day' if hours>=flt(policy.minimum_hours_half_day) else 'Absent'
+        from sr_hrms.services.attendance.thresholds import classify_hours, REVIEW_REASON
+        status, review = classify_hours(policy, hours*3600, pattern.expected_working_hours,
+            off_day=bool(_is_holiday(schedule.holiday_list, day) or not pattern.is_working_day))
+        if review:
+            frappe.throw(_(REVIEW_REASON + ' Select the reviewed Present, Half Day or Absent status and record the reason.'))
     if status=='Absent' and first: frappe.throw(_("Remove manual work times before marking Absent, or choose a worked status."))
     off_day = 'Holiday HRO' if _is_holiday(schedule.holiday_list, day) else 'Weekly Off' if not pattern.is_working_day else None
     if off_day:
         if status != 'Absent' and not first:
             from sr_hrms.services.hr_policy import policy_for
-            version = policy_for(company, day)
+            version = policy_for(company, day, person.name)
             if not version or not version.allow_hr_direct or not shift:
                 frappe.throw(_("No complete recorded IN/OUT pair is available. Enter the actual worked times in Manual in and Manual out, then review and save. Approval alone does not provide actual times."))
             # HR HRO explicitly attests a full/half worked day. Do not invent punches.
-            hours = flt(version.full_day_hours if status == 'Present' else version.half_day_hours)
+            from sr_hrms.services.hr_policy import benefit_thresholds
+            from sr_hrms.services.holiday_benefits import work_event
+            full, half = benefit_thresholds(version, work_event(person.name, company, day))
+            hours = full if status == 'Present' else half
             reason += _(" [HR HRO verified {0} worked hours without punches]").format(hours)
         # Keep the paid rest-day classification; hours determine the extra benefit.
         status = off_day
@@ -140,6 +158,19 @@ def prepare(company, day, change):
         work_schedule=schedule.name, shift_type=shift.name if shift else None, source='Manual', processing_status='Manual Override',
         manual_in_time=first, manual_out_time=last, manual_break_minutes=breaks, remarks=reason,
         working_hours=flt(hours,6) if first or off_day else (0 if status=='Absent' else flt(doc.working_hours)))
+    from sr_hrms.services.hr_policy import policy_for
+    version = policy_for(company, day, person.name)
+    if version and version.get('ot_payroll_enabled'):
+        values['overtime_minutes'] = 0
+        if first and last and shift and status != 'Absent':
+            from sr_hrms.services.attendance.processor import _shift_window
+            shift_policy = employee_gateway.get_doc('Attendance Policy', shift.attendance_policy)
+            from sr_hrms.services.overtime_calculation import overtime_minutes
+            from sr_hrms.services.holiday_benefits import work_event
+            shift_start, shift_end = _shift_window(day, shift)[:2]
+            values['overtime_minutes'] = overtime_minutes(first, last, shift_start, shift_end,
+                hours * 3600, shift_policy, version, work_event(person.name, company, day),
+                break_seconds=breaks * 60)
     return doc, values, dict(employee=person.name, employee_name=person.full_name, old=old,
         new=dict(status=status,working_hours=values['working_hours'],manual_in=str(first or ''),manual_out=str(last or ''),break_minutes=breaks),reason=reason)
 

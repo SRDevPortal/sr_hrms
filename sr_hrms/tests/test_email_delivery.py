@@ -5,6 +5,29 @@ from sr_hrms.services import people_notifications as notifications
 
 
 class EmailDeliveryTests(unittest.TestCase):
+    def test_daily_reminders_never_drain_historical_email_backlog(self):
+        with patch('sr_hrms.single_company.company', return_value='Synthetic'), \
+                patch.object(notifications.employee_gateway, 'get_all', return_value=['EMP-1']), \
+                patch.object(notifications.employee_gateway, 'get_doc', return_value='employee'), \
+                patch.object(notifications, 'notify_employee_dates') as dates, \
+                patch.object(notifications, 'overdue_approval_reminders') as approvals, \
+                patch.object(notifications, 'queue_email') as queue, \
+                patch.object(frappe.db, 'sql') as sql:
+            notifications.daily_reminders()
+            dates.assert_called_once_with('employee')
+            approvals.assert_called_once_with()
+            queue.assert_not_called()
+            sql.assert_not_called()
+
+    def test_unconfigured_asset_and_request_email_defaults_are_on(self):
+        from sr_hrms.services import assets, employee_requests
+        with patch.object(frappe.db, 'get_value', return_value=None), \
+                patch.object(assets, 'company', return_value='Synthetic'), \
+                patch.object(employee_requests, 'company', return_value='Synthetic'):
+            self.assertEqual(assets.settings()['email_notifications'], 1)
+            self.assertEqual(employee_requests.settings()['email_notifications'], 1)
+            self.assertEqual(employee_requests.settings()['loan_approver'], '')
+
     def test_retry_skips_disabled_or_missing_recipients(self):
         for account in [None, frappe._dict(enabled=0, email='old@company.com'),
                         frappe._dict(enabled=1, email='')]:

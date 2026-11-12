@@ -152,7 +152,10 @@ class AssetTests(unittest.TestCase):
         self.assertEqual(c['details']['assignments'][0]['returned']['missing'],['Charger'])
 
     def test_relinked_login_revokes_old_access_and_preserves_history(self):
-        c=self.assign()
+        # Exercise a retryable delivery explicitly; queued mail must not be
+        # resent merely because the employee's login has changed.
+        with patch.object(frappe,'sendmail',side_effect=RuntimeError('Synthetic delivery failure')):
+            c=self.assign()
         self.employee.db_set('user_id',self.fixture.other)
         frappe.set_user(self.user)
         self.assertEqual(a.overview()['assets'],[])
@@ -166,8 +169,9 @@ class AssetTests(unittest.TestCase):
         self.assertEqual(c['details']['current']['recipient'],self.user)
         frappe.set_user('Administrator')
         with patch.object(frappe,'sendmail') as mail:
-            self.act(c,'resend')
+            c=self.act(c,'resend')
             mail.assert_not_called()
+        self.assertIn('original recipient will not be emailed',c['details']['current']['delivery'])
 
     def test_return_exception_blocks_clearance_until_explicit_resolution(self):
         c=self.assign()

@@ -169,6 +169,9 @@ class ManagedWorkflow:
         return super().insert(*args, **kwargs)
 
     def save(self, *args, **kwargs):
+        if self.doctype == 'Attendance' and self.custom_sr_managed and self.employee:
+            # Lock before Frappe's check_if_latest locks the attendance row.
+            frappe.get_doc('Employee', self.employee, for_update=True)
         if self.name and frappe.db.get_value(self.doctype, self.name, 'custom_sr_managed') and not self.custom_sr_managed:
             frappe.throw('The application workflow cannot be removed from an existing document.')
         if self.custom_sr_managed:

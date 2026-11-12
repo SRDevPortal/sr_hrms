@@ -1,0 +1,102 @@
+{
+ "doctype": "DocType",
+ "name": "HR Policy Assignment",
+ "module": "SR HRMS",
+ "engine": "InnoDB",
+ "autoname": "hash",
+ "track_changes": 1,
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Draft\nActive",
+   "default": "Draft",
+   "read_only": 1
+  },
+  {
+   "fieldname": "policy",
+   "fieldtype": "Link",
+   "label": "HR Policy",
+   "options": "HR Policy Settings",
+   "reqd": 1
+  },
+  {
+   "fieldname": "assignment_type",
+   "fieldtype": "Select",
+   "label": "Assignment Type",
+   "options": "Department\nPolicy Group\nEmployee Override",
+   "default": "Department"
+  },
+  {
+   "fieldname": "department",
+   "fieldtype": "Link",
+   "label": "Department",
+   "options": "Department"
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "label": "From Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "label": "To Date"
+  },
+  {
+   "fieldname": "members",
+   "fieldtype": "Table",
+   "label": "Employees (Frozen on Activation)",
+   "options": "HR Policy Member",
+   "description": "Load department employees or select group members. Future hires and transfers require an explicit dated assignment. Priority: Employee Override, Policy Group, Department, then company rules."
+  }
+ ],
+ "field_order": [
+  "company",
+  "status",
+  "policy",
+  "assignment_type",
+  "department",
+  "from_date",
+  "to_date",
+  "members"
+ ],
+ "permissions": [
+  {
+   "role": "HR HRO",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Admin HRO",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "HR Manager HRO",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  }
+ ]
+}

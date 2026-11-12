@@ -57,6 +57,8 @@ class HRPolicySettings(Document):
             frappe.throw("Fixed divisor must be between 1 and 366 days.")
         for value in (self.special_dates or "").splitlines():
             if value.strip(): getdate(value.strip())
+        from sr_hrms.services.policy_options import validate_options
+        validate_options(self)
 
     @frappe.whitelist(methods=["POST"])
     def activate_policy(self):
@@ -69,7 +71,7 @@ class HRPolicySettings(Document):
         day = getdate(self.effective_from)
         if day < getdate(today()):
             frappe.throw("Retroactive policy changes are not allowed.")
-        if frappe.db.sql("SELECT name FROM `tabHR Policy Settings` WHERE company=%s AND effective_from=%s AND status='Active' FOR UPDATE", (self.company, day)):
+        if not self.get('assignment_only') and frappe.db.sql("SELECT name FROM `tabHR Policy Settings` WHERE company=%s AND effective_from=%s AND status='Active' AND assignment_only=0 FOR UPDATE", (self.company, day)):
             frappe.throw("An active policy already exists for this effective date.")
         policy = frappe.get_doc("Leave Policy", self.leave_policy)
         self.snapshot = json.dumps([dict(leave_type=r.leave_type, annual_allocation=r.annual_allocation,
@@ -77,6 +79,8 @@ class HRPolicySettings(Document):
             max_balance=r.max_balance, carry_forward=r.carry_forward, max_carry_forward=r.max_carry_forward,
             encashable=r.encashable) for r in policy.leave_policy_details], sort_keys=True)
         if day.day != 1:
+            if self.get('assignment_only'):
+                frappe.throw('Assigned policies must start on the first of a month.')
             from sr_hrms.services.hr_policy import policy_for
             prior = policy_for(self.company, day)
             unchanged = ('leave_policy', 'snapshot', 'unused_leave_policy', 'leave_counting_basis',
@@ -92,6 +96,9 @@ class HRPolicySettings(Document):
                 frappe.throw('Employment benefit overrides must start on the first of a future month.')
             if not prior or any((self.get(k) or '') != (prior.get(k) or '') for k in unchanged):
                 frappe.throw("Benefit, salary and leave rules must start on the first of a future month. Only attendance automation can change mid-month.")
+            from sr_hrms.services.policy_options import effective_options
+            if effective_options(self) != effective_options(prior):
+                frappe.throw('Optional policy changes must start on the first of a month.')
         self.status = "Active"
         self.activated_by = frappe.session.user
         self.activated_on = now_datetime()

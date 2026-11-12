@@ -23,7 +23,8 @@ class Rules(Document):
         self.salary_basis = self.salary_basis or "Monthly Gross"
         if self.salary_basis == "Annual CTC":
             if (self.annual_ctc or 0) > 0:
-                self.monthly_gross = self.annual_ctc / 12
+                from sr_hrms.services.payroll_ctc import resolve_monthly_gross
+                self.monthly_gross = resolve_monthly_gross(self, self.from_date)
         elif (self.monthly_gross or 0) <= 0 and (self.base_salary or 0) > 0:
             self.monthly_gross = self.base_salary
             self.annual_ctc = self.monthly_gross * 12

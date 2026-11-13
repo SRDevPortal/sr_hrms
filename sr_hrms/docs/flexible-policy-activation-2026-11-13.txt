@@ -1,0 +1,46 @@
+Admin / HR flexible-date activation
+
+On a saved Draft HR Policy Settings or HR Policy Assignment form, Admin HRO,
+HR HRO and Administrator can use "Activate with flexible date". The action uses
+the saved effective/from date and requires an activation reason. Past dates,
+today, future dates and dates other than the first of the month are accepted.
+Save date/member edits before invoking the action. User and timestamp are
+recorded through document history/comments; policy activation also retains its
+activated_by and activated_on fields. Published records remain immutable.
+
+The choice is per activation, not a global bypass. The ordinary activation
+buttons and other sites retain their existing date rules. Employees cannot use
+the override; company scope and HR permissions are enforced on the server.
+Reason is required for API calls as well as form actions.
+
+This is date flexibility, not automatic historical recalculation. Existing
+attendance, punches, payroll, leave and benefit transactions in the affected
+month, or closed/closing attendance periods, block assignment activation.
+Resolve existing transactions through their normal correction workflows first.
+Company-wide activation checks all employees in the company. Assignment-only
+definitions have no employee effect until an assignment passes these checks.
+Policy/assignment date order, leave-policy coverage, overlap prevention and
+company isolation checks still apply.
+
+Monthly leave accrual/settlement continues using month-start policy resolution.
+A mid-month HR policy assignment applies dated daily rules from that day; it
+does not retrospectively change that month's month-start leave settlement policy
+or grant a partial month's leave. Select the first of the month if monthly leave
+rules must apply to that month, and align the Leave Policy Assignment dates.
+
+API document methods:
+  HR Policy Settings.activate_policy(date_override=1, reason="...")
+  HR Policy Assignment.activate_assignment(date_override=1, reason="...")
+The earlier guarded initial_setup=1 API remains compatible.
+
+Deployment requires updated server code and refreshed Desk scripts/cache.
+No schema change or default setting change is introduced. Git push alone does
+not deploy this feature to dev-sr. Remote Bharat policies remain Draft until
+the server is updated and activation/UAT is completed.
+
+Validation: 32 backend integration/regression tests passed on the isolated local
+test site, including both HR/Admin roles, employee denial, historical/future
+mid-month dates, reason validation, audit trail, transaction locks, default
+behavior and policy assignment isolation. Twelve Node form-script checks passed
+for action visibility and request arguments. No tests skipped or failed in the
+final runs; compilation and whitespace checks passed. Remote UI/UAT awaits deploy.

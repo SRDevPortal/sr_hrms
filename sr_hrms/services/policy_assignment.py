@@ -71,7 +71,7 @@ class HRPolicyAssignment(Document):
         return self.as_dict()
 
     @frappe.whitelist(methods=['POST'])
-    def activate_assignment(self, initial_setup=0):
+    def activate_assignment(self, initial_setup=0, date_override=0, reason=None):
         self.reload()
         require_company_hr_manager(self.company)
         frappe.get_doc('Company', self.company, for_update=True)
@@ -80,11 +80,15 @@ class HRPolicyAssignment(Document):
         if self.status != 'Draft' or not self.members:
             frappe.throw('Only a Draft assignment with members can be activated.')
         start = getdate(self.from_date)
-        if start.day != 1 or (start < getdate(today()) and not cint(initial_setup)):
+        from sr_hrms.services.initial_policy_setup import activation_override, record_activation_override
+        override_reason = activation_override(self.company, date_override, reason)
+        if not override_reason and (start.day != 1 or (start < getdate(today()) and not cint(initial_setup))):
             frappe.throw('Assignments must start on the first of this or a future month, never in the past.')
-        if start < getdate(today()):
+        if override_reason or start < getdate(today()):
             from sr_hrms.services.initial_policy_setup import validate_initial_assignment
-            validate_initial_assignment(self.company, [row.employee for row in self.members], start)
+            from frappe.utils import get_first_day
+            validate_initial_assignment(self.company, [row.employee for row in self.members],
+                get_first_day(start) if override_reason else start)
         policy = frappe.get_doc('HR Policy Settings', self.policy)
         if policy.status != 'Active' or getdate(policy.effective_from) > start:
             frappe.throw('Activate the policy first; assignment cannot precede its effective date.')
@@ -106,7 +110,9 @@ class HRPolicyAssignment(Document):
         self.flags.activating = True
         self.status = 'Active'
         self.save()
-        if start < getdate(today()):
+        if override_reason:
+            record_activation_override(self, start, override_reason)
+        elif start < getdate(today()):
             self.add_comment('Info', 'Explicit initial setup activated from ' + str(start)
                 + '; affected employee transaction history and attendance period locks checked.')
 

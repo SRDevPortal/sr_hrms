@@ -61,7 +61,7 @@ class HRPolicySettings(Document):
         validate_options(self)
 
     @frappe.whitelist(methods=["POST"])
-    def activate_policy(self, initial_setup=0):
+    def activate_policy(self, initial_setup=0, date_override=0, reason=None):
         require_hr_settings()
         self.reload()
         self.company = resolve_company(self.company)
@@ -69,8 +69,14 @@ class HRPolicySettings(Document):
         frappe.get_doc("Company", self.company, for_update=True)
         if self.status != "Draft": frappe.throw("Only Draft policies can be activated.")
         day = getdate(self.effective_from)
-        if day < getdate(today()) and not (cint(initial_setup) and self.get('assignment_only') and day.day == 1):
+        from sr_hrms.services.initial_policy_setup import activation_override, validate_initial_assignment, record_activation_override
+        override_reason = activation_override(self.company, date_override, reason)
+        if day < getdate(today()) and not override_reason and not (cint(initial_setup) and self.get('assignment_only') and day.day == 1):
             frappe.throw("Retroactive policy changes are not allowed.")
+        if override_reason and not self.get('assignment_only'):
+            from frappe.utils import get_first_day
+            employees = frappe.get_all('Employee', filters={'company': self.company}, pluck='name')
+            validate_initial_assignment(self.company, employees, get_first_day(day))
         if not self.get('assignment_only') and frappe.db.sql("SELECT name FROM `tabHR Policy Settings` WHERE company=%s AND effective_from=%s AND status='Active' AND assignment_only=0 FOR UPDATE", (self.company, day)):
             frappe.throw("An active policy already exists for this effective date.")
         policy = frappe.get_doc("Leave Policy", self.leave_policy)
@@ -78,7 +84,7 @@ class HRPolicySettings(Document):
             monthly_credit_from_annual=r.monthly_credit_from_annual, monthly_earned_leave=r.monthly_earned_leave,
             max_balance=r.max_balance, carry_forward=r.carry_forward, max_carry_forward=r.max_carry_forward,
             encashable=r.encashable) for r in policy.leave_policy_details], sort_keys=True)
-        if day.day != 1:
+        if day.day != 1 and not override_reason:
             if self.get('assignment_only'):
                 frappe.throw('Assigned policies must start on the first of a month.')
             from sr_hrms.services.hr_policy import policy_for
@@ -104,6 +110,8 @@ class HRPolicySettings(Document):
         self.activated_on = now_datetime()
         self.flags.activating = True
         self.save(ignore_permissions=True)
+        if override_reason:
+            record_activation_override(self, day, override_reason)
 
     def on_trash(self):
         if self.status == "Active": frappe.throw("Active policy history cannot be deleted.")

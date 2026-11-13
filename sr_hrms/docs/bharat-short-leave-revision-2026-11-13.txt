@@ -1,5 +1,15 @@
 Bharat revised attendance rules - 13 November 2026
 
+SUPERSEDED PROPOSAL: The user subsequently reconfirmed the original policy:
+general full-day shift 9 hours, half-day minimum 5 hours, two free <=90-minute
+short leaves/month, subsequent <=90-minute leave 0.25 day, >90-minute leave
+0.50 day within the configured short-leave limit. The 4-hour/120-minute proposal
+below was never applied to dev-sr and must not be used as its rollout instructions.
+Live API verification confirmed the original automatic punch classifications and
+all ten October payslips still match the original reconciliation (net 194,777.39).
+The optional independent allowance setting remains generic and defaults to legacy
+behaviour; its existence does not activate the superseded Bharat configuration.
+
 Requested configuration:
 - Minimum half-day work: 4 hours; preserve existing five-hour Half Day priority.
 - Half-day maximum: 5 hours, priority over automatic short leave enabled.

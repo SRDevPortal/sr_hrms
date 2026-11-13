@@ -1,0 +1,46 @@
+Native employees in Mark Attendance
+===================================
+
+Problem
+Standard Employee records with Active status and no managed lifecycle status
+were excluded from Mark Attendance. A login is not an attendance prerequisite.
+
+Change
+The company-scoped attendance list now uses native status and relieving date
+when custom_sr_status is empty. Managed employees retain their existing status
+and last-working-date rules. No employee records, logins or invitations are
+changed. The manual attendance and policy-action APIs reject inactive/suspended
+employees and dates after their last working day, including direct requests.
+Short Leave remains controlled by each employee's effective company policy.
+
+Regression coverage
+No-login attendance listing and saving; managed lifecycle precedence; native
+inactive/suspended exclusion and direct-write rejection; company isolation;
+joining/exit boundaries; no-login Short Leave preview/approval without fabricated
+punches; existing manual attendance, automated short leave, grace, allowances,
+ledger refunds, half-day priority and the generated half-day payslip.
+
+Validation on 13-Nov-2026: 62 distinct backend cases verified. Initial run had
+61 passes and one new fixture expecting direct approval without configuring it;
+the fixture now explicitly enables HR direct approval and its rerun passes.
+No backend errors/skips. Twelve policy-activation JavaScript unit checks pass.
+Python compilation and git whitespace checks pass. No browser UAT claimed.
+
+Deployment
+Deploy latest dev including the earlier half_day_before_short_leave schema
+change, run the site's normal migration and restart backend/workers. This change
+does not require converting native employees into managed onboarding records.
+The half-day preference remains opt-in, default off. Enable it only on the three
+approved Bharat attendance policies (9h, 8h, 6h), using fixed hour thresholds
+and a five-hour half-day threshold; do not alter other sites' configuration.
+
+Live acceptance still required after rollout
+- Mark Attendance on 12-Nov-2026 includes all ten BH-DEMO employees.
+- Suspended original employees remain excluded; Harsh remains available.
+- Each demo row exposes the configured Short Leave action and deduction preview.
+- Exactly five worked hours produces Half Day without a short-leave debit when
+  the Bharat opt-in is enabled; reruns do not duplicate charges/refunds.
+- Harsh's backdated policy activation is a separate existing-history blocker.
+
+Pre-deployment live observation: 0/10 demo employees visible; half-day preference
+field absent. Backend-only/API checks do not constitute visual browser UAT.

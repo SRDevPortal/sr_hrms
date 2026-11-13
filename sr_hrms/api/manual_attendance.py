@@ -21,10 +21,25 @@ def scope(date):
     return company, day
 
 
+def attendance_employment(values):
+    """Use native lifecycle fields only for employees outside the managed flow."""
+    if values.get('custom_sr_status'):
+        return values.get('custom_sr_status'), values.get('custom_sr_last_working_date')
+    status = values.get('status')
+    return ('Exited' if status == 'Left' else status), values.get('relieving_date')
+
+
 def context(employee, company, day):
     person = employee_gateway.get_doc("Employee HRO", employee)
     if person.company != company:
         frappe.throw(_("Employee HRO does not belong to your company."), frappe.PermissionError)
+    employment = frappe.db.get_value('Employee', employee,
+        ['status', 'custom_sr_status', 'relieving_date', 'custom_sr_last_working_date'], as_dict=True)
+    status, last_day = attendance_employment(employment)
+    if status not in ('Active', 'On Leave', 'Exited'):
+        frappe.throw(_('Attendance cannot be marked for an inactive or suspended employee.'))
+    if last_day and getdate(day) > getdate(last_day):
+        frappe.throw(_("Attendance date cannot be after the employee's last working date."))
     validate_attendance_date(employee, day)
     assignment = _effective_assignment("Work Schedule Assignment", employee, company, day)
     schedule = employee_gateway.get_doc("Work Schedule", assignment.work_schedule) if assignment else None
@@ -58,15 +73,19 @@ def context(employee, company, day):
 def get_rows(date):
     company, day = scope(date)
     closed = employee_gateway.exists("Attendance Period", {"company": company, "from_date": ["<=", day], "to_date": [">=", day], "status": "Closed"})
-    employees = employee_gateway.get_all("Employee HRO", filters={"company": company, "current_company_joining_date": ["<=", day]},
-        fields=["name", "last_working_date", "status"], order_by="full_name asc")
+    # Do not require an employee login or convert native records to the managed
+    # onboarding lifecycle merely to make them available to HR attendance.
+    employees = frappe.get_all('Employee', filters={'company': company, 'date_of_joining': ['<=', day]},
+        fields=['name', 'status', 'custom_sr_status', 'relieving_date', 'custom_sr_last_working_date'],
+        order_by='employee_name asc')
     rows = []
     short_map = {r.employee:r for r in frappe.get_all('Short Leave Request', filters={
         'company':company, 'attendance_date':day, 'status':['in',['Pending Approval','Approved']]},
         fields=['name','employee','status'])}
     for employee in employees:
-        if employee.last_working_date and getdate(employee.last_working_date) < day: continue
-        if employee.status not in ("Active", "On Leave", "Exited"): continue
+        status, last_day = attendance_employment(employee)
+        if last_day and getdate(last_day) < day: continue
+        if status not in ("Active", "On Leave", "Exited"): continue
         person, schedule, pattern, shift, blocked = context(employee.name, company, day)
         record = employee_gateway.get_value("Attendance", {"employee": employee.name, "attendance_date": day},
             ["name", "employee", "source", "regularization_request", "modified", "attendance_status", "working_hours", "processing_status", "manual_in_time", "manual_out_time", "manual_break_minutes"], as_dict=True)

@@ -43,6 +43,28 @@ class TestAttendanceAutomation(FrappeTestCase):
         self.assertFalse(frappe.db.exists('Short Leave Request',{'employee':self.f.employee.name}))
         with self.assertRaises(frappe.PermissionError):self.hr('Short Leave',90)
 
+    def test_native_no_login_employee_can_review_and_mark_short_leave(self):
+        self.policy(attendance_hr_short_approval='HR direct approval')
+        frappe.db.set_value('Employee',self.f.employee.name,dict(status='Active',custom_sr_status='',user_id=None))
+        from sr_hrms.api.manual_attendance import get_rows
+        with patch('sr_hrms.api.manual_attendance.allowed_company',return_value=self.f.company.name):
+            row=next(r for r in get_rows(self.f.start)['rows'] if r['employee']==self.f.employee.name)
+        self.assertIn('Short Leave',row['policy_actions'])
+        preview=self.hr('Short Leave',90,save=False)
+        self.assertEqual(preview['deduction_days'],0)
+        self.assertFalse(frappe.db.exists('Short Leave Request',{'employee':self.f.employee.name}))
+        self.hr('Short Leave',90)
+        self.assertEqual(self.short().status,'Approved')
+        self.assertEqual(self.short().deduction_days,0)
+        self.assertFalse(frappe.db.exists('Employee Checkin',{'employee':self.f.employee.name}))
+        self.assertFalse(frappe.db.get_value('Employee',self.f.employee.name,'user_id'))
+
+    def test_suspended_native_employee_cannot_mark_short_leave_directly(self):
+        self.policy()
+        frappe.db.set_value('Employee',self.f.employee.name,dict(status='Suspended',custom_sr_status='',user_id=None))
+        with self.assertRaises(frappe.ValidationError):self.hr('Short Leave',90)
+        self.assertFalse(frappe.db.exists('Short Leave Request',{'employee':self.f.employee.name}))
+
     def test_approved_regularization_resolves_pending_punch_suggestion(self):
         self.policy(attendance_mode='Automatic with approval', auto_short_leave=0)
         self.punch(self.f.start,'10:00:00',450)

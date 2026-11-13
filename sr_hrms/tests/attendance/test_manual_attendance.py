@@ -37,6 +37,51 @@ class TestManualAttendance(FrappeTestCase):
         result.update(kw)
         return result
 
+    def native_employee(self, status='Active', **values):
+        # Represent an imported standard Employee with no managed lifecycle/login.
+        frappe.db.set_value('Employee', self.employee.name,
+            dict(custom_sr_status='', status=status, user_id=None, **values))
+
+    def test_native_active_without_login_is_visible_and_can_mark_attendance(self):
+        self.native_employee()
+        rows=get_rows(self.day)['rows']
+        self.assertEqual([r['employee'] for r in rows],[self.employee.name])
+        self.assertEqual(review_changes(self.day,[self.change()],1)['saved'],1)
+        self.assertFalse(frappe.db.get_value('Employee',self.employee.name,'user_id'))
+        self.assertFalse(frappe.db.get_value('Employee',self.employee.name,'custom_sr_status'))
+
+    def test_native_nonactive_hidden_and_direct_marking_rejected(self):
+        for status in ('Inactive','Suspended'):
+            self.native_employee(status)
+            self.assertFalse(get_rows(self.day)['rows'])
+            self.assertTrue(review_changes(self.day,[self.change()],1)['errors'])
+        self.assertFalse(frappe.db.exists('Attendance',{'employee':self.employee.name}))
+
+    def test_managed_lifecycle_takes_priority_over_native_active(self):
+        for status in ('Pending Onboarding','Suspended'):
+            frappe.db.set_value('Employee',self.employee.name,dict(status='Active',custom_sr_status=status))
+            self.assertFalse(get_rows(self.day)['rows'])
+            self.assertTrue(review_changes(self.day,[self.change()],1)['errors'])
+        for status in ('Active','On Leave'):
+            frappe.db.set_value('Employee',self.employee.name,'custom_sr_status',status)
+            self.assertEqual(len(get_rows(self.day)['rows']),1)
+
+    def test_native_exit_date_and_future_joining_are_respected(self):
+        self.native_employee('Left',relieving_date=self.day)
+        self.assertEqual(len(get_rows(self.day)['rows']),1)
+        frappe.db.set_value('Employee',self.employee.name,'relieving_date',add_days(self.day,-1))
+        self.assertFalse(get_rows(self.day)['rows'])
+        self.assertTrue(review_changes(self.day,[self.change()],1)['errors'])
+        self.native_employee(date_of_joining=add_days(self.day,1),relieving_date=None)
+        self.assertFalse(get_rows(self.day)['rows'])
+
+    def test_native_foreign_company_employee_stays_hidden(self):
+        other=create_company('Foreign native attendance')
+        person=create_employee(other,create_company_masters(other))
+        frappe.db.set_value('Employee',person.name,dict(status='Active',custom_sr_status='',user_id=None))
+        self.assertNotIn(person.name,[r['employee'] for r in get_rows(self.day)['rows']])
+        with self.assertRaises(frappe.PermissionError):review_changes(self.day,[self.change(employee=person.name)],1)
+
     def test_today_status_can_be_saved_before_checkout_without_inventing_hours(self):
         day = today()
         with patch('sr_hrms.api.manual_attendance.now_datetime', return_value=get_datetime(day+' 16:06:00')):

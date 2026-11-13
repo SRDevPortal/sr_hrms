@@ -97,7 +97,7 @@ def reprice_month(employee, day, force=False):
         rules = json.loads(doc.rules_snapshot)
         slot, charge = (0, 0) if doc.grace_exempt else short_leave_charge(doc.requested_minutes, occupied, rules)
         occupied += slot
-        automatic = doc.calculation_origin == 'Punches'
+        automatic = doc.calculation_origin in ('Punches','HR times')
         fully = automatic and json.loads(doc.calculation_evidence).get('mode') == 'Fully automatic'
         changed = (slot, charge) != (doc.allowance_used, flt(doc.deduction_days))
         if changed:
@@ -131,7 +131,7 @@ def reprice_month(employee, day, force=False):
 
 
 def classify(result, employee, company, day, shift, policy, version, first, last, seconds,
-             expected_hours, intervals, off_day=False, regularization=None, punches=None):
+             expected_hours, intervals, off_day=False, regularization=None, punches=None, manual_evidence=None):
     if not enabled(version) or regularization or off_day:
         return result
     from sr_hrms.services.attendance.processor import _shift_window
@@ -150,6 +150,8 @@ def classify(result, employee, company, day, shift, policy, version, first, last
                     basis=version.auto_shortage_basis, grace=version.auto_grace_treatment,
                     punches=[(str(p.time), p.log_type) for p in punches or []],
                     intervals=[(str(a), str(b)) for a,b in intervals or []], expected=expected_hours)
+    if manual_evidence:
+        evidence.update(evidence_source='HR times',reason='Calculated from HR-entered work times',break_minutes=manual_evidence.get('breaks',0))
     fingerprint = hashlib.sha256(json.dumps(evidence, sort_keys=True, default=str).encode()).hexdigest()
     result.update(custom_sr_auto_fingerprint=fingerprint, custom_sr_pending_status='', custom_sr_short_leave_request=None)
     if existing and existing.custom_sr_auto_fingerprint and existing.custom_sr_auto_fingerprint != fingerprint and version.auto_late_sync == 'HR review':
@@ -180,12 +182,16 @@ def classify(result, employee, company, day, shift, policy, version, first, last
                     and 0 < minutes <= flt(version.sl_max_minutes))
         # Human requests and reviewed suggestions retain their frozen decision.
         request = active_request(employee, day)
-        if request and request.calculation_origin != 'Punches':
+        if request and request.calculation_origin not in ('Punches','HR times'):
             result['custom_sr_short_leave_request'] = request.name
             if request.status == 'Pending Approval':
                 result.update(processing_status='Exception', custom_sr_pending_status='Short Leave')
             return result
         had_request = bool(request)
+        from sr_hrms.services.attendance.time_marking import previewing, preview_short
+        if previewing.get():
+            return preview_short(result,employee,company,day,version,start,end,minutes,credit,eligible,request,evidence,
+                'HR times' if manual_evidence else 'Punches')
         changed_evidence = False
         frappe.db.savepoint('automatic_short_leave')
         try:
@@ -204,7 +210,7 @@ def classify(result, employee, company, day, shift, policy, version, first, last
                     if tombstone and not resume_processing.get():
                         frappe.throw('An earlier decision rejected/cancelled this punch evidence. HR review is required.')
                     financial_lock(employee, day)
-                    request = create_request(employee, company, day, start, end, minutes, credit, evidence, 'Punches', version)
+                    request = create_request(employee, company, day, start, end, minutes, credit, evidence, 'HR times' if manual_evidence else 'Punches', version)
                     changed_evidence = True
                 if not eligible and request:
                     financial_lock(employee, day)

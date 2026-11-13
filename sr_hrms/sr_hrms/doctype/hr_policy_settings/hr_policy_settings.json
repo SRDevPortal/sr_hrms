@@ -145,6 +145,8 @@
   "auto_wait_minutes",
   "auto_late_sync",
   "attendance_hr_controls",
+  "attendance_time_based_marking",
+  "attendance_allow_status_override",
   "attendance_hr_actions",
   "attendance_hr_short_approval"
  ],
@@ -1112,6 +1114,22 @@
    "fieldtype": "Check",
    "label": "Enable Configurable HR Attendance Actions",
    "default": "0"
+  },
+  {
+   "fieldname": "attendance_time_based_marking",
+   "label": "Calculate Payable Attendance From Times",
+   "fieldtype": "Check",
+   "default": "0",
+   "description": "HR marks presence; the assigned shift and short-leave rules calculate the payable result. Missing times require review. Existing behaviour remains unchanged when disabled.",
+   "depends_on": "eval:doc.attendance_hr_controls"
+  },
+  {
+   "fieldname": "attendance_allow_status_override",
+   "label": "Allow Explicit HR Result Overrides",
+   "fieldtype": "Check",
+   "default": "0",
+   "description": "Allow authorized HR to explicitly override a calculated result with a mandatory reason.",
+   "depends_on": "eval:doc.attendance_time_based_marking"
   },
   {
    "fieldname": "attendance_hr_actions",

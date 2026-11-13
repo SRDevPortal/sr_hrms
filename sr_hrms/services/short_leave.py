@@ -98,8 +98,9 @@ class ShortLeaveRequest(PolicyRequest):
             frappe.throw('Withdraw or reverse covering payroll before changing short leave.')
         attendance = frappe.db.get_value('Attendance', {'employee': self.employee, 'attendance_date': day},
                                         ['source', 'processing_status'], as_dict=True)
+        from sr_hrms.services.attendance.time_marking import calculating
         if attendance and (attendance.source == 'Manual' or attendance.processing_status in ('Manual Override', 'Locked')) and not (
-                calculation_write.get() and self.calculation_origin == 'HR' and attendance.processing_status != 'Locked'):
+                (calculating.get() or calculation_write.get() and self.calculation_origin == 'HR') and attendance.processing_status != 'Locked'):
             frappe.throw('Resolve manually overridden or locked attendance before short-leave approval.')
         assignment = _effective_assignment('Work Schedule Assignment', self.employee, self.company, day)
         if not assignment:
@@ -222,7 +223,7 @@ def credit_seconds(employee, day, first, last, intervals=None, by_endpoint=False
     if not rows or not first or not last: return result()
     if len(rows) != 1: frappe.throw('Multiple approved short leaves require HR review.')
     row = rows[0]
-    if exclude_automatic and row.calculation_origin == 'Punches':
+    if exclude_automatic and row.calculation_origin in ('Punches','HR times'):
         return result()
     if row.request_type == 'Calculated Shortage':
         return result(max(0, flt(row.credited_minutes) * 60))

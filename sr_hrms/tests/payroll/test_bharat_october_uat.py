@@ -18,6 +18,7 @@ def money(value):
 
 class TestBharatOctoberUAT(FrappeTestCase):
     revised_rules = False
+    time_based_marking = False
     def test_ten_employees_full_october_with_annexure_and_policy_cases(self):
         fixture=TestRequestedCompanyPolicy(methodName='runTest')
         with patch('sr_hrms.tests.leave.test_policy_settlement.today',return_value='2026-11-13'):
@@ -33,6 +34,7 @@ class TestBharatOctoberUAT(FrappeTestCase):
             status='Active',date_of_joining=f.start,custom_sr_original_joining_date=f.start))
         original_version=f.version
         def version(mode,**values):
+            if self.time_based_marking:values['attendance_time_based_marking']=1
             if self.revised_rules:
                 values.update(sl_threshold_minutes=120,sl_free_threshold_minutes=90,half_day_hours=4)
             values.update(daily_divisor='Calendar Days',daily_salary_basis='Monthly Gross',
@@ -132,6 +134,15 @@ class TestBharatOctoberUAT(FrappeTestCase):
                 if i==2 and stamp=='2026-10-01':minutes=300
                 if i==1 and stamp=='2026-10-01':late=15;minutes=510
                 fixture.punch(p,day,minutes=minutes,late=late)
+                if self.time_based_marking:
+                    from sr_hrms.api.manual_attendance import review_changes
+                    attendance=frappe.get_doc('Attendance',{'employee':p.employee.name,'attendance_date':day})
+                    change=dict(employee=p.employee.name,status='Present',modified=str(attendance.modified),reason='HR presence confirmation using recorded punches')
+                    with patch('sr_hrms.api.manual_attendance.allowed_company',return_value=f.company.name):
+                        preview=review_changes(stamp,[change])
+                        self.assertFalse(preview.get('errors'),preview)
+                        saved=review_changes(stamp,[change],save=1,quote=preview['quote'])
+                        self.assertEqual(saved['saved'],1)
             print('OCTOBER_ATTENDANCE_READY',i+1,p.group,flush=True)
         if self.revised_rules:
             for stamp in ('2026-10-08','2026-10-09'):
@@ -180,7 +191,8 @@ class TestBharatOctoberUAT(FrappeTestCase):
             results.append(row);print('OCTOBER_RECONCILE',json.dumps(row),flush=True)
         report=dict(site=frappe.local.site,isolated_local=True,period_start=str(f.start),period_end=str(f.end),
             attendance_records=310,payroll_entry=entry.name,rows=results)
-        filename='bharat-october-revised-local-reconciliation.json' if self.revised_rules else 'bharat-october-local-reconciliation.json'
+        filename=('bharat-october-time-marking-reconciliation.json' if self.time_based_marking else
+            'bharat-october-revised-local-reconciliation.json' if self.revised_rules else 'bharat-october-local-reconciliation.json')
         path=Path(__file__).resolve().parents[2]/'tmp'/filename
         path.write_text(json.dumps(report,indent=2))
         for row in results:
@@ -198,6 +210,13 @@ class TestBharatOctoberUAT(FrappeTestCase):
 
 class TestBharatRevisedOctoberUAT(TestBharatOctoberUAT):
     revised_rules = True
+
+    def test_ten_employees_full_october_with_annexure_and_policy_cases(self):
+        super().test_ten_employees_full_october_with_annexure_and_policy_cases()
+
+
+class TestBharatTimeMarkingUAT(TestBharatOctoberUAT):
+    time_based_marking=True
 
     def test_ten_employees_full_october_with_annexure_and_policy_cases(self):
         super().test_ten_employees_full_october_with_annexure_and_policy_cases()

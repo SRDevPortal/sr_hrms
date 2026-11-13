@@ -226,6 +226,9 @@ def process_employee_attendance(employee, attendance_date, processing_log=None):
                 employee, company, attendance_date, shift, policy, regularization,
                 expected_working_hours=(optional.holiday_expected_hours if holiday_override else schedule_day.expected_working_hours),
                 off_day=bool(off_day),
+                manual_times=(dict(first=existing.manual_in_time,last=existing.manual_out_time,
+                    breaks=existing.manual_break_minutes,reason=existing.remarks)
+                    if existing.get('custom_sr_time_based') and existing.manual_in_time else None),
             )
             # A day off with no punches is normal, not a missing-punch exception.
             if not off_day or regularization or calculation.get("first_checkin") or calculation.get("last_checkout"):
@@ -235,6 +238,9 @@ def process_employee_attendance(employee, attendance_date, processing_log=None):
             values.late_entry = values.early_exit = 0
 
     existing.update(values)
+    if existing.get('custom_sr_time_based') and existing.get('custom_sr_presence_choice') == 'Present' and not request and not leave and not regularization:
+        from sr_hrms.services.attendance.time_marking import require_complete_evidence
+        require_complete_evidence(existing)
     if not enabled(decision_policy) and existing.source == 'Automatic' and existing.get('custom_sr_pending_status'):
         existing.processing_status = 'Exception'
         existing.remarks = 'A previous attendance decision still needs HR review before returning to the existing workflow.'
@@ -461,7 +467,7 @@ def _approved_regularization(employee, attendance_date):
     return employee_gateway.get_doc("Attendance Regularization", names[0]) if names else None
 
 
-def _calculate_from_punches(employee, company, attendance_date, shift, policy, regularization, expected_working_hours=None, off_day=False):
+def _calculate_from_punches(employee, company, attendance_date, shift, policy, regularization, expected_working_hours=None, off_day=False, manual_times=None):
     from sr_hrms.services.hr_policy import policy_for
     from sr_hrms.services.attendance.automation_policy import enabled
     from sr_hrms.services.attendance.automation import classify
@@ -470,7 +476,7 @@ def _calculate_from_punches(employee, company, attendance_date, shift, policy, r
     def finish(result):
         return classify(result, employee, company, attendance_date, shift, policy, version,
             first_time, last_time, working_seconds, expected_working_hours,
-            worked_intervals(checkins, policy.checkin_pairing_method), off_day, regularization, checkins)
+            worked_intervals(checkins, policy.checkin_pairing_method), off_day, regularization, checkins, manual_evidence=manual_times)
     shift_start, shift_end, window_start, window_end = _shift_window(attendance_date, shift)
     checkins = employee_gateway.get_all(
         "Employee Checkin",
@@ -487,6 +493,14 @@ def _calculate_from_punches(employee, company, attendance_date, shift, policy, r
     first_time, last_time, working_seconds, first_checkin, last_checkout = _pair_checkins(
         checkins, policy.checkin_pairing_method
     )
+    if manual_times:
+        first_time,last_time=get_datetime(manual_times['first']),get_datetime(manual_times['last'])
+        working_seconds=(last_time-first_time).total_seconds()-flt(manual_times.get('breaks'))*60
+        if (first_time.date()!=getdate(attendance_date) or not 0<working_seconds<=86400
+                or last_time<=first_time or (last_time-first_time).total_seconds()>86400 or last_time>now_datetime()):
+            frappe.throw('Enter valid completed manual work times and breaks.')
+        first_checkin=last_checkout=None
+        checkins=[frappe._dict(name=None,time=first_time,log_type='IN'),frappe._dict(name=None,time=last_time,log_type='OUT')]
     if any(get_datetime(row.time) > now_datetime() for row in checkins):
         return dict(attendance_status='Absent', working_hours=0, overtime_minutes=0,
             first_checkin=None, last_checkout=None, late_entry=0, early_exit=0,

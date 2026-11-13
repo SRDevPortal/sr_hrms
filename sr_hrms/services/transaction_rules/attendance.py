@@ -34,7 +34,8 @@ class Rules(Document):
         self._validate_duplicate()
         old = self.get_doc_before_save()
         from sr_hrms.services.short_leave import calculation_write
-        fields = ('custom_sr_pending_status', 'custom_sr_auto_fingerprint', 'custom_sr_short_leave_request')
+        fields = ('custom_sr_pending_status', 'custom_sr_auto_fingerprint', 'custom_sr_short_leave_request',
+                  'custom_sr_time_based','custom_sr_presence_choice')
         if not calculation_write.get():
             if any((self.get(f) or None) != ((old.get(f) if old else None) or None) for f in fields):
                 frappe.throw(_('Attendance automation fields are managed by the attendance workflow.'))
@@ -51,6 +52,11 @@ class Rules(Document):
         protected = ('attendance_date', 'company', 'working_hours', 'attendance_status',
             'shift_type', 'work_schedule', 'first_checkin', 'last_checkout',
             'manual_in_time', 'manual_out_time', 'manual_break_minutes', 'source')
+        from sr_hrms.services.hr_policy import policy_for
+        from sr_hrms.services.attendance.time_marking import enabled
+        if enabled(policy_for(self.company,self.attendance_date,self.employee)) and not calculation_write.get():
+            if not old or any(str(self.get(f) or '')!=str(old.get(f) or '') for f in protected):
+                frappe.throw(_('Use the reviewed time-based attendance workflow; direct status edits are disabled.'))
         invalidating = old and old.processing_status != self.processing_status and self.processing_status not in ('Processed', 'Manual Override', 'Locked')
         def value(doc, field):
             raw = doc.get(field)

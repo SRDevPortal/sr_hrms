@@ -1,0 +1,71 @@
+Time-based HR attendance marking ? implementation and validation
+Date: 13 November 2026
+
+Behavior
+- Opt-in HR Policy Settings flag: Calculate Payable Attendance From Times.
+- Requires automatic attendance mode and HR controls. Both new flags default off.
+- Present/Absent records the HR presence choice. Present uses the same attendance,
+  grace, shortage, short-leave and overtime engine as recorded punches.
+- Actual HR-entered times are retained as manual evidence; no device checkins are fabricated.
+- The review displays the calculated result, paid leave and unpaid deduction before saving.
+- Incomplete evidence requires review and cannot be closed into payroll.
+- Absent conflicting with device work evidence is rejected.
+- Allow Explicit HR Result Overrides is a separate opt-in. Overrides require the
+  existing authorized HR workflow, a reason, review and an audit comment.
+- Native Attendance edits cannot bypass the opted-in review workflow.
+- Reviewed quotes and existing modified timestamps protect against stale saves;
+  failures roll back the batch. Preview does not create short-leave requests or notifications.
+- Scheduler replay uses saved HR times; repeated processing does not debit leave twice.
+- Existing manual attendance flow remains unchanged when the policy flag is off.
+
+Bharat policy interpretation
+- General shift: 9 hours. Exactly 5 hours receives Half Day priority, without
+  an additional short-leave debit.
+- First two eligible short leaves up to 90 minutes per month are free; later
+  eligible shortages up to 90 minutes debit .25 day; above 90 debit .50 day,
+  subject to the configured maximum duration and eligibility rules.
+- BH Demo 02 timings 10:06?16:05 produce .50-day Short Leave under these settings,
+  matching device punches. Present is no longer an instruction to force full pay.
+- Paid leave covers approved short leave when available; the unpaid portion
+  affects payroll. Short Leave and unpaid Half Day are different outcomes.
+- No 4-hour half-day or 120-minute short-leave proposal was applied.
+
+Verification
+- 92 backend tests passed: 4 focused unit tests and 88 database integration /
+  regression tests; zero failures, errors or skips (574.310 seconds).
+- Separate full-month payroll UAT passed (303.486 seconds).
+- Together with five DOM tests: 98 passing tests/scenarios; not a claim of
+  exhaustive coverage or deployed-site acceptance.
+- Isolated October payroll UAT: 310 attendance records and 10 employees across
+  Doctors, HR, OPD, Exceptional, Marketing Paid/Organic and Sales.
+- HR Present confirmations over recorded punches preserve the independently
+  expected payroll. Gross 206171.34; net 194777.39; employer contributions 13857.67.
+- Local period close, payroll generation and submission passed; rerun created
+  zero duplicate slips. Tests use the database and actual calculation workers;
+  external notifications and commits are isolated by the test harness.
+- Five DOM interaction tests cover presence-only options, legacy choices,
+  explicit override controls, short-leave deduction preview and bulk safeguards.
+- Python compilation, JavaScript syntax and git whitespace checks passed.
+
+Rollout and remaining acceptance
+- This report covers local integration/UAT, not acceptance on dev-sr.
+- Deploy the new commit, run site migration, build assets and restart backend/workers.
+- Create/activate the appropriate Bharat policy revision and opt into time-based
+  marking. Do not enable the flag globally or on Buopso policies.
+- Use an open attendance period. Existing closed October attendance and payroll
+  are not rewritten by this change.
+- On dev-sr, verify an authorized HR session and restricted employee session,
+  five-hour Half Day, full shift, missing pair, first/second/third short leave,
+  90/91-minute boundaries, approval and insufficient-balance cases; reconcile a
+  scoped payroll preview before HR acceptance.
+- Visual browser verification and deployed-site UAT remain pending deployment.
+- Changing an earlier short-leave attendance while later active short leaves exist
+  is blocked for explicit review; it does not silently reprice reviewed monthly days.
+
+Reproduction
+- Backend classes: tests.attendance.test_time_marking, tests.leave.test_attendance_automation,
+  tests.attendance.test_manual_attendance, tests.leave.test_half_day_priority,
+  tests.attendance.test_regularization_safety (Frappe test environment).
+- Payroll: tests.payroll.test_bharat_october_uat.TestBharatTimeMarkingUAT.
+- UI: install jsdom@26 and jquery@3 in a temporary dependency directory; point
+  NODE_PATH there and run node --test tests/time_marking_ui.test.cjs.

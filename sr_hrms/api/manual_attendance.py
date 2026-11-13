@@ -93,7 +93,7 @@ def get_rows(date):
         if status not in ("Active", "On Leave", "Exited"): continue
         person, schedule, pattern, shift, blocked = context(employee.name, company, day)
         record = employee_gateway.get_value("Attendance", {"employee": employee.name, "attendance_date": day},
-            ["name", "employee", "source", "regularization_request", "modified", "attendance_status", "working_hours", "processing_status", "manual_in_time", "manual_out_time", "manual_break_minutes"], as_dict=True)
+            ["name", "employee", "source", "regularization_request", "modified", "attendance_status", "working_hours", "processing_status", "manual_in_time", "manual_out_time", "manual_break_minutes", "custom_sr_presence_choice"], as_dict=True)
         if closed or employee.name in closed_employees: blocked = "Attendance period is closed."
         if record and record.processing_status == "Locked": blocked = "Attendance record is locked."
         punches = employee_gateway.get_all("Employee Checkin", filters={"employee": employee.name,
@@ -114,6 +114,10 @@ def get_rows(date):
         if decision and decision.custom_sr_pending_status:
             presence = 'Needs Review'
         rows.append(dict(employee=employee.name, employee_name=person.full_name, employee_code=person.employee_code,
+            time_based_marking=bool(decision_policy and decision_policy.get('attendance_time_based_marking')),
+            allow_result_override=bool(decision_policy and decision_policy.get('attendance_allow_status_override')),
+            hr_presence=record.get('custom_sr_presence_choice') if record else None,
+            calculated_result='Needs Review' if decision and decision.custom_sr_pending_status else 'Short Leave' if short_name else presence,
             policy_actions=actions, controlled=bool(decision_policy and decision_policy.get('attendance_hr_controls')),
             suggested_status=decision.custom_sr_pending_status if decision else None,
             short_leave_request=short_name, short_leave_status=short_status,
@@ -226,7 +230,7 @@ def prepare(company, day, change):
 
 
 @frappe.whitelist(methods=["POST"])
-def review_changes(date, changes, save=0):
+def review_changes(date, changes, save=0, quote=None):
     company, day = scope(date)
     changes=frappe.parse_json(changes)
     if not isinstance(changes,list) or not 1<=len(changes)<=200: frappe.throw(_("Select between 1 and 200 changed employees."))
@@ -241,18 +245,31 @@ def review_changes(date, changes, save=0):
     for employee in sorted(ids):
         ensure_period_is_open(company,day,employee=employee)
     prepared, errors = [], []
+    from sr_hrms.services.hr_policy import policy_for
+    from sr_hrms.services.attendance import time_marking
+    timed={r['employee'] for r in changes if time_marking.enabled(policy_for(company,day,r['employee']))}
     for change in changes:
-        try: prepared.append(prepare(company,day,change))
+        try: prepared.append(time_marking.prepare(company,day,change,prepare) if change['employee'] in timed else prepare(company,day,change))
         except frappe.ValidationError as exc:
             errors.append(dict(employee=change.get('employee'),message=str(exc)))
     if errors: return dict(errors=errors, saved=0)
-    if not int(save): return dict(preview=[p[2] for p in prepared], errors=[])
-    for doc,values,preview in prepared:
-        doc.update(values)
-        if doc.get('custom_sr_pending_status'):
-            doc.custom_sr_pending_status = ''
-        from sr_hrms.services.attendance.automation import writing
-        with writing():
-            doc.save(ignore_permissions=True)
-        doc.add_comment('Info',escape_html('HR HRO attendance change: '+json.dumps(preview,default=str)))
+    import hashlib
+    signature=hashlib.sha256(json.dumps([p[2] for p in prepared],sort_keys=True,default=str).encode()).hexdigest()
+    if not int(save): return dict(preview=[p[2] for p in prepared], errors=[],quote=signature)
+    if timed and quote!=signature:frappe.throw('The preview changed. Review attendance again before saving.')
+    frappe.db.savepoint('time_marking_batch')
+    try:
+        for change,(doc,values,preview) in zip(changes,prepared):
+            if change['employee'] in timed:
+                doc,values,actual=time_marking.prepare(company,day,change,prepare,preview=False)
+                if actual!=preview:frappe.throw('Calculated result changed. Review the attendance again.')
+            doc.update(values)
+            if doc.get('custom_sr_pending_status') and change['employee'] not in timed:
+                doc.custom_sr_pending_status = ''
+            from sr_hrms.services.attendance.automation import writing
+            with writing():doc.save(ignore_permissions=True)
+            doc.add_comment('Info',escape_html('HR HRO attendance change: '+json.dumps(preview,default=str)))
+    except Exception:
+        frappe.db.rollback(save_point='time_marking_batch')
+        raise
     return dict(saved=len(prepared), errors=[])

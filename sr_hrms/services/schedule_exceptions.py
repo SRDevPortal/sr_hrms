@@ -42,6 +42,8 @@ class WorkScheduleException(Document):
     def check_future(self):
         from sr_hrms.services.policy_requests import lock_day
         lock_day(self.employee, self.company, self.attendance_date)
+        from sr_hrms.services.short_leave import assert_no_overlap
+        assert_no_overlap(self.employee, self.attendance_date, self.attendance_date)
         if getdate(self.attendance_date) <= getdate(today()):
             frappe.throw('Roster changes must be dated after today to preserve historical calculations.')
         for dt in ('Leave Application', 'Attendance Request'):

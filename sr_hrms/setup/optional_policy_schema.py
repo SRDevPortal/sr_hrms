@@ -20,5 +20,6 @@ def install():
     frappe.db.add_index('HR Policy Member', ['employee', 'parent'], 'policy_member_employee')
     frappe.db.add_index('HR Policy Assignment', ['company', 'status', 'from_date'], 'policy_assignment_dates')
     frappe.db.add_index('Early Departure Request', ['employee', 'attendance_date', 'status'], 'ed_employee_date')
+    frappe.db.add_index('Short Leave Request', ['employee', 'attendance_date', 'status'], 'short_leave_employee_date')
     frappe.db.add_index('Overtime Approval', ['employee', 'attendance_date', 'status'], 'ot_employee_date')
     frappe.db.add_index('Work Schedule Exception', ['employee', 'attendance_date', 'status'], 'roster_employee_date')

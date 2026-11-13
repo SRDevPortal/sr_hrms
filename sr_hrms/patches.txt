@@ -30,3 +30,5 @@ sr_hrms.patches.v1_0.native_earned_leave_ownership
 [post_model_sync]
 sr_hrms.patches.v1_0.configurable_overtime
 sr_hrms.patches.v1_0.configurable_statutory_payroll
+sr_hrms.patches.v1_0.optional_short_leave_premium
+sr_hrms.patches.v1_0.attendance_automation

@@ -23,6 +23,7 @@
   "grace_section",
   "late_entry_grace_minutes",
   "early_exit_grace_minutes",
+  "grace_counts_as_work",
   "overtime_column",
   "overtime_enabled",
   "minimum_overtime_minutes"
@@ -169,6 +170,13 @@
    "fieldname": "minimum_overtime_minutes",
    "fieldtype": "Int",
    "label": "Minimum Overtime Minutes"
+  },
+  {
+   "fieldname": "grace_counts_as_work",
+   "label": "Waive Within-Grace Attendance Shortage",
+   "fieldtype": "Check",
+   "default": "0",
+   "description": "Opt in: late arrival and early departure within their separate grace limits do not reduce attendance or work-benefit eligibility. Covered short-leave requests consume no allowance or leave. Actual worked hours and OT stay unchanged."
   }
  ],
  "links": [],

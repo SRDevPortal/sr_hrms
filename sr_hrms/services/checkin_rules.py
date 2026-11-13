@@ -110,6 +110,12 @@ def get_punch_state():
     from sr_hrms.services.punch_sequence import state
     company = employee_gateway.get_value("Employee HRO", employee, "company")
     day, rows = state(employee, company, now_datetime())
+    from sr_hrms.services.punch_sequence import multiple_pairs_enabled
+    if multiple_pairs_enabled(employee, company, day):
+        from frappe.utils import get_datetime
+        last = max(rows, key=lambda r: get_datetime(r.time)) if rows else None
+        return dict(date=str(day), can_in=not last or last.log_type == 'OUT',
+                    can_out=bool(last and last.log_type == 'IN'), completed=False)
     has_in = any(r.log_type == "IN" for r in rows)
     has_out = any(r.log_type == "OUT" for r in rows)
     return dict(date=str(day), can_in=not rows, can_out=has_in and not has_out,

@@ -115,6 +115,13 @@ def process_employee_attendance(employee, attendance_date, processing_log=None):
         return "skipped"
     ensure_period_is_open(company, attendance_date)
 
+    from sr_hrms.services.hr_policy import policy_for
+    from sr_hrms.services.attendance.automation_policy import enabled
+    decision_policy = policy_for(company, attendance_date, employee)
+    if enabled(decision_policy):
+        from sr_hrms.services.attendance.automation import financial_lock
+        financial_lock(employee, attendance_date)
+
     existing_name = employee_gateway.get_value(
         "Attendance",
         {"employee": employee, "attendance_date": attendance_date},
@@ -162,6 +169,12 @@ def process_employee_attendance(employee, attendance_date, processing_log=None):
     request = _approved_attendance_request(employee, attendance_date)
     leave = _approved_leave(employee, attendance_date)
     regularization = _approved_regularization(employee, attendance_date)
+
+    if enabled(decision_policy) and (request or leave or regularization):
+        # An approved correction/leave replaces the pending punch suggestion.
+        # Its stale review marker must not continue blocking payroll or the UI.
+        values.update(custom_sr_pending_status='', custom_sr_auto_fingerprint='',
+                      custom_sr_short_leave_request=None)
 
     if request:
         values.attendance_status = "Half Day" if request.half_day else ("Holiday HRO" if request.request_type == "NH" else "Present" if request.request_type in {"Party", "DH"} else request.request_type)
@@ -212,13 +225,18 @@ def process_employee_attendance(employee, attendance_date, processing_log=None):
             values.late_entry = values.early_exit = 0
 
     existing.update(values)
+    if not enabled(decision_policy) and existing.source == 'Automatic' and existing.get('custom_sr_pending_status'):
+        existing.processing_status = 'Exception'
+        existing.remarks = 'A previous attendance decision still needs HR review before returning to the existing workflow.'
     if existing.is_new() and existing.processing_status == "Draft":
         # Do not create an Absent-looking row while the working day is ongoing.
         return "skipped"
-    if existing.is_new():
-        existing.insert(ignore_permissions=True)
-    else:
-        existing.save(ignore_permissions=True)
+    from sr_hrms.services.attendance.automation import writing
+    with writing():
+        if existing.is_new():
+            existing.insert(ignore_permissions=True)
+        else:
+            existing.save(ignore_permissions=True)
 
     if (regularization and existing.source == "Regularization"
             and existing.processing_status == "Processed" and existing.working_hours > 0):
@@ -244,6 +262,18 @@ def process_recent_attendance():
                 job_id=f"scheduled-attendance::{company}::{attendance_date}",
                 deduplicate=True,
             )
+        # Longer opt-in sync waits can finish more than one calendar day after
+        # an overnight shift. Extend only opted-in employees, never legacy flow.
+        from sr_hrms.services.attendance.automation import extra_processing_dates
+        from sr_hrms.services.attendance.automation_policy import enabled
+        from sr_hrms.services.hr_policy import policy_for
+        for day in extra_processing_dates(company):
+            for person in _employees_for_company_dates(company, day, day):
+                if enabled(policy_for(company, day, person)):
+                    frappe.enqueue('sr_hrms.services.attendance.processor.run_attendance_processing',
+                        company=company, from_date=day, to_date=day, employee=person,
+                        trigger_type='Scheduled', queue='short',
+                        job_id=f'scheduled-attendance::{company}::{person}::{day}', deduplicate=True)
 
 
 def _attendance_attempts(company, start, end, employee=None):
@@ -422,6 +452,15 @@ def _approved_regularization(employee, attendance_date):
 
 
 def _calculate_from_punches(employee, company, attendance_date, shift, policy, regularization, expected_working_hours=None, off_day=False):
+    from sr_hrms.services.hr_policy import policy_for
+    from sr_hrms.services.attendance.automation_policy import enabled
+    from sr_hrms.services.attendance.automation import classify
+    from sr_hrms.services.overtime_calculation import worked_intervals
+    version = policy_for(company, attendance_date, employee)
+    def finish(result):
+        return classify(result, employee, company, attendance_date, shift, policy, version,
+            first_time, last_time, working_seconds, expected_working_hours,
+            worked_intervals(checkins, policy.checkin_pairing_method), off_day, regularization, checkins)
     shift_start, shift_end, window_start, window_end = _shift_window(attendance_date, shift)
     checkins = employee_gateway.get_all(
         "Employee Checkin",
@@ -467,7 +506,7 @@ def _calculate_from_punches(employee, company, attendance_date, shift, policy, r
         pending = now_datetime() <= window_end
         no_punches = not checkins and not regularization
         processing_status = "Draft" if pending else ("Processed" if no_punches else "Exception")
-        return {
+        return finish({
             "attendance_status": "Absent",
             "first_checkin": first_checkin,
             "last_checkout": last_checkout,
@@ -480,11 +519,21 @@ def _calculate_from_punches(employee, company, attendance_date, shift, policy, r
             "remarks": ("Attendance pending: shift or late-punch window is still open." if pending else
                         "No IN or OUT punches recorded after the shift's punch window closed." if no_punches else
                         "Incomplete or invalid IN/OUT punches. HR HRO review is required."),
-        }
+        })
 
     working_hours = flt(working_seconds / 3600, 2)
     from sr_hrms.services.policy_requests import apply_ed
     credited_seconds = apply_ed(employee, company, attendance_date, shift_end, last_time, working_seconds)
+    from sr_hrms.services.short_leave import credit_seconds
+    from sr_hrms.services.overtime_calculation import worked_intervals
+    short_credit = credit_seconds(employee, attendance_date, first_time, last_time,
+                                 worked_intervals(checkins, policy.checkin_pairing_method), by_endpoint=True,
+                                 exclude_automatic=enabled(version))
+    from sr_hrms.services.attendance.grace import endpoint_credits
+    grace_late, grace_early = endpoint_credits(policy, shift_start, shift_end, first_time, last_time)
+    early_credit = max(credited_seconds + short_credit['early'], grace_early)
+    late_credit = max(short_credit['late'], grace_late)
+    credited_seconds = early_credit + late_credit + short_credit['midday']
     attendance_seconds = working_seconds + credited_seconds
     attendance_hours = attendance_seconds / 3600
     from sr_hrms.services.attendance.thresholds import classify_hours, REVIEW_REASON
@@ -500,18 +549,18 @@ def _calculate_from_punches(employee, company, attendance_date, shift, policy, r
         policy_for(company, attendance_date, employee), work_event(employee, company, attendance_date),
         intervals=None if regularization else worked_intervals(checkins, policy.checkin_pairing_method),
         break_seconds=max(0,(last_time-first_time).total_seconds()-working_seconds))
-    return {
+    return finish({
         "attendance_status": status,
         "first_checkin": first_checkin,
         "last_checkout": last_checkout,
         "working_hours": flt(working_seconds / 3600, 6),
-        "late_entry": int(first_time > late_cutoff),
-        "early_exit": int(last_time + timedelta(seconds=credited_seconds) < early_cutoff),
+        "late_entry": int(first_time - timedelta(seconds=late_credit) > late_cutoff),
+        "early_exit": int(last_time + timedelta(seconds=early_credit) < early_cutoff),
         "overtime_minutes": overtime,
         "source": source,
         "processing_status": "Exception" if review else "Processed",
-        "remarks": (REVIEW_REASON if review else "Calculated from valid check-in pairs.") + (f" Approved ED credited {credited_seconds / 60:g} minutes for attendance only." if credited_seconds else ''),
-    }
+        "remarks": (REVIEW_REASON if review else "Calculated from valid check-in pairs.") + (f" Approved absence/grace credited {credited_seconds / 60:g} minutes for attendance only." if credited_seconds else ''),
+    })
 
 
 def _shift_window(attendance_date, shift):

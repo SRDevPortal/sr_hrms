@@ -1,0 +1,268 @@
+{
+ "doctype": "DocType",
+ "name": "Short Leave Request",
+ "module": "SR HRMS",
+ "engine": "InnoDB",
+ "autoname": "hash",
+ "track_changes": 1,
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Employee",
+   "options": "Employee",
+   "ignore_user_permissions": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "attendance_date",
+   "fieldtype": "Date",
+   "label": "Attendance Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Draft\nPending Approval\nApproved\nRejected\nCancelled",
+   "default": "Draft",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "reqd": 1
+  },
+  {
+   "fieldname": "policy_version",
+   "fieldtype": "Link",
+   "label": "Policy",
+   "options": "HR Policy Settings",
+   "read_only": 1
+  },
+  {
+   "fieldname": "requested_by",
+   "fieldtype": "Link",
+   "label": "Requested By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approver",
+   "fieldtype": "Link",
+   "label": "Approver",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fallback_approver",
+   "fieldtype": "Link",
+   "label": "Fallback Approver",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reviewed_by",
+   "fieldtype": "Link",
+   "label": "Reviewed By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "review_notes",
+   "fieldtype": "Small Text",
+   "label": "Review Notes",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rules_snapshot",
+   "fieldtype": "Code",
+   "label": "Approved Rules",
+   "options": "JSON",
+   "read_only": 1
+  },
+  {
+   "fieldname": "request_type",
+   "label": "Request Type",
+   "fieldtype": "Select",
+   "options": "Early Departure\nLate Arrival\nMidday Absence\nCalculated Shortage",
+   "default": "Early Departure",
+   "reqd": 1
+  },
+  {
+   "fieldname": "from_time",
+   "label": "Absence Starts",
+   "fieldtype": "Datetime",
+   "reqd": 1
+  },
+  {
+   "fieldname": "to_time",
+   "label": "Absence Ends",
+   "fieldtype": "Datetime",
+   "reqd": 1
+  },
+  {
+   "fieldname": "requested_minutes",
+   "label": "Duration (Minutes)",
+   "fieldtype": "Float",
+   "read_only": 1
+  },
+  {
+   "fieldname": "allowance_used",
+   "label": "Monthly Allowance Slot Used",
+   "fieldtype": "Check",
+   "read_only": 1
+  },
+  {
+   "fieldname": "deduction_days",
+   "label": "Total Leave Deduction",
+   "fieldtype": "Float",
+   "read_only": 1
+  },
+  {
+   "fieldname": "paid_days",
+   "label": "Paid Leave Days",
+   "fieldtype": "Float",
+   "read_only": 1
+  },
+  {
+   "fieldname": "unpaid_days",
+   "label": "Unpaid Days",
+   "fieldtype": "Float",
+   "read_only": 1
+  },
+  {
+   "fieldname": "leave_type",
+   "label": "Deducted Leave Type",
+   "fieldtype": "Link",
+   "options": "Leave Type",
+   "read_only": 1
+  },
+  {
+   "fieldname": "allocation",
+   "label": "Leave Allocation",
+   "fieldtype": "Link",
+   "options": "Leave Allocation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "grace_exempt",
+   "label": "Covered by Shift Grace",
+   "fieldtype": "Check",
+   "default": "0",
+   "read_only": 1
+  },
+  {
+   "fieldname": "calculation_origin",
+   "fieldtype": "Data",
+   "label": "Source of Decision",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "calculated_minutes",
+   "fieldtype": "Float",
+   "label": "Calculated Minutes",
+   "read_only": 1,
+   "no_copy": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "credited_minutes",
+   "fieldtype": "Float",
+   "label": "Credited Minutes",
+   "read_only": 1,
+   "no_copy": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "calculation_evidence",
+   "fieldtype": "Long Text",
+   "label": "Calculation Evidence",
+   "read_only": 1,
+   "no_copy": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "calculation_fingerprint",
+   "fieldtype": "Data",
+   "label": "Calculation Fingerprint",
+   "read_only": 1,
+   "no_copy": 1,
+   "hidden": 1
+  }
+ ],
+ "field_order": [
+  "company",
+  "employee",
+  "attendance_date",
+  "status",
+  "reason",
+  "policy_version",
+  "requested_by",
+  "approver",
+  "fallback_approver",
+  "reviewed_by",
+  "review_notes",
+  "rules_snapshot",
+  "request_type",
+  "from_time",
+  "to_time",
+  "requested_minutes",
+  "grace_exempt",
+  "allowance_used",
+  "deduction_days",
+  "paid_days",
+  "unpaid_days",
+  "leave_type",
+  "allocation",
+  "calculation_origin",
+  "calculated_minutes",
+  "credited_minutes",
+  "calculation_evidence",
+  "calculation_fingerprint"
+ ],
+ "permissions": [
+  {
+   "role": "HR HRO",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Admin HRO",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "HR Manager HRO",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Employee HRO",
+   "read": 1,
+   "create": 1,
+   "write": 1
+  }
+ ]
+}

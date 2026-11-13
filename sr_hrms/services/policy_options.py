@@ -35,6 +35,13 @@ def effective_options(doc):
     values.update({k:doc.get(k) for k in FIELDS})
     values['ot_approval_stages'] = [(r.stage_label,r.approver_mode,r.named_user,r.fallback_user)
                                    for r in doc.get('ot_approval_stages') or []]
+    from sr_hrms.services.optional_work_policies import FIELDS
+    from sr_hrms.services.attendance.automation_policy import options
+    values.update(options(doc))
+    for toggle, prefix in [('short_leave_enabled', 'sl_'), ('weekday_premium_enabled', 'premium_')]:
+        if doc.get(toggle):
+            values[toggle] = 1
+            values.update({k: doc.get(k) for k in FIELDS if k.startswith(prefix)})
     return values
 
 
@@ -48,6 +55,10 @@ def bounded(doc, name, low, high, integer=False):
 
 
 def validate_options(doc):
+    from sr_hrms.services.attendance.automation_policy import validate as validate_attendance_mode
+    validate_attendance_mode(doc)
+    from sr_hrms.services.optional_work_policies import validate
+    validate(doc)
     from sr_hrms.services.overtime_policy import validate as validate_overtime
     validate_overtime(doc)
     if doc.get('comp_off_credit_mode') not in (None, '', 'Automatic from Attendance', 'Application + HR Approval', 'Attendance + HR Approval'):

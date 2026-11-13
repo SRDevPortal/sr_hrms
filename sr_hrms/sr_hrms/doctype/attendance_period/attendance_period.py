@@ -120,7 +120,7 @@ class AttendancePeriod(Document):
         for doctype, filters in pending_checks:
             if frappe.db.exists(doctype, filters):
                 frappe.throw(_("{0} has unresolved records in this period.").format(doctype))
-        for doctype in ('Early Departure Request', 'Overtime Approval'):
+        for doctype in ('Early Departure Request', 'Overtime Approval', 'Short Leave Request'):
             # Current read after the period lock, including requests committed
             # while this closure was waiting for that lock.
             if frappe.db.sql(f'''SELECT name FROM `tab{doctype}`

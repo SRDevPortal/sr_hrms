@@ -58,6 +58,9 @@ class Rules(Document):
         validate_date_range(self.from_date, self.to_date)
         validate_attendance_date(self.employee, self.from_date)
         validate_attendance_date(self.employee, self.to_date)
+        if self.status not in ('Cancelled', 'Rejected'):
+            from sr_hrms.services.short_leave import assert_no_overlap
+            assert_no_overlap(self.employee, self.from_date, self.to_date)
         ensure_period_is_open(self.company, self.from_date, self.to_date)
         if self.status not in ('Cancelled', 'Rejected') and frappe.db.exists('Early Departure Request', {
                 'employee': self.employee, 'attendance_date': ['between', [self.from_date, self.to_date]],

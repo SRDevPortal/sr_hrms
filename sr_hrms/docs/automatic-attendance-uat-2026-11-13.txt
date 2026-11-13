@@ -1,0 +1,85 @@
+AUTOMATIC ATTENDANCE / HR DECISIONS - LOCAL UAT - 13 NOVEMBER 2026
+
+Scope
+Exact working-tree source tested on isolated sr-hro-test.local. Synthetic users,
+punches, leave ledgers, attendance periods and actual salary slips were used.
+This report does not certify the remote test site or Buopso deployment.
+
+Backend results
+249-case regression: 249 passed, zero failures/errors/skips.
+Fresh post-migration batch: 57 run, 56 passed, one payroll-closing error found.
+The closing-context defect was fixed. Focused rerun: 5 passed, including the
+previously failing automatic monthly payroll and a new lock-boundary test.
+Across these runs: 259 distinct test cases, all successful after the fix.
+The reruns overlap; the counts must not be added as distinct tests.
+
+Coverage
+- Legacy Existing flow and HR controls OFF retain existing behavior.
+- Automatic with approval and Fully automatic; pending decisions require review.
+- Full day, half day, absent and short leave from actual punches.
+- Inclusive 90-minute threshold, first two free, monthly reset, 0.25/0.50 charges.
+- Paid/unpaid allocation, rejection option, reservations, cancellation/refunds.
+- Out-of-order sync reconciles date order; repeated sync does not duplicate charges.
+- Refunded balance correctly reallocates to later automatic unpaid short leave.
+- Human approvals/reservations cannot be silently repriced.
+- Grace at both endpoints; excess-only option; actual worked/OT hours preserved.
+- Working-hours versus shift-gap measurement; minimum work requirement.
+- Paired midday gaps, dangling IN, missing/no punches, overnight shifts.
+- Shift-end/window-end finalization, additional delay and extended scheduler.
+- HR preview/save, configured approval/direct approval, reason, stale-preview guard.
+- Manual overrides protected; explicit Return to automatic; cancellation review.
+- Employee/company permissions and forged calculation payload rejection.
+- Closed periods/payroll protected; only the matching internal closing context
+  can process an in-progress closing period. External and wrong-context writes fail.
+- Approved regularization clears the superseded pending punch marker.
+- Daily overview, manual attendance, device sync, regularization and OT regressions.
+- Seven department/team schedules and 49 schedule/date benefit combinations.
+- Monthly 1.5 leave credit, encashment/lapse and next-month balance preservation.
+- Sales Sunday/festival/national premium, no overlap stacking, rotational-off options.
+
+Actual automatic monthly payroll evidence
+Doctor gross: 31,250.00; paid short leave: 0.25 day; unpaid: 0.
+Sales gross: 34,758.06; unpaid short leave: 0.25 day; absent: 0.
+Sales premium: 5,000.00; Sunday/national overlap counted once.
+Cross-employee payslip access denied; submitted payroll blocks reprocessing.
+
+Defects fixed during this implementation/UAT
+- Submitted Attendance required allow_on_submit on workflow-owned custom fields.
+- Incomplete/dangling punches must not be treated as a complete work interval.
+- Changed-evidence review must not be bypassed by retrying the same sync.
+- Corrected early dates must refund/reallocate subsequent automatic paid balances.
+- Reverting mode must not silently approve an unresolved automatic suggestion.
+- Approved regularization must remove the superseded review marker.
+- Period closing must allow its own trusted processor while blocking other writes.
+
+Migration/build
+Local database/files backup succeeded. Full migration succeeded.
+Existing business policy values preserved; 12 employees and 5 salary slips unchanged.
+New automation and HR action switches remained OFF; no policy auto-enabled.
+Static checks: 504 Python files, 131 JSON files, 126 JavaScript files.
+Frontend standalone tests: 23 scripts passed. Exact-source browser bundle built.
+Release wheel: 747 files, no missing required files, no forbidden runtime files.
+
+Browser/cleanup
+Six browser checks passed with zero JavaScript errors or HTTP 500 responses:
+HR short-leave preview/save; actual hours preserved; linked Approved badge;
+cancellation and Return to automatic; policy configuration fields; employee denial.
+The initial browser attempt clicked Review before the framework input update had
+completed. After waiting for normal blur/update, the full interaction passed.
+All tracked synthetic browser records removed (remaining: 0), company scope restored.
+Final baseline: 12 employees, 5 salary slips, 0 short-leave requests; automation,
+new HR controls, short-leave and weekday-premium switches all remain disabled.
+
+Release boundary
+Changes remain local; this work does not push GitLab or deploy a site.
+Target deployment still needs backup, migration, asset build, web/worker restart,
+explicit site policy configuration and a smoke test against its real device feed.
+SMTP/real biometric hardware/live worker delivery are outside this isolated UAT.
+Configuration guide: automatic-attendance-configuration-2026-11-13.txt.
+
+Reproducible test sources
+tests/leave/test_attendance_automation.py
+tests/leave/test_requested_company_policy.py
+Existing tests/attendance, policy/settlement, OT and permission suites.
+Local execution evidence is in tmp/attendance-automation-*.log and *-result.json;
+these temporary artifacts are not required in the deployment package.

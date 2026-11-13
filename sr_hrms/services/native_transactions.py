@@ -70,6 +70,10 @@ def canonical(doc):
             if not doc.holiday_list:
                 from sr_hrms.services.native_leave_ledger import calculation_calendar
                 doc.holiday_list = calculation_calendar(frappe.get_doc('Leave Application',doc.reference_name))
+        if doc.reference_doctype == 'Short Leave Request' and doc.allocation:
+            # Signed allocation adjustments preserve native balances without HRMS
+            # interpreting the fractional request as a full-day Leave Application.
+            doc.transaction_type, doc.transaction_name = 'Leave Allocation', doc.allocation
         doc.is_lwp = frappe.db.get_value('Leave Type', doc.leave_type, 'is_lwp') or 0
     elif dt == 'Leave Policy Assignment':
         doc.effective_from = doc.from_date

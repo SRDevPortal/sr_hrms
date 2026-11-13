@@ -64,6 +64,8 @@ def historical_day_complete(day, shift=None):
 
 
 def display_status(record, checkin, request=None, leave=None, off_day=None, scheduled=True, completed=False):
+    if record and record.get('custom_sr_pending_status'):
+        return 'Needs Review'
     # Rest-day classification stays on Attendance for benefits/payroll. This
     # dashboard reports presence separately when there is evidence of work.
     if record and record.attendance_status in {"Weekly Off", "Holiday HRO"}:
@@ -129,7 +131,7 @@ def get_attendance(company=None, date=None):
     scoped = {"company": company} if company else {}
     records = {r.employee: r for r in employee_gateway.get_all("Attendance",
         filters=dict(scoped, attendance_date=day),
-        fields=["name", "employee", "attendance_status", "source", "processing_status", "working_hours", "shift_type", "regularization_request", "manual_in_time", "manual_out_time"])}
+        fields=["name", "employee", "attendance_status", "source", "processing_status", "working_hours", "shift_type", "regularization_request", "manual_in_time", "manual_out_time", "custom_sr_pending_status"])}
     punches = employee_gateway.get_all("Employee Checkin", filters=dict(scoped,
         time=["between", [str(day), str(add_days(day, 1))]]),
         fields=["employee", "time", "log_type"], order_by="time asc")

@@ -61,6 +61,9 @@ def get_rows(date):
     employees = employee_gateway.get_all("Employee HRO", filters={"company": company, "current_company_joining_date": ["<=", day]},
         fields=["name", "last_working_date", "status"], order_by="full_name asc")
     rows = []
+    short_map = {r.employee:r for r in frappe.get_all('Short Leave Request', filters={
+        'company':company, 'attendance_date':day, 'status':['in',['Pending Approval','Approved']]},
+        fields=['name','employee','status'])}
     for employee in employees:
         if employee.last_working_date and getdate(employee.last_working_date) < day: continue
         if employee.status not in ("Active", "On Leave", "Exited"): continue
@@ -76,7 +79,20 @@ def get_rows(date):
         effective_in, effective_out, time_source = effective_times(record, ins[0] if ins else None, outs[-1] if outs else None, correction)
         off_day = "Holiday HRO" if schedule and _is_holiday(schedule.holiday_list, day) else "Weekly Off" if pattern and not pattern.is_working_day else None
         presence = display_status(record, ins[0] if ins else outs[-1] if outs else None, _approved_attendance_request(employee.name, day), _approved_leave(employee.name, day), off_day, bool(pattern), historical_day_complete(day, shift))
+        from sr_hrms.api.attendance_decisions import controls
+        decision_policy, actions = controls(company, day, employee.name)
+        decision = employee_gateway.get_value('Attendance', record.name,
+            ['custom_sr_pending_status', 'custom_sr_short_leave_request'], as_dict=True) if record else None
+        short_name = decision.custom_sr_short_leave_request if decision else None
+        short_status = frappe.db.get_value('Short Leave Request', short_name, 'status') if short_name else None
+        if not short_name and employee.name in short_map:
+            short_name, short_status = short_map[employee.name].name, short_map[employee.name].status
+        if decision and decision.custom_sr_pending_status:
+            presence = 'Needs Review'
         rows.append(dict(employee=employee.name, employee_name=person.full_name, employee_code=person.employee_code,
+            policy_actions=actions, controlled=bool(decision_policy and decision_policy.get('attendance_hr_controls')),
+            suggested_status=decision.custom_sr_pending_status if decision else None,
+            short_leave_request=short_name, short_leave_status=short_status,
             department=employee_gateway.get_value("Department",person.department,"department_name") if person.department else "Unassigned",
             shift=shift.shift_name if shift else "Not assigned", status=record.attendance_status if record else "Not marked",
             modified=str(record.modified) if record else None, blocked=blocked,
@@ -100,6 +116,12 @@ def prepare(company, day, change):
     reason = (change.get('reason') or '').strip()
     if not reason: frappe.throw(_("A reason is required for manual attendance."))
     status = change.get('status')
+    from sr_hrms.api.attendance_decisions import controls
+    decision_policy, actions = controls(company, day, person.name)
+    if decision_policy and decision_policy.get('attendance_hr_controls'):
+        if status not in actions: frappe.throw(_('This HR attendance action is disabled by policy.'))
+        from sr_hrms.services.attendance.automation import financial_lock
+        financial_lock(person.name, day)
     if status not in ('Present','Absent','Half Day','Calculate from times'):
         frappe.throw(_("Choose Present, Absent, Half Day or Calculate from times."))
     first, last = change.get('manual_in'), change.get('manual_out')
@@ -132,7 +154,11 @@ def prepare(company, day, change):
         if not first or not shift: frappe.throw(_("Manual times and an assigned shift are required to calculate attendance."))
         policy=employee_gateway.get_doc('Attendance Policy',shift.attendance_policy)
         from sr_hrms.services.attendance.thresholds import classify_hours, REVIEW_REASON
-        status, review = classify_hours(policy, hours*3600, pattern.expected_working_hours,
+        from sr_hrms.services.attendance.processor import _shift_window
+        from sr_hrms.services.attendance.grace import endpoint_credits
+        shift_start, shift_end = _shift_window(day, shift)[:2]
+        grace = sum(endpoint_credits(policy, shift_start, shift_end, first, last))
+        status, review = classify_hours(policy, hours*3600 + grace, pattern.expected_working_hours,
             off_day=bool(_is_holiday(schedule.holiday_list, day) or not pattern.is_working_day))
         if review:
             frappe.throw(_(REVIEW_REASON + ' Select the reviewed Present, Half Day or Absent status and record the reason.'))
@@ -198,6 +224,10 @@ def review_changes(date, changes, save=0):
     if not int(save): return dict(preview=[p[2] for p in prepared], errors=[])
     for doc,values,preview in prepared:
         doc.update(values)
-        doc.save(ignore_permissions=True)
+        if doc.get('custom_sr_pending_status'):
+            doc.custom_sr_pending_status = ''
+        from sr_hrms.services.attendance.automation import writing
+        with writing():
+            doc.save(ignore_permissions=True)
         doc.add_comment('Info',escape_html('HR HRO attendance change: '+json.dumps(preview,default=str)))
     return dict(saved=len(prepared), errors=[])

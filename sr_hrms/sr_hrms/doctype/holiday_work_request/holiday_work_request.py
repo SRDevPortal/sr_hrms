@@ -177,7 +177,7 @@ class HolidayWorkRequest(Document):
     def _validate_work_eligibility(self):
         # Current read after the employee lock: a prior transaction snapshot
         # must not approve evidence which a competing correction invalidated.
-        rows = frappe.db.sql('''SELECT name, attendance_status, processing_status,
+        rows = frappe.db.sql('''SELECT name, attendance_date, attendance_status, processing_status,
             working_hours, shift_type, in_time, out_time, manual_in_time,
             manual_out_time, first_checkin, last_checkout FROM `tabAttendance`
             WHERE employee=%s AND company=%s AND attendance_date=%s FOR UPDATE''',
@@ -210,16 +210,20 @@ class HolidayWorkRequest(Document):
             eligible = 1
         else:
             special = version and str(self.work_date) in [d.strip() for d in (version.special_dates or "").splitlines()]
+            from sr_hrms.services.optional_work_policies import premium_day
+            special = special or premium_day(version, self.work_date)
             if (not attendance or (attendance.attendance_status not in {"Weekly Off", "Holiday HRO"} and not special)
                     or attendance.processing_status not in {"Processed", "Locked", "Manual Override"}
                     or flt(attendance.working_hours) <= 0 or not attendance.shift_type):
                 frappe.throw(_("Comp-off requires processed weekly-off or holiday attendance with worked hours and a shift."))
             policy_name = employee_gateway.get_value("Shift Type", attendance.shift_type, "attendance_policy")
             policy = employee_gateway.get_doc("Attendance Policy", policy_name)
-            hours = flt(attendance.working_hours)
+            from sr_hrms.services.attendance.grace import benefit_hours
+            hours = benefit_hours(attendance)
             from sr_hrms.services.hr_policy import benefit_thresholds
             from sr_hrms.services.holiday_benefits import work_event
-            full, half = benefit_thresholds(version, work_event(self.employee, self.company, self.work_date), policy)
+            from sr_hrms.services.holiday_benefits import work_benefit_thresholds
+            full, half = work_benefit_thresholds(version, self.employee, self.company, self.work_date, policy)
             eligible = (1 if hours >= flt(full) > 0 else 0.5 if hours >= flt(half) > 0 else 0)
         # A plain SELECT can reuse a snapshot established before the Employee HRO
         # lock was acquired. Use a current/locking read so a waiting approval

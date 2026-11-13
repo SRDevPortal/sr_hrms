@@ -22,7 +22,7 @@ frappe.pages['mark-attendance'].on_page_load = function(wrapper) {
   dateBar.find('.ma-previous').on('click',()=>chooseDate(frappe.datetime.add_days(date,-1)));
   dateBar.find('.ma-today').on('click',()=>chooseDate(frappe.datetime.get_today()));
   function updateCount(){
-    body.find('.ma-count').text(`${changes.size} unsaved changes / ${selected.size} employees selected`);
+    body.find('.ma-count').text(`${changes.size} unsaved changes / ${selected.size} employees selected${rows.some(r=>r.suggested_status)?" / "+rows.filter(r=>r.suggested_status).length+" need review":""}`);
     for(const status of ['Present','Half Day','Absent','Not marked']) body.find(`[data-summary="${status}"]`).text(rows.filter(r=>((r.display_status==='Not Yet Checked In'?'Not marked':r.display_status)||r.status)===status).length);
     body.find('.ma-save-all').prop('disabled',!changes.size);
     page.btn_primary.prop('disabled', !changes.size || loading);
@@ -42,13 +42,22 @@ frappe.pages['mark-attendance'].on_page_load = function(wrapper) {
     body.find('.ma-bulk-panel').prepend('<div class="ma-bulk-title"><strong>Common attendance &amp; timings</strong><small>Applies to selected employees, then opens one review of all unsaved changes. Save the whole batch together.</small></div>');
     function statusButtons(select){
       const group=$('<div class="ma-status-buttons" role="group" aria-label="Choose attendance status"></div>');
-      ['Present','Half Day','Absent'].forEach(status=>{
+      ['Present','Half Day','Absent'].filter(status=>select.find('option').toArray().some(o=>o.value===status)).forEach(status=>{
         $('<button type="button" class="ma-status-choice"></button>').text(status).attr('data-status',status).prop('disabled',select.prop('disabled')).appendTo(group).on('click',()=>select.val(status).trigger('change'));
       });
       select.before(group);
       const sync=()=>group.find('button').each(function(){const active=$(this).attr('data-status')===select.val();$(this).toggleClass('is-active',active).attr('aria-pressed',String(active));});
       select.on('change',sync);sync();
     }
+    body.find('tbody tr').each(function(){
+      const tr=$(this),r=rows[tr.data('index')];
+      if(r.controlled)tr.find('.ma-status option').each(function(){if(this.value&&!r.policy_actions.includes(this.value))$(this).remove();});
+      const statusCell=tr.children().eq(3);
+      if(r.suggested_status)$('<small></small>').text('Needs review: '+r.suggested_status).appendTo(statusCell);
+      if(r.short_leave_request)$('<a></a>').attr('href','/app/short-leave-request/'+encodeURIComponent(r.short_leave_request)).text('Short Leave: '+(r.short_leave_status||'Review')).appendTo(statusCell);
+      const actions=(r.policy_actions||[]).filter(a=>['Short Leave','Approve suggestion','Return to automatic'].includes(a));
+      if(actions.length&&!r.blocked)$('<button type="button" class="btn btn-default btn-sm">Policy action</button>').appendTo(tr.children().last()).on('click',()=>policyAction(r,actions));
+    });
     body.find('.ma-status,.ma-bulk-status').each(function(){statusButtons($(this));});
     body.find('.ma-status').attr('title','Choose a status, calculate from manual times, or undo with No change');
 
@@ -66,6 +75,25 @@ frappe.pages['mark-attendance'].on_page_load = function(wrapper) {
       body.find('tbody tr').each(function(){const tr=$(this),r=rows[tr.data('index')];if(!selected.has(r.employee)||r.blocked)return;if(start&&end){tr.find('.ma-in').val(start);tr.find('.ma-out').val(end);tr.find('.ma-break').val(body.find('.ma-bulk-break').val());}else if(status==='Absent'){tr.find('.ma-in,.ma-out').val('');tr.find('.ma-break').val(0);}tr.find('.ma-status').val(body.find('.ma-bulk-status').val()).trigger('change');tr.find('.ma-reason').val(reason);capture(tr);});
       review();
     });updateCount();
+  }
+  function policyAction(row,actions){
+    const dialog=new frappe.ui.Dialog({title:'Attendance policy action',fields:[
+      {fieldname:'action',label:'Action',fieldtype:'Select',options:actions.join('\n'),reqd:1},
+      {fieldname:'absence_type',label:'Absence type',fieldtype:'Select',options:'Early Departure\nLate Arrival\nOther shortage',default:'Other shortage',depends_on:'eval:doc.action==="Short Leave"'},
+      {fieldname:'minutes',label:'Short leave minutes',fieldtype:'Float',depends_on:'eval:doc.action==="Short Leave"'},
+      {fieldname:'reason',label:'Reason',fieldtype:'Small Text',reqd:1},
+      {fieldname:'preview',fieldtype:'HTML'}],primary_action_label:'Review',primary_action:async()=>{
+        const values=dialog.get_values();if(!values)return;
+        const args={employee:row.employee,date,modified:row.modified,...values};
+        const {message:preview}=await frappe.call({method:'sr_hrms.api.attendance_decisions.review',args});
+        const text=preview.action==='Short Leave'?`${preview.minutes} minutes; ${preview.grace_exempt?'Covered by grace; ':''}${preview.deduction_days} day deduction (${preview.paid_days} paid leave / ${preview.unpaid_days} unpaid); ${preview.approval}`:`${preview.action}: ${preview.suggested||'Recalculate from recorded punches'}`;
+        dialog.fields_dict.preview.$wrapper.text(text);
+        frappe.confirm(esc(text),async()=>{
+          dialog.get_primary_btn().prop('disabled',true);
+          try{await frappe.call({method:'sr_hrms.api.attendance_decisions.review',args:{...args,save:1,quote:preview.quote}});dialog.hide();await load();}
+          finally{dialog.get_primary_btn().prop('disabled',false);}
+        });
+      }});dialog.show();
   }
   function filter(){const q=body.find('.ma-search').val().toLowerCase(),dept=body.find('.ma-dept').val();body.find('tbody tr').each(function(){const r=rows[$(this).data('index')];$(this).toggle((!dept||r.department===dept)&&`${r.employee_name} ${r.employee_code}`.toLowerCase().includes(q));});body.find('.ma-empty').prop('hidden',body.find('tbody tr:visible').length>0);body.find('.ma-select-all').prop('checked',false);}
   function capture(tr){const r=rows[tr.data('index')],status=tr.find('.ma-status').val();if(status){changes.set(r.employee,{employee:r.employee,modified:r.modified,status,...attendanceTimes(date,tr.find('.ma-in').val(),tr.find('.ma-out').val()),break_minutes:tr.find('.ma-break').val(),reason:tr.find('.ma-reason').val()});}else changes.delete(r.employee);tr.toggleClass('ma-changed',Boolean(status));tr.find('.ma-error').text('');updateCount();}

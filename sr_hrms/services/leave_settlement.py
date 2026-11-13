@@ -83,6 +83,10 @@ def close_month(albranch, month):
     if employee_gateway.exists("Leave Application", {"employee": allocation.employee, "leave_type": allocation.leave_type,
             "status": "Pending Approval", "from_date": ["<=", end], "to_date": [">=", start]}):
         frappe.throw("Resolve pending leave requests before closing this month.")
+    from sr_hrms.services.short_leave import active_rows
+    short_rows = active_rows(allocation.employee, allocation.from_date, end, ('Pending Approval', 'Approved'))
+    if any(r.leave_type == allocation.leave_type and frappe.db.get_value('Short Leave Request', r.name, 'status') == 'Pending Approval' for r in short_rows):
+        frappe.throw('Resolve pending short-leave requests before settling this month.')
     entries = employee_gateway.get_all("Leave Ledger Entry", filters={"allocation": allocation.name, "posting_date": ["<=", end]},
         fields=["posting_date", "leaves", "transaction_category"])
     applications = employee_gateway.get_all("Leave Application", filters={"employee": allocation.employee,
@@ -90,14 +94,22 @@ def close_month(albranch, month):
         "from_date": ["<=", end], "to_date": [">=", allocation.from_date]}, fields=["chargeable_dates"])
     consumed = sum(flt(amount) for app in applications for day, amount in json.loads(app.chargeable_dates or "{}").items() if start <= getdate(day) <= end)
     consumed_before = sum(flt(amount) for app in applications for day, amount in json.loads(app.chargeable_dates or "{}").items() if getdate(allocation.from_date) <= getdate(day) < start)
+    for row in short_rows:
+        if row.leave_type == allocation.leave_type:
+            if getdate(row.attendance_date) >= start: consumed += flt(row.paid_days)
+            else: consumed_before += flt(row.paid_days)
     # Leave is reported by the actual chargeable day, rather than the approval timestamp.
     entries = [r for r in entries if r.transaction_category not in ("Application", "Cancellation")]
     opening = sum(flt(r.leaves) for r in entries if getdate(r.posting_date) < start) - consumed_before
     earned = sum(flt(r.leaves) for r in entries if getdate(r.posting_date) >= start and r.leaves > 0)
     used = consumed - sum(flt(r.leaves) for r in entries if getdate(r.posting_date) >= start and r.leaves < 0)
+    # Accrual through the next day can post next month's opening credit. Only
+    # balance earned by this month's end belongs to this settlement. Also cap
+    # by today's spendable balance so later approved usage cannot be spent twice.
+    settlement_balance = min(max(0, opening + earned - used), max(0, flt(allocation.balance_leaves)))
     credits = sum(flt(r.credited_days) for r in employee_gateway.get_all("Leave Accrual", filters={"allocation": allocation.name,
         "posting_date": ["between", [start, end]]}, fields=["credited_days"]))
-    encashed = min(max(credits - consumed, 0), max(flt(allocation.balance_leaves), 0)) if policy.unused_leave_policy == "Monthly Encashment" and rule.encashable else 0
+    encashed = min(max(credits - consumed, 0), settlement_balance) if policy.unused_leave_policy == "Monthly Encashment" and rule.encashable else 0
     if (policy.unused_leave_policy == "Year-end Encashment"
             and getdate(allocation.to_date) == end and rule.encashable):
         encashed = max(flt(allocation.balance_leaves), 0)
@@ -113,7 +125,7 @@ def close_month(albranch, month):
     balance_after_encashment = flt(allocation.balance_leaves) - encashed
     if policy.unused_leave_policy == 'Monthly Lapse':
         from sr_hrms.services.policy_math import lapse_amount
-        expired = float(lapse_amount(balance_after_encashment, credits, consumed,
+        expired = float(lapse_amount(max(0, settlement_balance - encashed), credits, consumed,
                                     policy.get('monthly_lapse_scope') or 'All Remaining Balance'))
     if getdate(allocation.to_date) == end:
         if rule.carry_forward and policy.unused_leave_policy not in ('Monthly Lapse', 'Period-end Lapse') and not (policy.unused_leave_policy == "Year-end Encashment" and rule.encashable):

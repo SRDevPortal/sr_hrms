@@ -33,6 +33,19 @@ class Rules(Document):
         self._validate_checkins()
         self._validate_duplicate()
         old = self.get_doc_before_save()
+        from sr_hrms.services.short_leave import calculation_write
+        fields = ('custom_sr_pending_status', 'custom_sr_auto_fingerprint', 'custom_sr_short_leave_request')
+        if not calculation_write.get():
+            if any((self.get(f) or None) != ((old.get(f) if old else None) or None) for f in fields):
+                frappe.throw(_('Attendance automation fields are managed by the attendance workflow.'))
+        if self.source == 'Manual' or self.processing_status == 'Manual Override':
+            from sr_hrms.services.short_leave import assert_no_overlap
+            linked = self.get('custom_sr_short_leave_request')
+            trusted_hr = linked and frappe.db.exists('Short Leave Request', {'name': linked,
+                'employee': self.employee, 'attendance_date': self.attendance_date,
+                'calculation_origin': 'HR', 'status': 'Approved'})
+            if not (trusted_hr and calculation_write.get()):
+                assert_no_overlap(self.employee, self.attendance_date, self.attendance_date)
         if old and getdate(old.attendance_date) != getdate(self.attendance_date):
             ensure_period_is_open(old.company, old.attendance_date)
         protected = ('attendance_date', 'company', 'working_hours', 'attendance_status',
@@ -81,6 +94,8 @@ class Rules(Document):
         if not can_manage_operational_document(self):
             frappe.throw(_("Attendance records cannot be deleted."), frappe.PermissionError)
         frappe.get_doc('Employee', self.employee, for_update=True)
+        from sr_hrms.services.short_leave import assert_no_overlap
+        assert_no_overlap(self.employee, self.attendance_date, self.attendance_date)
         if self._approved_benefit(self.attendance_date):
             frappe.throw(_('Reverse the approved holiday-work benefit before deleting attendance.'))
 

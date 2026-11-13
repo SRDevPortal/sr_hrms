@@ -1,0 +1,90 @@
+OPTIONAL AUTOMATIC ATTENDANCE AND HR DECISIONS
+
+Compatibility
+Attendance Mode defaults to Existing flow. Configurable HR Attendance Actions
+defaults OFF. Installation adds schema only; it does not enable a policy, change
+assignments, rewrite historical attendance or activate anything on Buopso.
+Each site's database owns its configuration. Use separate effective-dated HR
+policies/assignments for employee groups requiring different behavior.
+
+Modes
+Existing flow: existing punch calculation and manual attendance remain unchanged.
+Automatic with approval: completed working-day classifications await HR review;
+short leave uses the configured short-leave approver. Pending decisions block
+payroll/attendance closing. HR approves other suggestions from Mark Attendance.
+Fully automatic: completed working-day classifications and eligible short-leave
+deductions post automatically. Invalid/ambiguous evidence still requires review.
+Approved regularization, regular leave, holiday and weekly-off workflows retain
+their existing priority. The new short-leave classifier runs on working days.
+
+Automatic short leave
+Enable Automatically Classify Short Leave and the existing Short Leave option.
+Configure allowance count, duration threshold, maximum duration, short/long
+deduction fractions, long-request allowance counting, insufficient balance and
+approval route using the existing short-leave controls.
+Configure full/half-day thresholds, exact duration/rounding, grace and pairing on
+the shift's Attendance Policy; configure expected hours on its Work Schedule.
+The assigned shift and schedule should have consistent full-day requirements.
+
+Shortage Measurement:
+- Working hours: measure the shortfall against scheduled expected work. Meeting
+  the configured Present threshold does not generate short leave.
+- Shift gaps: late arrival/early exit can be charged even when extra work makes
+  up the total hours. This is an explicit alternative, not the default.
+Outside-Grace Shortage:
+- Whole gap: a gap beyond its grace limit counts in full.
+- Excess beyond grace: deduct endpoint grace from the measured shortage.
+Grace waiver requires the existing opt-in Attendance Policy grace-hours switch.
+Include Paired Midday Gaps requires Allow Midday Absence and paired punch tracking;
+choose Every Valid IN / OUT Pair on the Attendance Policy. Unaccounted midday
+gaps are not silently excused. Minimum Worked Hours for Short Leave can exclude
+very short attendance from short-leave eligibility.
+
+Timing and missing evidence
+Completed pairs finalize at configured Shift end or Punch window end. Additional
+Finalization Wait is configurable, including overnight shifts. Incomplete pairs
+still wait through the shift punch window. Scheduler coverage extends for longer
+waits only for employees with an enabled automatic mode.
+Incomplete Punch Pair and No Punches each offer Needs Review or Absent. Dangling
+paired IN entries are incomplete evidence. Future punches remain exceptions.
+Changed Punch Evidence can recalculate open days or require HR review. Repeated
+processing cannot bypass a pending changed-evidence review.
+
+Allowance order, correction and financial protection
+Automatic monthly allowances use attendance-date order, not device sync order.
+Late earlier dates reprice only eligible automatic records; affected paid/unpaid
+ledger entries are reversed/reapplied under the employee lock. Replays do not
+create duplicate charges. New calendar months have independent allowances.
+Human decisions/reservations and reviewed approvals are not silently repriced.
+If a late record would displace their allowance, attendance requires HR review.
+Closed periods, settled leave months and covering payroll protect financial
+history. Withdraw/reverse the relevant workflow before changing it.
+Already approved holiday/weekday work benefits also retain their existing
+reversal requirement before the underlying attendance can be changed.
+Corrected full-shift evidence cancels obsolete automatic short leave and restores
+its paid balance once. A rejected/cancelled evidence snapshot is not resurrected
+by retries. Explicit Return to automatic permits a deliberate recalculation.
+
+HR controls in Mark Attendance
+Enable Configurable HR Attendance Actions and select allowed actions, one per line:
+Present, Half Day, Absent, Calculate from times, Short Leave, Approve suggestion,
+Return to automatic. Server validation enforces the selection, not just the UI.
+The Policy action button opens a reasoned preview. Short Leave takes duration and
+absence type and shows grace, free allowance, paid and unpaid deduction before save.
+HR Short Leave Approval offers Configured approver or opt-in HR direct approval.
+Direct short-leave self-approval still respects the self-approval setting.
+Missing punch correction uses Calculate from times or existing regularization.
+HR short-leave marking never invents device punches or actual worked/OT hours.
+Approved HR overrides are not overwritten by automatic processing. Cancel/reverse
+any linked short leave before Return to automatic. Cancellation requires review
+of the remaining attendance; it does not silently mark the employee fully present.
+Changed previews and stale attendance are rejected; HR must review current values.
+Resolve pending decisions before changing modes. Switching back to Existing flow
+does not silently approve a pending decision; HR must explicitly resolve it.
+Attendance displays Needs Review and a linked Short Leave status for visibility.
+
+Rollout
+Back up, deploy, migrate, build assets and restart web/workers. Review policy
+choices on the target site and assign an effective-dated version. Start with
+Automatic with approval and sample payroll acceptance, then enable fully automatic
+posting where the business wants it. No site is enabled by this code change.

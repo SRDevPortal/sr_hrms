@@ -1341,6 +1341,9 @@ def _attendance_map(employee, start_date, end_date):
 
 
 def _leave_map(employee, start_date, end_date):
+    if frappe.db.exists('Short Leave Request', {'employee': employee, 'status': 'Pending Approval',
+            'attendance_date': ['between', [start_date, end_date]]}):
+        frappe.throw('Review pending short leave before generating payroll.')
     rows = employee_gateway.get_all(
         "Leave Application",
         filters={
@@ -1374,4 +1377,10 @@ def _leave_map(employee, start_date, end_date):
                 leave_map[key].paid += fraction
             if row.use_comp_off:
                 leave_map[key].comp_off += fraction
+    from sr_hrms.services.short_leave import active_rows
+    for row in active_rows(employee, start_date, end_date):
+        key = str(row.attendance_date)
+        if key in leave_map:
+            frappe.throw('Overlapping approved leave and short leave require review.')
+        leave_map[key] = frappe._dict(paid=flt(row.paid_days), lwp=flt(row.unpaid_days), comp_off=0)
     return leave_map

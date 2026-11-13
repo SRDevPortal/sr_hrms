@@ -39,7 +39,8 @@ def eligible_off_day(employee, company, day, policy=None):
     special = policy and str(getdate(day)) in {
         value.strip() for value in (policy.special_dates or "").splitlines() if value.strip()
     }
-    return bool(special or (holiday and (not policy or policy.eligible_holidays))
+    from sr_hrms.services.optional_work_policies import premium_day
+    return bool(special or premium_day(policy, day) or (holiday and (not policy or policy.eligible_holidays))
                 or (weekly_off and (not policy or policy.eligible_weekly_offs)))
 
 
@@ -76,10 +77,10 @@ def sync_attendance_benefit(attendance):
         return
     if policy and not policy.allow_hr_direct and not has_work_evidence(attendance):
         return
-    hours = flt(attendance.working_hours)
+    from sr_hrms.services.attendance.grace import benefit_hours
+    hours = benefit_hours(attendance)
     if policy:
-        from sr_hrms.services.hr_policy import benefit_thresholds
-        full, half = benefit_thresholds(policy, work_event(attendance.employee, attendance.company, attendance.attendance_date))
+        full, half = work_benefit_thresholds(policy, attendance.employee, attendance.company, attendance.attendance_date)
         policy_evidence = policy.name
     else:
         # Enabling automation today must also handle pre-policy attendance.
@@ -167,8 +168,37 @@ def resolved_benefit(company, attendance_status, work_date=None, employee=None):
     employment = employee_gateway.get_value('Employee HRO', employee, 'employment_type') if employee else None
     fallback = (employee_gateway.get_value('Company', company, 'off_day_work_benefit') or BENEFITS[0]) if not policy else BENEFITS[0]
     result = compensation_rule(policy, event, employment, fallback)
+    from sr_hrms.services.optional_work_policies import premium_day
+    if premium_day(policy, work_date or today()):
+        # Resolve a single benefit, without changing the day's roster identity.
+        calendar_eligible = ((event == 'Holiday' and policy.eligible_holidays) or
+                             (event == 'Weekly Off' and policy.eligible_weekly_offs))
+        take_premium = not calendar_eligible or policy.premium_overlap == 'Weekday Premium First'
+        if calendar_eligible and policy.premium_overlap == 'Highest Pay Only':
+            from sr_hrms.services.hr_policy import benefit_thresholds
+            attendance_name = employee_gateway.get_value('Attendance', {'employee': employee,
+                'attendance_date': work_date or today()}, 'name')
+            from sr_hrms.services.attendance.grace import benefit_hours
+            hours = benefit_hours(employee_gateway.get_doc('Attendance', attendance_name)) if attendance_name else None
+            def fraction(full, half):
+                return 1 if hours is None or flt(hours) >= full else .5 if flt(hours) >= half else 0
+            premium_days = fraction(flt(policy.premium_full_hours), flt(policy.premium_half_hours))
+            calendar_days = fraction(*benefit_thresholds(policy, event))
+            take_premium = result.benefit == 'No benefit' or (result.benefit == 'Double pay' and
+                premium_days * (flt(policy.premium_multiplier) - result.ordinary_pay_included) >
+                calendar_days * (result.multiplier - result.ordinary_pay_included))
+        if take_premium:
+            result.update(benefit='Double pay', multiplier=flt(policy.premium_multiplier), premium_selected=True)
     result.update(event=event, employment_type=employment)
     return result
+
+
+def work_benefit_thresholds(policy, employee, company, day, attendance_policy=None):
+    rule = resolved_benefit(company, None, day, employee)
+    if rule.get('premium_selected'):
+        return flt(policy.premium_full_hours), flt(policy.premium_half_hours)
+    from sr_hrms.services.hr_policy import benefit_thresholds
+    return benefit_thresholds(policy, work_event(employee, company, day), attendance_policy)
 
 
 def benefit_for(company, attendance_status, work_date=None, employee=None):

@@ -15,11 +15,13 @@ def employee_user(employee):
 
 
 def lock_day(employee, company, day):
+    from sr_hrms.services.attendance.rules import _period_processing_context
     employee_gateway.get_doc('Employee HRO', employee, for_update=True)
     periods = frappe.db.sql('''SELECT name, status, close_requested FROM `tabAttendance Period` WHERE company=%s
         AND from_date<=%s AND to_date>=%s FOR UPDATE''', (company, day, day))
     for name, status, closing in periods:
-        if status == 'Closed' or (status == 'Processing' and closing):
+        if status == 'Closed' or (status == 'Processing' and closing
+                and _period_processing_context.get() != name):
             frappe.throw(f'Attendance period {name} is closed or being closed.')
     ensure_period_is_open(company, day)
 
@@ -177,6 +179,8 @@ class EarlyDepartureRequest(PolicyRequest):
         return route
 
     def check_eligibility(self, rules):
+        from sr_hrms.services.short_leave import assert_no_overlap
+        assert_no_overlap(self.employee, self.attendance_date, self.attendance_date)
         from sr_hrms.services.attendance.processor import _effective_assignment, _schedule_day
         from sr_hrms.services.schedule_exceptions import effective_day
         from sr_hrms.services.holiday_benefits import work_event
@@ -312,7 +316,7 @@ def request_permission(doc, user=None, ptype=None, **kwargs):
 def request_query(user=None, doctype=None):
     user = user or frappe.session.user
     from sr_hrms.access.policies import get_user_company
-    if doctype not in ('Early Departure Request', 'Overtime Approval'):
+    if doctype not in ('Early Departure Request', 'Overtime Approval', 'Short Leave Request'):
         return '1=0'
     table = f'`tab{doctype}`'
     if user == 'Administrator':

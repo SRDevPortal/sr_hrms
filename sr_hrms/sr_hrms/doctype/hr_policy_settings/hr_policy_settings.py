@@ -2,7 +2,7 @@ import json
 import math
 import frappe
 from frappe.model.document import Document
-from frappe.utils import getdate, today, now_datetime, flt
+from frappe.utils import getdate, today, now_datetime, flt, cint
 from sr_hrms.single_company import require_hr_settings, resolve_company
 
 
@@ -61,7 +61,7 @@ class HRPolicySettings(Document):
         validate_options(self)
 
     @frappe.whitelist(methods=["POST"])
-    def activate_policy(self):
+    def activate_policy(self, initial_setup=0):
         require_hr_settings()
         self.reload()
         self.company = resolve_company(self.company)
@@ -69,7 +69,7 @@ class HRPolicySettings(Document):
         frappe.get_doc("Company", self.company, for_update=True)
         if self.status != "Draft": frappe.throw("Only Draft policies can be activated.")
         day = getdate(self.effective_from)
-        if day < getdate(today()):
+        if day < getdate(today()) and not (cint(initial_setup) and self.get('assignment_only') and day.day == 1):
             frappe.throw("Retroactive policy changes are not allowed.")
         if not self.get('assignment_only') and frappe.db.sql("SELECT name FROM `tabHR Policy Settings` WHERE company=%s AND effective_from=%s AND status='Active' AND assignment_only=0 FOR UPDATE", (self.company, day)):
             frappe.throw("An active policy already exists for this effective date.")

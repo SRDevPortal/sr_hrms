@@ -777,6 +777,11 @@ def employee_statutory_override(rule, assignment, context, settings):
     else:
         return None
 
+    if override.get('type') == 'PF' and override.get('method') == 'Company Rule':
+        monthly = max(monthly, flt(rule.get('minimum_amount')))
+        if rule.get('maximum_amount'):
+            monthly = min(monthly, flt(rule.maximum_amount))
+        detail += f'; configured contribution limits applied: {monthly}'
     if rule.proration_method == "Attendance":
         factor = flt(context.salary_proration_factor)
     elif rule.proration_method == "Calendar":

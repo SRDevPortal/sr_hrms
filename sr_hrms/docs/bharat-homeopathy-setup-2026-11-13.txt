@@ -1,0 +1,83 @@
+Bharat Homeopathy setup - 13 November 2026
+
+Target: https://dev-sr.butest.tech
+Requested effective date: 1 November 2026 (supersedes 1 October).
+
+SAVED ON SITE
+Company display name is Bharat Homeopathy. The internal company identifier and
+registered legal-name field were not renamed.
+Seven assignment-only HR policy definitions: Doctors, HR, OPD, Exceptional,
+Marketing Paid, Marketing Organic, Sales. All remain Draft pending deployment
+of guarded initial setup support. No company-wide HR policy was activated.
+Monthly leave, short-leave, grace, schedule, holiday/weekly-off and salary
+rules are configuration records, not company names hardcoded in calculations.
+
+Test employee mapping (standard Employee records, no employee login invitations):
+HR-EMP-00003 Doctors; HR-EMP-00004 HR; HR-EMP-00005 OPD;
+HR-EMP-00006 Exceptional; HR-EMP-00007 Marketing Paid;
+HR-EMP-00008 Marketing Organic; HR-EMP-00009 Sales.
+Each has a leave-policy assignment, work-schedule assignment, salary assignment
+and a Draft HR-policy assignment. Sales has a synthetic two-week Tuesday /
+Wednesday off cycle, solely for UAT; this is not an approved real staff roster.
+Separate UAT-only schedule copies link a synthetic calendar (4 November festival,
+8 November Sunday/holiday overlap). Production schedule templates have no guessed
+festival dates; this calendar is assigned only to the seven synthetic employees.
+
+Employee preservation readback: 586 original employees, 593 after creation.
+All 586 original records matched the captured name, department, designation,
+status, joining date, company and user linkage fields. No original employee,
+attendance or payroll record was intentionally deleted or rewritten.
+Readback comparison is not a full database backup or all-field equality check.
+
+Salary structures follow the user's CTC/net preservation decision:
+Variant       Monthly CTC   Gross    Employer contributions   Expected net
+PF + ESI      20,000        17,550   2,450                    15,600
+PF only       20,000        18,200   1,800                    16,400
+ESI only      20,000        19,350     650                    19,200
+Neither       25,000        25,000       0                    25,000
+Source: supplied Salary Annexure.xlsx. Employer amounts are separate from
+employee deductions. Remote assignment CTC-to-gross reconciliation passed
+for all seven test employees. These are not issued remote monthly payslips.
+
+CODE CHANGES
+Explicit initial_setup=1 is accepted only for assignment-only policy publishing
+and guarded employee assignment activation. Normal past-date rejection remains.
+The affected month must begin on day 1. Closed/closing attendance periods and
+existing affected attendance, punch, payroll, leave, benefit and adjustment
+history reject initial backdating. Company-wide retrospective publishing is
+still rejected. Successful initial assignment activation records an audit comment.
+Configured Company Rule PF min/max amounts apply before attendance proration;
+uncapped defaults and explicit employee override methods retain their behavior.
+
+LOCAL VALIDATION
+46 regression tests passed, zero skipped/errors/failures, on sr-hro-test.local
+using the current working-tree source and rolled-back synthetic fixtures.
+Covered initial setup guards, configured and default PF, policy group isolation,
+department schedules, rotational offs, holiday overlap, monthly leave settlement,
+automatic short-leave-to-payroll calculations, and exact grace boundaries.
+Python compilation and git diff whitespace checks passed.
+One additional payroll integration test generated four actual synthetic salary
+slips and matched each variant's gross, net, employer contribution and total CTC
+to the table above. Final total: 47 passing tests. This payroll test runs locally;
+it does not issue payslips or close the remote site's November attendance period.
+
+DEPLOYMENT / COMPLETION GATES
+The remote server still rejects 1 November activation with HTTP 417:
+"Retroactive policy changes are not allowed."
+Deploy the reviewed backend commit to dev-sr and restart web/worker processes.
+No new schema fields are introduced by this patch. Use the repository deployment
+procedure and verify running code, rather than treating a Git push as deployment.
+Then activate each definition and assignment through normal permission-checked
+document methods with explicit initial_setup=1, before creating UAT transactions.
+
+Remaining site UAT: activate policy groups, validate test employee eligibility
+through the managed attendance/payroll flow, credit monthly leave, process punches
+and manual HR decisions, verify short-leave approvals/deductions/month reset,
+overlap premium and unpaid fallback, reconcile scoped payroll and settlement.
+Do not close a company-wide attendance/payroll period just to test synthetic staff.
+Employee login/invitation flows are not tested by these no-login test records.
+
+Business inputs still needed for actual staff rollout: approved festival/national
+holiday calendar, real department/team mapping and Sales rotational roster.
+No guessed festival dates or synthetic roster were applied to existing employees.
+Other installations, including Buopso, were not accessed or reconfigured.

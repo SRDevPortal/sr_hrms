@@ -8,6 +8,14 @@ from sr_hrms.tests.shared.base import FrappeTestCase
 
 
 class CompanyPFCalculation(unittest.TestCase):
+    def test_configured_company_rule_cap_precedes_attendance_proration(self):
+        rule=frappe._dict(template_code='EPF_EMPLOYEE', proration_method='Attendance',
+            parameters=[], category='Employee Deduction', affects_net_pay=1, maximum_amount=3000)
+        result=employee_statutory_override(rule, frappe._dict(name='test',pf_override_method='Company Rule'),
+            frappe._dict(basic=30000,hra=15000,salary_proration_factor=.5),
+            frappe._dict(rounding_method='Half Up',decimal_precision=2))
+        self.assertEqual(result.amount,1500)
+
     def test_twelve_percent_without_threshold_or_double_deduction(self):
         context = frappe._dict(basic=18000, hra=9000, salary_proration_factor=.5)
         self.assertEqual(monthly_pf(context), 3240)

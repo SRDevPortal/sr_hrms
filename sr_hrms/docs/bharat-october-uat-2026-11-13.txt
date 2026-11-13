@@ -1,0 +1,65 @@
+BHARAT HOMEOPATHY - OCTOBER 2026 UAT REHEARSAL
+Run date: 13 November 2026
+Handover status: NOT YET READY ON dev-sr.butest.tech
+
+Scope and evidence
+- Isolated local test database; synthetic employees and holiday dates.
+- Period: 1-31 October 2026. Policies, rosters and salary rules start 1 October.
+- 10 employees; 310 attendance records; 10 actual Salary Slip documents.
+- Real attendance close worker, payroll generation and submission actions used.
+- Fixtures rolled back after testing: these are evidence IDs, not live HR records.
+- Gross, net and employer contribution matched independent calculations for all 10.
+- Repeated salary generation created zero duplicate slips.
+
+Salary reconciliation (INR; figures include applicable benefits/encashment)
+Test employee    Group                     CTC        Gross          Net     Employer   Result
+BH-OCT-UAT-01    Doctors              20000.00     17125.40     15269.76      2331.45     PASS
+BH-OCT-UAT-02    HR                   20000.00     19080.65     17280.65      1800.00     PASS
+BH-OCT-UAT-03    OPD                  20000.00     19974.19     19826.61       639.52     PASS
+BH-OCT-UAT-04    Exceptional          25000.00     25000.00     25000.00         0.00     PASS
+BH-OCT-UAT-05    Marketing Paid       20000.00     18399.19     16449.19      2450.00     PASS
+BH-OCT-UAT-06    Marketing Organic    20000.00     19080.65     17280.65      1800.00     PASS
+BH-OCT-UAT-07    Sales                20000.00     22314.90     22166.11       644.76     PASS
+BH-OCT-UAT-08    Sales                25000.00     29032.25     29032.25         0.00     PASS
+BH-OCT-UAT-09    Doctors              20000.00     18257.66     16307.66      2450.00     PASS
+BH-OCT-UAT-10    HR                   20000.00     17906.45     16164.51      1741.94     PASS
+
+Scenario mapping
+01 Doctors: two free short leaves, third exactly 90 minutes (0.25 paid leave),
+   91 minutes (0.50 paid leave), exactly 5 hours Half Day, 4 hours Absent.
+02 HR: full attendance; 15-minute late arrival and early departure grace.
+03 OPD: 8-hour shift; exactly 5 hours Half Day.
+04 Exceptional: seven-day roster, monthly leave lapses without encashment.
+05 Marketing Paid: 8-hour weekdays and 6-hour Saturday shift.
+06 Marketing Organic: Saturday/Sunday weekly offs.
+07 Sales: rotational offs; third short leave unpaid; Sunday/festival double pay.
+08 Sales: worked rotational offs without an additional off-day benefit.
+   Sales premium counted four Sundays plus one synthetic festival; Sunday/holiday
+   overlap paid once. Ordinary salary plus one extra daily rate equals total 2x.
+09 Doctors: HR manually marks three Short Leaves without inventing punches.
+10 HR: one absence and one approved paid leave; unused 0.5 day encashed.
+Eligible remaining monthly leave encashment is included in generated payroll.
+Employer PF/ESI remains separate from employee deductions, per approved annexure.
+No live bank payment, statutory filing or employee email was sent by these tests.
+
+Live blockers / gaps
+1. Latest attendance visibility fix is not deployed: live check still finds 0/10
+   BH-DEMO employees in Mark Attendance and no half-day-priority schema field.
+   Required application commit: 1f77340 or a descendant, migration and restart.
+2. Existing demo assignments begin 1 November. Their November transactions block
+   October backdating under the current initial-setup protection. Do not bypass it.
+3. Attendance-period close is company-wide. Eight old suspended employees are
+   October payroll candidates; suspension does not remove historical eligibility.
+   A ten-employee-only live run needs an isolated UAT site or a tested, explicit
+   employee-scoping feature for attendance close and payroll.
+4. Live October payroll and browser-based HR UAT remain outstanding. Local tests
+   do not certify the currently deployed site.
+5. Holiday dates and rotational patterns here are synthetic UAT samples, not the
+   final approved business calendar/employee roster.
+
+Safety
+No live October attendance, payroll, original employee histories or company-wide
+period locks were changed during this rehearsal. Harsh's 23 existing October
+attendance records were identified and preserved.
+
+Additional boundary/safety regression checks: 8; passed=True; skips=0.

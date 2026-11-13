@@ -1,0 +1,97 @@
+Bharat Homeopathy deployed-site UAT - 13 November 2026
+
+Site: https://dev-sr.butest.tech
+Existing deployment verified through both flexible-date activation methods and
+served Desk scripts. All seven policy definitions and assignments activated
+effective 1 November 2026. These assignments cover synthetic UAT employees only.
+
+LIVE CHECKS
+23 punch-driven scenarios, 14 manual/review scenarios, five additional attendance
+scenarios and ten replay/preservation/access-configuration checks exercised.
+Seven salary assignment reconciliations and seven leave-group checks also run.
+Six eligible groups received 1.5 leave days; Sales received none. Repeating credit
+did not post additional leave. Exceptional leave remains non-encashable.
+
+Verified full shifts: General 9h, OPD/Paid Marketing 8h, Paid Saturday 6h.
+Both 15-minute endpoint grace windows preserved full attendance without claiming
+extra actual work. Organic weekend off and Exceptional working Sunday resolved
+correctly. Sales normal Sunday, festival and overlapping Sunday/holiday each
+generated one 645.00 extra-pay benefit (19350 gross / 30 November days), giving
+the configured total 2x ordinary daily rate. Rotational off work gave no benefit.
+
+First two 90-minute short leaves were free; third exactly 90 minutes charged .25;
+91 minutes charged .50. HR marking/approval worked. Sales' third short leave used
+.25 unpaid days because it has no paid allocation. Manual Present, Half Day,
+Absent and calculation from times worked. Stale edits and duplicate punches were
+rejected. Reprocessing did not duplicate short leave or holiday benefits.
+Missing checkout produced an exception; HR correction preserved the original
+punch. No punches on a scheduled day produced Absent. Future attendance rejected.
+
+Original 586 employee records matched the captured identity, department,
+designation, status, joining date, company and login-link fields. No original
+attendance/payroll record was intentionally changed. An unassigned original
+employee continued resolving to company defaults. Other sites were not accessed.
+
+SALARY
+All seven test assignments reconciled with the provided annexure's four variants:
+CTC 20000: PF+ESI gross17550/net15600; PF-only gross18200/net16400;
+ESI-only gross19350/net19200. Neither: CTC/gross/net25000.
+Remote checks cover saved assignment gross/CTC; generated month-end salary slips,
+leave encashment/lapse and next-month reset are exercised on the isolated local
+test site. November is still open; remote company-wide payroll was not closed.
+
+LOGIN / EMAIL
+The supplied business email was already linked to an existing privileged account.
+That linkage was preserved. Its authorized delivery-test email reached Sent.
+The subsequently supplied unused Gmail address was linked to BH UAT HR
+(HR-EMP-00004), enabled with only Employee HRO role. Login invitation reached
+Sent; its password link points to dev-sr. Actual inbox receipt, password setup and
+interactive self-service login require the recipient; no password was set/reset
+by the tester. Other six employees remain no-login backend UAT fixtures.
+
+GAPS FOUND / FIXES
+1. Exactly five hours on a nine-hour shift was absorbed into automatic .50 short
+   leave. User selected Half Day priority. A new Attendance Policy checkbox,
+   half_day_before_short_leave, defaults OFF. When enabled, actual work at or
+   below the half-day minimum retains normal Half Day/Absent classification;
+   grace remains available for attendance. Short leave above that threshold and
+   explicit HR decisions retain their existing rules. Requires fixed-hour mode.
+   The live synthetic five-hour record was corrected through normal cancellation
+   and HR marking: .50 leave refunded, balance .25 -> .75, Half Day recorded.
+   This is a MANUAL correction. Automatic behavior awaits the new deployment.
+2. Invitation email used the internal company identifier rather than configured
+   Bharat Homeopathy display name. Employee and joining invitation subject/body
+   now use Company.company_name with a fallback to the internal name. No legal
+   name or linked company record is renamed. The already-sent email remains an
+   example of the old branding; corrected templates require deployment.
+3. Served assignment headline contained a replacement character in its apostrophe.
+   Reworded that sentence using ASCII. Activation logic itself was deployed.
+
+REMAINING BEFORE LIVE SIGN-OFF
+Deploy the fix commit, migrate this site to add the Attendance Policy checkbox,
+restart workers/web and refresh Desk assets/cache. Enable the checkbox ONLY on
+the three Bharat attendance policies (General9h, OPD/Paid8h, PaidSaturday6h).
+Other sites/default policies must remain OFF. Return the corrected synthetic
+five-hour attendance to automatic through the reviewed HR action and reprocess;
+confirm Half Day and no duplicate leave debit. Verify revised invitation branding
+without invalidating the recipient's current password link unnecessarily.
+
+Browser access host was unavailable: no visual click-through test is claimed.
+Actual staff rollout still needs approved holiday dates, real department/team
+mapping and real Sales rosters. The synthetic UAT calendar is not an approved
+company holiday calendar. Do not describe this result as unconditional live-ready.
+
+AUTOMATED VALIDATION
+103 existing backend policy/attendance/payroll regressions passed on the isolated
+local site. Twelve new targeted checks passed, including a generated payslip
+with one half day, zero paid/LWP short-leave deductions and exactly one half-day
+salary reduction. That payslip test was rerun after completing a required fixture
+setting. Four existing employee activation/joining invitation regressions and
+twelve form-script checks also passed. No tests were skipped in these runs.
+The new Attendance Policy field was reloaded and verified locally with default 0.
+Compilation and git whitespace checks passed.
+
+The 52 live attendance/manual/safety checks reconciled to 51 matches and the one
+five-hour priority mismatch described above, before its explicit HR correction.
+The two main functional/content fixes are locally tested, not yet verified as
+deployed on dev-sr. Local generated-payslip evidence is not a live salary slip.

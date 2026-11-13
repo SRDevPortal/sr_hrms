@@ -271,7 +271,8 @@ def send_invitation(name, revision):
     from sr_hrms.services.public_links import public_url
     url = public_url('/join') + '#' + token
     from sr_hrms.services.joining_email import invitation
-    queued = frappe.sendmail(recipients=[doc.email], subject='Welcome to ' + str(doc.company) + ' | Complete your joining details',
+    from sr_hrms.services.company_branding import display_name
+    queued = frappe.sendmail(recipients=[doc.email], subject='Welcome to ' + display_name(doc.company) + ' | Complete your joining details',
         message=invitation(doc, url),
         reference_doctype=APP, reference_name=doc.name, now=False)
     queue_name=getattr(queued,'name',None)

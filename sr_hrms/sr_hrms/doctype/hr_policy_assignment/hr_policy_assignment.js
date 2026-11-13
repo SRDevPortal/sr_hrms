@@ -7,7 +7,7 @@ frappe.ui.form.on('HR Policy Assignment', {
  },
  refresh(frm) {
   const canManage = ['HR HRO','Admin HRO'].some(role=>frappe.user_roles.includes(role)) || frappe.session.user==='Administrator';
-  frm.dashboard.set_headline_alert(__('Assignments preserve today’s rules until activated. Department membership is frozen; add future hires with a new dated assignment.'));
+  frm.dashboard.set_headline_alert(__('Assignments preserve current rules until activated. Department membership is frozen; add future hires with a new dated assignment.'));
   if(frm.doc.status==='Draft' && frm.doc.assignment_type==='Department') {
    frm.add_custom_button(__('Load department employees'),()=>frm.call('load_department_members').then(r=>{
     frm.clear_table('members');

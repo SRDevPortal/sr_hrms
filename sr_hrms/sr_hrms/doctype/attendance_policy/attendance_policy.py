@@ -13,6 +13,8 @@ class AttendancePolicy(CompanyMaster):
             frappe.throw(_('Choose Legacy rounding or Exact duration.'))
         if not 0 <= (self.full_day_work_percentage or 0) <= 100:
             frappe.throw(_("Working Time Required for Full Day must be between 0 and 100 percent."))
+        if self.get('half_day_before_short_leave') and (self.full_day_work_percentage or (self.minimum_hours_half_day or 0) <= 0):
+            frappe.throw(_('Half-day priority requires fixed-hour mode (percentage 0) and positive half-day hours.'))
         numeric_fields = (
             "minimum_hours_present",
             "minimum_hours_half_day",

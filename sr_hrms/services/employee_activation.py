@@ -111,13 +111,15 @@ def queue_invitation(doc, email):
     link = urlunsplit((public.scheme, public.netloc, generated.path, generated.query, ''))
     instruction = 'Your employee access is ready. Set or reset your password using the secure link below, then sign in. This link expires and can be used only once. If it expires, contact HR for a new invitation.'
     label = 'Set / reset password'
+    from sr_hrms.services.company_branding import display_name
+    company_label = display_name(doc.company)
     message = f'''<div style="font-family:Arial,sans-serif;line-height:1.6;color:#243746;max-width:600px">
-    <h2>Welcome to {escape(doc.company)}</h2><p>Dear {escape(doc.employee_name)},</p>
+    <h2>Welcome to {escape(company_label)}</h2><p>Dear {escape(doc.employee_name)},</p>
     <p>{instruction}</p><p><strong>Login email:</strong> {escape(email)}</p>
     <p><a href="{escape(link, quote=True)}" style="background:#147d73;color:white;padding:12px 20px;display:inline-block;text-decoration:none">{label}</a></p>
     <p>Do not forward this personal invitation. HR will never ask you to share your password.</p>
     <p>Regards,<br>HR Team</p></div>'''
-    queue = frappe.sendmail(recipients=[email], subject=f'{doc.company} | Employee portal access',
+    queue = frappe.sendmail(recipients=[email], subject=f'{company_label} | Employee portal access',
         message=message, now=False, reference_doctype='Employee', reference_name=doc.name)
     # Frappe versions may return the queue document or None. Query only this transaction's invitation.
     queue_name = getattr(queue, 'name', None)

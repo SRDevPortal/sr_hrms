@@ -14,6 +14,7 @@
   "full_day_work_percentage",
   "minimum_hours_present",
   "minimum_hours_half_day",
+  "half_day_before_short_leave",
   "maximum_half_day_hours",
   "half_day_gap_treatment",
   "pairing_column",
@@ -29,6 +30,13 @@
   "minimum_overtime_minutes"
  ],
  "fields": [
+  {
+   "fieldname": "half_day_before_short_leave",
+   "fieldtype": "Check",
+   "label": "Half-day Threshold Before Automatic Short Leave",
+   "default": "0",
+   "description": "Opt in: actual work at or below Minimum Hours for Half Day keeps the normal Half Day/Absent classification instead of automatic short leave. Grace still applies to attendance classification. Requires fixed-hour mode. HR-reviewed short leave remains an explicit decision."
+  },
   {
    "fieldname": "duration_comparison",
    "fieldtype": "Select",

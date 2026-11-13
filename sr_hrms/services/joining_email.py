@@ -4,7 +4,8 @@ from frappe.utils import format_date
 
 
 def invitation(doc, url):
-    company = escape(str(doc.company or 'HR Team'))
+    from sr_hrms.services.company_branding import display_name
+    company = escape(str(display_name(doc.company)))
     candidate = escape(str(doc.candidate_name))
     link = escape(url, quote=True)
     joining_date = escape(format_date(doc.joining_date, 'dd MMM yyyy'))

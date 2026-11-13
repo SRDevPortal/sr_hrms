@@ -67,6 +67,7 @@ class ShortLeaveRequest(PolicyRequest):
         route = routing(self.employee, self.company, policy.sl_approval_mode, policy.sl_approver,
                         policy.sl_fallback_approver, policy.sl_allow_self_approval)
         route.update(free_count=policy.sl_free_count, threshold=policy.sl_threshold_minutes,
+                     free_threshold=flt(policy.get('sl_free_threshold_minutes')),
                      max_minutes=policy.sl_max_minutes, short_days=policy.sl_short_days,
                      long_days=policy.sl_long_days, long_counts=policy.sl_long_counts == 'Yes',
                      insufficient=policy.sl_insufficient_balance, leave_type=policy.sl_leave_type)

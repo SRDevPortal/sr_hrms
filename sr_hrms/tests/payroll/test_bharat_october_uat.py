@@ -17,6 +17,7 @@ def money(value):
 
 
 class TestBharatOctoberUAT(FrappeTestCase):
+    revised_rules = False
     def test_ten_employees_full_october_with_annexure_and_policy_cases(self):
         fixture=TestRequestedCompanyPolicy(methodName='runTest')
         with patch('sr_hrms.tests.leave.test_policy_settlement.today',return_value='2026-11-13'):
@@ -32,6 +33,8 @@ class TestBharatOctoberUAT(FrappeTestCase):
             status='Active',date_of_joining=f.start,custom_sr_original_joining_date=f.start))
         original_version=f.version
         def version(mode,**values):
+            if self.revised_rules:
+                values.update(sl_threshold_minutes=120,sl_free_threshold_minutes=90,half_day_hours=4)
             values.update(daily_divisor='Calendar Days',daily_salary_basis='Monthly Gross',
                 attendance_hr_controls=1,attendance_hr_short_approval='HR direct approval')
             return original_version(mode,**values)
@@ -44,6 +47,11 @@ class TestBharatOctoberUAT(FrappeTestCase):
                 for shift in p.shifts.values():
                     ap=frappe.get_doc('Attendance Policy',shift.attendance_policy)
                     ap.half_day_before_short_leave=1;ap.save()
+                    if self.revised_rules:
+                        ap.minimum_hours_half_day=4
+                        ap.maximum_half_day_hours=5
+                        ap.half_day_gap_treatment='Half Day'
+                        ap.save()
             else:
                 source=templates[group]
                 employee=create_employee(f.company,create_company_masters(f.company),first_name='October '+group)
@@ -125,6 +133,12 @@ class TestBharatOctoberUAT(FrappeTestCase):
                 if i==1 and stamp=='2026-10-01':late=15;minutes=510
                 fixture.punch(p,day,minutes=minutes,late=late)
             print('OCTOBER_ATTENDANCE_READY',i+1,p.group,flush=True)
+        if self.revised_rules:
+            for stamp in ('2026-10-08','2026-10-09'):
+                self.assertEqual(frappe.db.get_value('Attendance',{'employee':profiles[0].employee.name,
+                    'attendance_date':stamp},'attendance_status'),'Half Day')
+            self.assertEqual(frappe.db.get_value('Short Leave Request',{'employee':profiles[0].employee.name,
+                'attendance_date':'2026-10-06','status':'Approved'},'deduction_days'),.25)
         from sr_hrms.api.manual_attendance import get_rows
         with patch('sr_hrms.api.manual_attendance.allowed_company',return_value=f.company.name):
             visible=get_rows('2026-10-12')['rows']
@@ -144,6 +158,9 @@ class TestBharatOctoberUAT(FrappeTestCase):
         self.assertFalse(frappe.db.exists('Salary Slip',{'employee':f.employee.name}))
         losses=[1.5,0,.5,0,0,0,.25,0,0,1]
         encashed=[.75,1.5,1.5,0,1.5,1.5,0,0,1.25,.5]
+        if self.revised_rules:
+            losses[0]=1
+            encashed[0]=1
         results=[]
         for i,p in enumerate(profiles):
             slip=gateway.get_doc('Salary Slip',{'payroll_entry':entry.name,'employee':p.employee.name})
@@ -163,7 +180,8 @@ class TestBharatOctoberUAT(FrappeTestCase):
             results.append(row);print('OCTOBER_RECONCILE',json.dumps(row),flush=True)
         report=dict(site=frappe.local.site,isolated_local=True,period_start=str(f.start),period_end=str(f.end),
             attendance_records=310,payroll_entry=entry.name,rows=results)
-        path=Path(__file__).resolve().parents[2]/'tmp'/'bharat-october-local-reconciliation.json'
+        filename='bharat-october-revised-local-reconciliation.json' if self.revised_rules else 'bharat-october-local-reconciliation.json'
+        path=Path(__file__).resolve().parents[2]/'tmp'/filename
         path.write_text(json.dumps(report,indent=2))
         for row in results:
             with self.subTest(employee=row['code']):
@@ -176,3 +194,10 @@ class TestBharatOctoberUAT(FrappeTestCase):
         for name in slips:self.assertEqual(gateway.get_doc('Salary Slip',name).status,'Submitted')
         report['submitted']=True;report['duplicate_generation_created']=0
         path.write_text(json.dumps(report,indent=2))
+
+
+class TestBharatRevisedOctoberUAT(TestBharatOctoberUAT):
+    revised_rules = True
+
+    def test_ten_employees_full_october_with_annexure_and_policy_cases(self):
+        super().test_ten_employees_full_october_with_annexure_and_policy_cases()

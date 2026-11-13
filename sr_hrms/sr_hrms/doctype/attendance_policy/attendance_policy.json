@@ -35,7 +35,7 @@
    "fieldtype": "Check",
    "label": "Half-day Threshold Before Automatic Short Leave",
    "default": "0",
-   "description": "Opt in: actual work at or below Minimum Hours for Half Day keeps the normal Half Day/Absent classification instead of automatic short leave. Grace still applies to attendance classification. Requires fixed-hour mode. HR-reviewed short leave remains an explicit decision."
+   "description": "Opt in: actual work at or below Maximum Half Day Hours (or Minimum Hours for Half Day when no maximum is set) keeps the normal Half Day/Absent classification instead of automatic short leave. Grace still applies to attendance classification. Requires fixed-hour mode. HR-reviewed short leave remains an explicit decision."
   },
   {
    "fieldname": "duration_comparison",

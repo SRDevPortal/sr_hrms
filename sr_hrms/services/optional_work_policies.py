@@ -4,7 +4,7 @@ import frappe
 from frappe.utils import flt, getdate
 
 WEEKDAYS = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
-FIELDS = ('short_leave_enabled sl_allow_midday sl_leave_type sl_free_count sl_threshold_minutes sl_max_minutes '
+FIELDS = ('short_leave_enabled sl_allow_midday sl_leave_type sl_free_count sl_threshold_minutes sl_free_threshold_minutes sl_max_minutes '
           'sl_short_days sl_long_days sl_long_counts sl_insufficient_balance sl_approval_mode '
           'sl_approver sl_fallback_approver sl_allow_self_approval weekday_premium_enabled '
           'premium_weekdays premium_multiplier premium_overlap premium_full_hours premium_half_hours').split()
@@ -23,6 +23,7 @@ def validate(policy):
     if policy.get('short_leave_enabled'):
         bounded('sl_free_count', 0, 31, True)
         bounded('sl_threshold_minutes', 1, 1440)
+        bounded('sl_free_threshold_minutes', 0, flt(policy.sl_threshold_minutes))
         bounded('sl_max_minutes', flt(policy.sl_threshold_minutes), 1440)
         bounded('sl_short_days', 0, 1)
         bounded('sl_long_days', flt(policy.sl_short_days), 1)
@@ -61,6 +62,8 @@ def short_leave_charge(minutes, occupied, rules):
     if not math.isfinite(minutes) or not 0 < minutes <= rules['max_minutes']:
         frappe.throw('Short leave exceeds the configured maximum duration.')
     long = minutes > rules['threshold']
-    slot = occupied < rules['free_count'] and (not long or rules['long_counts'])
-    days = rules['long_days'] if long else 0 if slot else rules['short_days']
+    free_threshold = rules.get('free_threshold') or rules['threshold']
+    within_free = minutes <= free_threshold
+    slot = occupied < rules['free_count'] and (within_free or (long and rules['long_counts']))
+    days = rules['long_days'] if long else 0 if slot and within_free else rules['short_days']
     return int(slot), days

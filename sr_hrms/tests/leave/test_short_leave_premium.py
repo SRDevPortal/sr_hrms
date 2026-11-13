@@ -43,6 +43,22 @@ class TestShortLeavePremium(FrappeTestCase):
         self.assertEqual(self.request(day=add_months(self.f.start, 1)).deduction_days, 0)
         self.assertEqual(self.request(3, 91).deduction_days, .5)
 
+    def test_separate_free_and_quarter_day_boundaries(self):
+        self.policy(sl_threshold_minutes=120,sl_free_threshold_minutes=90)
+        long_first=self.request(0,91)
+        self.assertEqual((long_first.allowance_used,long_first.deduction_days),(0,.25))
+        first,second=self.request(1,90),self.request(2,89)
+        self.assertEqual([r.deduction_days for r in (first,second)],[0,0])
+        for offset,minutes,expected in [(3,90,.25),(4,91,.25),(5,120,.25),(6,121,.5)]:
+            request=self.request(offset,minutes)
+            self.assertEqual(request.deduction_days,expected)
+            self.assertEqual(request.allowance_used,0)
+        self.assertEqual(self.request(day=add_months(self.f.start,1)).deduction_days,0)
+
+    def test_free_limit_cannot_exceed_deduction_limit(self):
+        with self.assertRaises(frappe.ValidationError):
+            self.policy(sl_threshold_minutes=120,sl_free_threshold_minutes=121)
+
     def test_paid_unpaid_split_and_cancellation_replay(self):
         self.policy(sl_free_count=0)
         self.f.allocation.db_set({'allocated_leaves': .1, 'total_allocated_leaves': .1, 'balance_leaves': .1})

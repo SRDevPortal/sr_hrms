@@ -115,6 +115,7 @@
   "sl_leave_type",
   "sl_free_count",
   "sl_threshold_minutes",
+  "sl_free_threshold_minutes",
   "sl_max_minutes",
   "sl_short_days",
   "sl_long_days",
@@ -893,6 +894,14 @@
    "label": "Short Duration Limit (Minutes)",
    "fieldtype": "Float",
    "default": "90",
+   "depends_on": "eval:doc.short_leave_enabled"
+  },
+  {
+   "fieldname": "sl_free_threshold_minutes",
+   "label": "Free Allowance Duration Limit (Minutes)",
+   "fieldtype": "Float",
+   "default": "0",
+   "description": "Zero uses the Short Duration Limit, preserving existing rules. Set a lower value to charge longer requests without consuming a free allowance.",
    "depends_on": "eval:doc.short_leave_enabled"
   },
   {

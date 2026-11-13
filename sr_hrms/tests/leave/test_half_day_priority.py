@@ -27,6 +27,22 @@ class TestHalfDayPriority(FrappeTestCase):
         self.assertEqual(row.attendance_status,'Half Day')
         self.assertFalse(frappe.db.exists('Short Leave Request',{'employee':self.f.employee.name}))
 
+    def test_four_to_five_hour_band_and_two_hour_short_leave(self):
+        policy=self.configure()
+        policy.update(dict(minimum_hours_half_day=4,maximum_half_day_hours=5,half_day_gap_treatment='Half Day'))
+        policy.save()
+        self.policy(sl_threshold_minutes=120,sl_free_threshold_minutes=90)
+        for offset,minutes,status in [(0,239,'Absent'),(1,240,'Half Day'),(2,270,'Half Day'),(3,300,'Half Day')]:
+            row=self.punch(add_days(self.f.start,offset),'10:00:00',minutes)
+            self.assertEqual(row.attendance_status,status)
+            self.assertFalse(frappe.db.exists('Short Leave Request',{'employee':self.f.employee.name,'attendance_date':row.attendance_date}))
+        for offset,minutes,days in [(4,449,.25),(5,420,.25),(6,419,.5)]:
+            row=self.punch(add_days(self.f.start,offset),'10:00:00',minutes)
+            self.assertEqual(row.attendance_status,'Present')
+            request=self.short(offset)
+            self.assertEqual(request.deduction_days,days)
+            self.assertEqual(request.allowance_used,0)
+
     def test_opd_below_five_hours_is_absent_not_short_leave(self):
         self.configure(full=8);self.policy()
         row=self.punch(self.f.start,'10:00:00',299)

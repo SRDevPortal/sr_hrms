@@ -43,6 +43,18 @@ class TestAttendanceAutomation(FrappeTestCase):
         self.assertFalse(frappe.db.exists('Short Leave Request',{'employee':self.f.employee.name}))
         with self.assertRaises(frappe.PermissionError):self.hr('Short Leave',90)
 
+    def test_hr_preview_and_saved_charge_use_separate_free_limit(self):
+        self.policy(sl_threshold_minutes=120,sl_free_threshold_minutes=90,
+            attendance_hr_short_approval='HR direct approval')
+        for minutes,expected in [(90,0),(91,.25),(120,.25),(121,.5)]:
+            preview=self.hr('Short Leave',minutes,save=False)
+            self.assertEqual(preview['deduction_days'],expected)
+        self.hr('Short Leave',91)
+        request=self.short()
+        self.assertEqual(request.status,'Approved')
+        self.assertEqual(request.deduction_days,.25)
+        self.assertEqual(request.allowance_used,0)
+
     def test_native_no_login_employee_can_review_and_mark_short_leave(self):
         self.policy(attendance_hr_short_approval='HR direct approval')
         frappe.db.set_value('Employee',self.f.employee.name,dict(status='Active',custom_sr_status='',user_id=None))

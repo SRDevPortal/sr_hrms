@@ -175,7 +175,8 @@ def classify(result, employee, company, day, shift, policy, version, first, last
                     (result['attendance_status'] != 'Present' or version.auto_shortage_basis == 'Shift gaps')
                     and flt(version.auto_min_work_hours)*3600 <= seconds
                     and (not policy.get('half_day_before_short_leave')
-                         or seconds > flt(policy.minimum_hours_half_day)*3600)
+                         or seconds > (flt(policy.get('maximum_half_day_hours'))
+                                       or flt(policy.minimum_hours_half_day))*3600)
                     and 0 < minutes <= flt(version.sl_max_minutes))
         # Human requests and reviewed suggestions retain their frozen decision.
         request = active_request(employee, day)

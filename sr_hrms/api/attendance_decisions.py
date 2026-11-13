@@ -47,6 +47,7 @@ def review(employee, date, action, reason, modified=None, minutes=None, save=0, 
         from frappe.utils import get_first_day, get_last_day
         occupied = sum(int(r.allowance_used or 0) for r in active_rows(employee, get_first_day(day), get_last_day(day), ('Approved','Pending Approval'), for_update=True))
         rules = dict(max_minutes=flt(policy.sl_max_minutes), threshold=flt(policy.sl_threshold_minutes),
+                     free_threshold=flt(policy.get('sl_free_threshold_minutes')),
                      free_count=policy.sl_free_count, short_days=flt(policy.sl_short_days),
                      long_days=flt(policy.sl_long_days), long_counts=policy.sl_long_counts == 'Yes')
         slot, charge = short_leave_charge(flt(minutes), occupied, rules)

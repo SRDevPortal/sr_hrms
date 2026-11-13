@@ -1,0 +1,37 @@
+Bharat revised attendance rules - 13 November 2026
+
+Requested configuration:
+- Minimum half-day work: 4 hours; preserve existing five-hour Half Day priority.
+- Half-day maximum: 5 hours, priority over automatic short leave enabled.
+- First two free short leaves per calendar month: up to 90 minutes.
+- Deduction duration limit: 120 minutes; charged short leave within this limit: 0.25 day.
+- Above 120 minutes within the configured short-leave maximum: 0.50 day.
+- Insufficient leave balance remains unpaid.
+
+Implementation:
+HR Policy Settings adds optional Free Allowance Duration Limit (Minutes).
+Zero retains the previous shared duration threshold. Existing snapshots without
+the new value retain their previous calculation. Explicit 90/120 configuration
+charges 91-120 minutes without consuming one of the two free <=90-minute slots.
+HR preview, submitted request snapshots and automatic repricing use the same rule.
+Half-day priority respects the configured half-day maximum when provided.
+
+Local validation:
+22 short-leave and revised October integration tests passed. The revised October
+rehearsal generated/submitted ten payslips, matched every gross/net/employer amount,
+and created no duplicates on repeat generation. Local fixture data was rolled back.
+Revised totals: gross INR 206,595.94; net INR 195,170.53;
+employer contributions separately INR 13,897.19.
+These are local test results, not the current dev-sr payroll amounts.
+A further 16 half-day priority, HR preview/save and existing threshold regression
+tests passed. Python compilation and git diff checks passed. Total: 38 tests passed.
+
+Remote dev-sr status:
+No deployment performed, as requested. Existing active policies, closed October
+period and generated payroll e3e0b6f530 are unchanged. That payroll still reflects
+the earlier five-hour half-day minimum and 91-minute = 0.50-day deduction.
+Current deployed code has only one short-duration threshold; changing it to 120
+would incorrectly make the first two 120-minute requests free. Metadata changes
+alone cannot activate the separate calculation. Active policies are immutable;
+an audited policy revision and attendance/payroll recalculation are also required
+before representing the revised October result as live.

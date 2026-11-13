@@ -1,6 +1,7 @@
 frappe.ui.form.handlers["Payroll Entry"] = {};
 frappe.ui.form.on("Payroll Entry", {
 	setup(frm) {
+		frm.set_query("attendance_period", () => ({filters: {company: frm.doc.company, status: "Closed"}}));
 		frm.set_query("payroll_period", () => ({filters: {company: frm.doc.company, status: "Open"}}));
 	},
 	async payroll_period(frm) {

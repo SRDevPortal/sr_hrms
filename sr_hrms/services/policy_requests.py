@@ -20,10 +20,13 @@ def lock_day(employee, company, day):
     periods = frappe.db.sql('''SELECT name, status, close_requested FROM `tabAttendance Period` WHERE company=%s
         AND from_date<=%s AND to_date>=%s FOR UPDATE''', (company, day, day))
     for name, status, closing in periods:
+        from sr_hrms.services.attendance.period_scope import applies
+        if not applies(name, employee):
+            continue
         if status == 'Closed' or (status == 'Processing' and closing
                 and _period_processing_context.get() != name):
             frappe.throw(f'Attendance period {name} is closed or being closed.')
-    ensure_period_is_open(company, day)
+    ensure_period_is_open(company, day, employee=employee)
 
 
 class PolicyRequest(Document):

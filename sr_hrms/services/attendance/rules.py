@@ -108,7 +108,7 @@ def validate_attendance_date(employee, attendance_date):
         frappe.throw(_("Attendance date cannot be after the employee's last working date."))
 
 
-def ensure_period_is_open(company, attendance_date, to_date=None):
+def ensure_period_is_open(company, attendance_date, to_date=None, employee=None):
     if not company or not attendance_date:
         return
     periods = employee_gateway.get_all('Attendance Period', filters={
@@ -116,6 +116,9 @@ def ensure_period_is_open(company, attendance_date, to_date=None):
         'to_date': ['>=', getdate(attendance_date)],
     }, fields=['name', 'status', 'close_requested'])
     for period in periods:
+        from sr_hrms.services.attendance.period_scope import applies
+        if not applies(period.name, employee):
+            continue
         if period.status == 'Closed':
             frappe.throw(_('Attendance period {0} is closed.').format(period.name))
         if (period.status == 'Processing' and period.close_requested

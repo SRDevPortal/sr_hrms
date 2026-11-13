@@ -63,7 +63,8 @@ def process_day(period, run, day):
     token = _period_processing_context.set(period)
     frappe.db.savepoint('period_day')
     try:
-        log = run_attendance_processing(doc.company, day, day, trigger_type='Manual')
+        from sr_hrms.services.attendance.period_scope import employees
+        log = run_attendance_processing(doc.company, day, day, trigger_type='Manual', employees=employees(doc))
         doc.last_processing_log = log
         if frappe.db.get_value('Attendance Processing Log', log, 'status') != 'Completed':
             doc.flags.period_action = True

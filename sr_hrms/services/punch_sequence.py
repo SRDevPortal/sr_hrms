@@ -41,7 +41,7 @@ def validate_punch(employee, company, timestamp, kind):
         frappe.throw('Punch type must be IN or OUT.')
     day, rows = state(employee, company, timestamp)
     validate_attendance_date(employee, day)
-    ensure_period_is_open(company, day)
+    ensure_period_is_open(company, day, employee=employee)
     if multiple_pairs_enabled(employee, company, day):
         ordered = sorted(rows, key=lambda r: get_datetime(r.time))
         expected = 'OUT' if ordered and ordered[-1].log_type == 'IN' else 'IN'

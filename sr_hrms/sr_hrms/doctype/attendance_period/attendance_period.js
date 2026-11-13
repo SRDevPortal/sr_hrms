@@ -1,5 +1,12 @@
 frappe.ui.form.on("Attendance Period", {
+  setup(frm) {
+    frm.set_query("employee", "scope_employees", () => ({filters: {company: frm.doc.company}}));
+  },
   refresh(frm) {
+    const frozen = Boolean(frm.doc.processing_run) || ["Processing", "Closed", "Reopened"].includes(frm.doc.status);
+    for (const field of ["employee_scope", "scope_employees", "company", "from_date", "to_date"]) {
+      frm.set_df_property(field, "read_only", frozen ? 1 : 0);
+    }
     if (frm.is_new() || frm.is_dirty() || !(frappe.user.has_role("HR HRO") || frappe.user.has_role("Admin HRO") || frappe.user.has_role("HR Manager HRO"))) return;
     if (frm.doc.processing_state === "Failed") {
       frm.set_intro(__("Processing failed. Review Processing Error and Last Processing Log, then retry."), "red");

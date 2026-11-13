@@ -24,11 +24,11 @@ def included_day(employee, company, day, policy):
     return True
 
 
-def validate_reviewed_overtime(company, start, end):
+def validate_reviewed_overtime(company, start, end, employees=None):
     """Do not close a period with payable OT that silently lacks a decision."""
     from sr_hrms.services.hr_policy import policy_for
     rows = frappe.get_all('Attendance', filters={'company': company, 'attendance_date': ['between', [start, end]],
-        'overtime_minutes': ['>', 0]}, fields=['employee', 'attendance_date', 'overtime_minutes', 'working_hours'])
+        'overtime_minutes': ['>', 0], **({'employee': ['in', list(employees)]} if employees is not None else {})}, fields=['employee', 'attendance_date', 'overtime_minutes', 'working_hours'])
     for row in rows:
         policy = policy_for(company, row.attendance_date, row.employee)
         if policy and policy.get('ot_payroll_enabled'):

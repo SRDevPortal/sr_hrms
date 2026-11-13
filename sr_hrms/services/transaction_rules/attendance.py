@@ -23,7 +23,7 @@ class Rules(Document):
         frappe.get_doc('Employee', self.employee, for_update=True)
         validate_employee_immutable(self)
         validate_attendance_date(self.employee, self.attendance_date)
-        ensure_period_is_open(self.company, self.attendance_date)
+        ensure_period_is_open(self.company, self.attendance_date, employee=self.employee)
         for fieldname, doctype in (
             ("shift_type", "Shift Type"),
             ("work_schedule", "Work Schedule"),
@@ -47,7 +47,7 @@ class Rules(Document):
             if not (trusted_hr and calculation_write.get()):
                 assert_no_overlap(self.employee, self.attendance_date, self.attendance_date)
         if old and getdate(old.attendance_date) != getdate(self.attendance_date):
-            ensure_period_is_open(old.company, old.attendance_date)
+            ensure_period_is_open(old.company, old.attendance_date, employee=old.employee)
         protected = ('attendance_date', 'company', 'working_hours', 'attendance_status',
             'shift_type', 'work_schedule', 'first_checkin', 'last_checkout',
             'manual_in_time', 'manual_out_time', 'manual_break_minutes', 'source')

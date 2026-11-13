@@ -146,7 +146,7 @@ class CheckinRules(Document):
             _validate_web_punch_sequence(self.employee, self.time, self.log_type)
         validate_employee_immutable(self)
         validate_company_link(self, "shift_type", "Shift Type")
-        ensure_period_is_open(self.company, self.time)
+        ensure_period_is_open(self.company, self.time, employee=self.employee)
         self._validate_coordinates()
         self._validate_duplicate()
         self._validate_immutability()

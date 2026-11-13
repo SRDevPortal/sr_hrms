@@ -42,6 +42,12 @@ class Rules(Document):
     def validate(self):
         validate_company_immutable(self)
         validate_monthly_payroll_dates(self)
+        from sr_hrms.services.attendance.period_scope import payroll_period
+        payroll_period(self)
+        old = self.get_doc_before_save()
+        if old and old.status != 'Draft' and any((old.get(k) or '') != (self.get(k) or '')
+                for k in ('attendance_period', 'employee', 'department', 'start_date', 'end_date')):
+            frappe.throw(_('Payroll dates and employee selection cannot change after calculation.'))
         validate_company_link(self, "department", "Department")
         if self.employee and employee_gateway.get_value("Employee HRO", self.employee, "company") != self.company:
             frappe.throw(_("Employee HRO must belong to company {0}.").format(self.company))
@@ -67,6 +73,9 @@ class Rules(Document):
         self._validate_duplicate()
         if self.replaces_payroll_entry:
             original = employee_gateway.get_doc('Payroll Entry', self.replaces_payroll_entry)
+            if any((original.get(key) or '') != (self.get(key) or '')
+                   for key in ('attendance_period', 'employee', 'department')):
+                frappe.throw(_('Replacement payroll must preserve the original employee selection.'))
             if (original.company != self.company or original.status not in ('Cancelled', 'Reversed')
                     or getdate(original.start_date) != getdate(self.start_date)
                     or getdate(original.end_date) != getdate(self.end_date)):
@@ -86,10 +95,13 @@ class Rules(Document):
                 "payroll_type": "Regular",
                 "name": ["!=", self.name or ""],
             },
-            fieldname=["name", "status", "start_date", "end_date"],
+            fieldname=["name", "status", "start_date", "end_date", "attendance_period"],
             as_dict=True,
             for_update=True,
         )
+        from sr_hrms.services.attendance.period_scope import employees, intersects
+        selected = employees(self.attendance_period) if self.get('attendance_period') else None
+        rows = [row for row in rows if intersects(selected, employees(row.attendance_period) if row.attendance_period else None)]
         active = [row.name for row in rows if row.status not in {"Cancelled", "Reversed"}]
         if active:
             frappe.throw(
@@ -151,6 +163,12 @@ class Rules(Document):
             frappe.throw(_("Salary slips can only be generated for Calculated or Generated payroll entries."))
         if not self.employees:
             frappe.throw(_("Calculate salary days for eligible employees before generating salary slips."))
+        if self.get('attendance_period'):
+            from sr_hrms.services.attendance.period_scope import payroll_period, employees
+            selected = employees(payroll_period(self, closed=True))
+            allowed = {row.name for row in self._employees_for_payroll()} if selected is not None else None
+            if allowed is not None and any(row.employee not in allowed for row in self.employees):
+                frappe.throw(_('Payroll rows contain an employee outside the selected attendance period.'))
         created = []
         for row in self.employees:
             if employee_gateway.exists("Salary Slip", {"payroll_entry": self.name, "employee": row.employee}):
@@ -285,6 +303,7 @@ class Rules(Document):
                 "doctype": "Payroll Entry",
                 "company": self.company,
                 "payroll_period": self.payroll_period,
+                "attendance_period": self.get('attendance_period'),
                 "department": self.department,
                 "employee": self.employee,
                 "payroll_type": self.payroll_type,
@@ -317,6 +336,9 @@ class Rules(Document):
         self.save(ignore_permissions=True)
 
     def _validate_no_pending_requests(self):
+        from sr_hrms.services.attendance.period_scope import employees, employee_filter
+        selected = employees(self.attendance_period) if self.get('attendance_period') else None
+        if self.employee: selected = {self.employee}
         pending_checks = (
             (
                 "Leave Application",
@@ -362,11 +384,16 @@ class Rules(Document):
             ),
         )
         for doctype, filters in pending_checks:
+            filters.update(employee_filter(selected))
             if employee_gateway.exists(doctype, filters):
                 frappe.throw(_("{0} has pending records for this payroll period.").format(doctype))
 
     def _validate_attendance_period_closed(self):
-        period = employee_gateway.exists(
+        from sr_hrms.services.attendance.period_scope import payroll_period, employees
+        if self.get('attendance_period'):
+            payroll_period(self, closed=True)
+            return
+        periods = employee_gateway.get_all(
             "Attendance Period",
             {
                 "company": self.company,
@@ -374,11 +401,24 @@ class Rules(Document):
                 "to_date": [">=", self.end_date],
                 "status": "Closed",
             },
+            pluck='name',
         )
-        if not period:
+        if not any(employees(name) is None for name in periods):
             frappe.throw(_("Close the covering Attendance Period before calculating payroll."))
 
     def _employees_for_payroll(self):
+        if self.get('attendance_period'):
+            from sr_hrms.services.attendance.period_scope import payroll_period, employees
+            selected = employees(payroll_period(self, closed=True))
+            if selected is not None:
+                names = {self.employee} if self.employee else selected
+                filters = {'company': self.company, 'name': ['in', sorted(names)]}
+                if self.department: filters['department'] = self.department
+                rows = frappe.get_all('Employee', filters=filters,
+                    fields=['name', 'employee_name as full_name', 'custom_sr_status'])
+                if any(row.custom_sr_status == 'Pending Onboarding' for row in rows):
+                    frappe.throw(_('Complete employee onboarding before generating payroll.'))
+                return rows
         if self.employee:
             if employee_gateway.get_value('Employee HRO', self.employee, 'status') == 'Pending Onboarding':
                 frappe.throw(_('Complete employee onboarding before generating payroll.'))

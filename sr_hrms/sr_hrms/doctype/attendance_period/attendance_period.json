@@ -10,6 +10,8 @@
   "company",
   "from_date",
   "to_date",
+  "employee_scope",
+  "scope_employees",
   "status",
   "close_section",
   "closed_by",
@@ -184,6 +186,21 @@
    "label": "Close Requested",
    "read_only": 1,
    "hidden": 1
+  },
+  {
+   "fieldname": "employee_scope",
+   "fieldtype": "Select",
+   "label": "Employee Scope",
+   "options": "Company\nSelected Employees",
+   "default": "Company",
+   "description": "Company keeps the existing full-company workflow. Selected Employees processes and locks only the listed employees."
+  },
+  {
+   "fieldname": "scope_employees",
+   "fieldtype": "Table",
+   "label": "Selected Employees",
+   "options": "HR Policy Member",
+   "depends_on": "eval:doc.employee_scope===\"Selected Employees\""
   }
  ],
  "links": [],

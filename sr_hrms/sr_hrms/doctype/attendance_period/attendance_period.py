@@ -20,6 +20,9 @@ class AttendancePeriod(Document):
     def validate(self):
         validate_company_immutable(self)
         validate_date_range(self.from_date, self.to_date)
+        from sr_hrms.services.attendance.period_scope import validate
+        validate(self, self.get_doc_before_save())
+        frappe.get_doc('Company', self.company, for_update=True)
         self._validate_overlap()
         old_doc = self.get_doc_before_save()
         if old_doc and old_doc.status == 'Processing' and not getattr(self.flags, 'period_action', False):
@@ -49,7 +52,8 @@ class AttendancePeriod(Document):
             overlaps = getdate(self.from_date) <= getdate(row.to_date) and getdate(row.from_date) <= getdate(
                 self.to_date
             )
-            if overlaps:
+            from sr_hrms.services.attendance.period_scope import employees, intersects
+            if overlaps and intersects(employees(self), employees(row.name)):
                 frappe.throw(_("Attendance Period overlaps with {0}.").format(row.name))
 
     @frappe.whitelist(methods=["POST"])
@@ -77,6 +81,9 @@ class AttendancePeriod(Document):
         self.save(ignore_permissions=True)
 
     def _validate_ready_to_close(self):
+        from sr_hrms.services.attendance.period_scope import employees, employee_filter
+        selected = employees(self)
+        selection = employee_filter(selected)
         # Processing coverage is supplied by the current background run, never
         # inferred from an old employee-only processing log.
         exception = frappe.db.exists(
@@ -85,6 +92,7 @@ class AttendancePeriod(Document):
                 "company": self.company,
                 "attendance_date": ["between", [self.from_date, self.to_date]],
                 "processing_status": ["in", ["Draft", "Exception"]],
+                **selection,
             },
         )
         if exception:
@@ -118,15 +126,17 @@ class AttendancePeriod(Document):
             ),
         )
         for doctype, filters in pending_checks:
+            filters.update(selection)
             if frappe.db.exists(doctype, filters):
                 frappe.throw(_("{0} has unresolved records in this period.").format(doctype))
         for doctype in ('Early Departure Request', 'Overtime Approval', 'Short Leave Request'):
             # Current read after the period lock, including requests committed
             # while this closure was waiting for that lock.
+            clause = ' AND employee IN %(employees)s' if selected is not None else ''
             if frappe.db.sql(f'''SELECT name FROM `tab{doctype}`
-                    WHERE company=%s AND status='Pending Approval'
-                      AND attendance_date BETWEEN %s AND %s LIMIT 1 FOR UPDATE''',
-                    (self.company, self.from_date, self.to_date)):
+                    WHERE company=%(company)s AND status='Pending Approval'
+                      AND attendance_date BETWEEN %(start)s AND %(end)s {clause} LIMIT 1 FOR UPDATE''',
+                    dict(company=self.company,start=self.from_date,end=self.to_date,employees=tuple(sorted(selected or [])))):
                 frappe.throw(_('{0} has unresolved records in this period.').format(doctype))
         from sr_hrms.services.policy_overtime import validate_reviewed_overtime
-        validate_reviewed_overtime(self.company, self.from_date, self.to_date)
+        validate_reviewed_overtime(self.company, self.from_date, self.to_date, employees=selected)

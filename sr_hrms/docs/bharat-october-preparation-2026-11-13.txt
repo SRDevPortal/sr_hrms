@@ -1,0 +1,59 @@
+Bharat Homeopathy October UAT preparation - 13 November 2026
+
+Live site: https://dev-sr.butest.tech
+Period: 1-31 October 2026
+10 fresh no-login synthetic employees: BH-OCT-01 through BH-OCT-10
+(HR-EMP-00020 through HR-EMP-00029).
+Existing employees, November demo records and unrelated October attendance preserved.
+Policy/schedule/salary assignments start on 1 October. October leave allocations
+and payroll rules cover 1-31 October.
+310 live attendance records prepared and API-verified without attendance exceptions.
+Synthetic festival 7 October and Sunday-overlap holiday 11 October are UAT dates,
+not an approved production holiday calendar.
+
+Verified live inputs: both-end 15-minute grace, exact 90-minute free/charged short
+leave, 91-minute short leave, exact five-hour Half Day, four-hour absence, paid leave,
+unpaid short leave, paid marketing Saturday six hours, organic weekend, Sales
+Sunday/festival double pay without stacking, rotational-off work with no extra benefit.
+
+Local isolated end-to-end payroll reconciliation (not live payslips):
+Code        Department          Gross       Net         Employer Contribution
+BH-OCT-01   Doctors             17125.40    15269.76    2331.45
+BH-OCT-02   HR                  19080.65    17280.65    1800.00
+BH-OCT-03   OPD                 19974.19    19826.61     639.52
+BH-OCT-04   Exceptional         25000.00    25000.00       0.00
+BH-OCT-05   Marketing Paid      18399.19    16449.19    2450.00
+BH-OCT-06   Marketing Organic   19080.65    17280.65    1800.00
+BH-OCT-07   Sales               22314.90    22166.11     644.76
+BH-OCT-08   Sales               29032.25    29032.25       0.00
+BH-OCT-09   Doctors             18257.66    16307.66    2450.00
+BH-OCT-10   HR                  17906.45    16164.51    1741.94
+Total                         206171.34   194777.39   13857.67
+
+Local test used actual scoped background close, generated/submitted ten slips
+and verified repeated generation creates zero duplicates.
+The 32-test October/scope/activation/regularization suite passed. Twelve policy
+activation UI unit tests passed. Live full-month replay for Doctors and Sales
+preserved request counts, benefits and leave balances.
+The separate 32-test default attendance/payroll regression suite also passed,
+including final selected-scope forgery/replacement checks. Python compilation,
+JavaScript syntax checks and git diff whitespace checks passed.
+
+Deployment and HR handoff:
+1. Deploy selected-employee attendance/payroll change from GitLab dev; run site
+   migrate, build assets and restart backend/workers.
+2. Confirm Attendance Period has Employee Scope/Selected Employees and Payroll
+   Entry has Attendance Period.
+3. Create October Attendance Period with Employee Scope = Selected Employees
+   and exactly BH-OCT-01 through BH-OCT-10.
+4. Close Period; wait for Closed with 31/31 processed days and no processing error.
+5. Create October Regular Payroll Entry and select that closed Attendance Period.
+   Select Payroll Cycle "Bharat October 2026 UAT" (s8k7ccm2mq).
+   Leave Employee and Department blank.
+6. Generate Salary Slips, verify exactly ten and compare every amount above.
+7. Leave Generated for HR review. No bank payment or statutory filing is performed.
+
+Status: live attendance/setup verified; live period close/payroll awaits deployment
+of the new optional selection fields. Existing company-wide flow remains the default.
+Selected scope freezes once processing starts. Visual browser verification has not
+been completed in this run.

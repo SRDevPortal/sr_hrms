@@ -72,7 +72,12 @@ def context(employee, company, day):
 @frappe.whitelist()
 def get_rows(date):
     company, day = scope(date)
-    closed = employee_gateway.exists("Attendance Period", {"company": company, "from_date": ["<=", day], "to_date": [">=", day], "status": "Closed"})
+    from sr_hrms.services.attendance.period_scope import employees as period_employees
+    closed_periods = frappe.get_all('Attendance Period', filters={'company':company,
+        'from_date':['<=',day], 'to_date':['>=',day], 'status':'Closed'}, pluck='name')
+    closed_scopes = [period_employees(name) for name in closed_periods]
+    closed = any(names is None for names in closed_scopes)
+    closed_employees = set().union(*(names for names in closed_scopes if names is not None))
     # Do not require an employee login or convert native records to the managed
     # onboarding lifecycle merely to make them available to HR attendance.
     employees = frappe.get_all('Employee', filters={'company': company, 'date_of_joining': ['<=', day]},
@@ -89,7 +94,7 @@ def get_rows(date):
         person, schedule, pattern, shift, blocked = context(employee.name, company, day)
         record = employee_gateway.get_value("Attendance", {"employee": employee.name, "attendance_date": day},
             ["name", "employee", "source", "regularization_request", "modified", "attendance_status", "working_hours", "processing_status", "manual_in_time", "manual_out_time", "manual_break_minutes"], as_dict=True)
-        if closed: blocked = "Attendance period is closed."
+        if closed or employee.name in closed_employees: blocked = "Attendance period is closed."
         if record and record.processing_status == "Locked": blocked = "Attendance record is locked."
         punches = employee_gateway.get_all("Employee Checkin", filters={"employee": employee.name,
             "time": ["between", [str(day)+' 00:00:00', str(day)+' 23:59:59']]}, fields=["time", "log_type"], order_by="time asc")
@@ -233,7 +238,8 @@ def review_changes(date, changes, save=0):
     for employee in sorted(ids): employee_gateway.get_doc('Employee HRO',employee,for_update=True)
     # Hold period rows while saving; status changes must wait for this transaction.
     frappe.db.sql('SELECT name FROM `tabAttendance Period` WHERE company=%s AND from_date<=%s AND to_date>=%s FOR UPDATE',(company,day,day))
-    ensure_period_is_open(company,day)
+    for employee in sorted(ids):
+        ensure_period_is_open(company,day,employee=employee)
     prepared, errors = [], []
     for change in changes:
         try: prepared.append(prepare(company,day,change))

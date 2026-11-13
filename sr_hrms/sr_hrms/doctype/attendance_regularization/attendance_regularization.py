@@ -47,7 +47,7 @@ class AttendanceRegularization(Document):
     def validate(self):
         validate_employee_immutable(self)
         validate_attendance_date(self.employee, self.attendance_date)
-        ensure_period_is_open(self.company, self.attendance_date)
+        ensure_period_is_open(self.company, self.attendance_date, employee=self.employee)
         validate_private_file(self.supporting_document)
         self._validate_times()
         if self.requested_in_time and self.requested_out_time:
@@ -187,7 +187,7 @@ class AttendanceRegularization(Document):
         frappe.db.sql('select name from `tabEmployee` where name=%s for update', self.employee)
         frappe.db.sql('select name from `tabAttendance Period` where company=%s and from_date<=%s and to_date>=%s for update',
                       (self.company, self.attendance_date, self.attendance_date))
-        ensure_period_is_open(self.company, self.attendance_date)
+        ensure_period_is_open(self.company, self.attendance_date, employee=self.employee)
         current = frappe.db.get_value('Attendance', {'employee':self.employee, 'attendance_date':self.attendance_date},
                                       ['source','processing_status'], as_dict=True)
         if current and (current.source == 'Manual' or current.processing_status in ('Manual Override','Locked')):

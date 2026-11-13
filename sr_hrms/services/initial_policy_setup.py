@@ -10,8 +10,9 @@ def validate_initial_assignment(company, employees, start):
     periods = frappe.db.sql('''SELECT name FROM `tabAttendance Period`
         WHERE company=%s AND to_date >= %s
           AND (status='Closed' OR (status='Processing' AND close_requested=1))
-        LIMIT 1 FOR UPDATE''', (company, start))
-    if periods:
+        FOR UPDATE''', (company, start))
+    from sr_hrms.services.attendance.period_scope import applies
+    if any(applies(row[0], employee) for row in periods for employee in employees):
         frappe.throw('A closed or closing attendance period overlaps the requested initial setup.')
     checks = (
         ('Attendance', 'attendance_date'), ('Employee Checkin', 'time'),

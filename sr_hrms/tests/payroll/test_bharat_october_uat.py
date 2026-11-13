@@ -26,8 +26,10 @@ class TestBharatOctoberUAT(FrappeTestCase):
         f.rate_patch.stop()  # Use actual effective salary assignments, never a mocked daily rate.
         self.assertEqual(str(f.start),'2026-10-01')
         self.assertEqual(str(f.end),'2026-10-31')
-        frappe.db.set_value('Employee',f.employee.name,dict(custom_sr_status='Pending Onboarding',
-            status='Inactive',date_of_joining='2026-11-01',custom_sr_original_joining_date='2026-11-01'))
+        # Existing unrelated staff intentionally lack salary/roster setup. A scoped
+        # close/payroll must leave them untouched and must not require their setup.
+        frappe.db.set_value('Employee',f.employee.name,dict(custom_sr_status='Active',
+            status='Active',date_of_joining=f.start,custom_sr_original_joining_date=f.start))
         original_version=f.version
         def version(mode,**values):
             values.update(daily_divisor='Calendar Days',daily_salary_basis='Monthly Gross',
@@ -126,11 +128,20 @@ class TestBharatOctoberUAT(FrappeTestCase):
         from sr_hrms.api.manual_attendance import get_rows
         with patch('sr_hrms.api.manual_attendance.allowed_company',return_value=f.company.name):
             visible=get_rows('2026-10-12')['rows']
-        self.assertEqual(len(visible),10)
+        selected_names={p.employee.name for p in profiles}
+        self.assertEqual(len([row for row in visible if row['employee'] in selected_names]),10)
         # Drain actual attendance close workers; no direct status/lock bypass.
-        entry=TestPayroll._payroll_entry(frappe._dict(company=f.company,period_start=f.start,period_end=f.end))
+        from sr_hrms.tests.shared.factories import close_attendance_period
+        period=frappe.get_doc(dict(doctype='Attendance Period',company=f.company.name,period_name='October selected UAT',
+            from_date=f.start,to_date=f.end,employee_scope='Selected Employees',
+            scope_employees=[dict(employee=p.employee.name) for p in profiles])).insert()
+        close_attendance_period(period)
+        entry=gateway.get_doc(dict(doctype='Payroll Entry',company=f.company.name,start_date=f.start,end_date=f.end,
+            attendance_period=period.name)).insert()
         slips=entry.generate_salary_slips();self.assertEqual(len(slips),10)
         self.assertEqual(frappe.db.count('Attendance',{'company':f.company.name,'attendance_date':['between',[f.start,f.end]]}),310)
+        self.assertFalse(frappe.db.exists('Attendance',{'employee':f.employee.name}))
+        self.assertFalse(frappe.db.exists('Salary Slip',{'employee':f.employee.name}))
         losses=[1.5,0,.5,0,0,0,.25,0,0,1]
         encashed=[.75,1.5,1.5,0,1.5,1.5,0,0,1.25,.5]
         results=[]

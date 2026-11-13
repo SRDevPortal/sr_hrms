@@ -42,6 +42,7 @@ def run_attendance_processing(
     to_date=None,
     employee=None,
     trigger_type="Manual",
+    employees=None,
 ):
     """Create or recalculate one auditable Attendance record per employee and date."""
     to_date = to_date or from_date
@@ -51,7 +52,16 @@ def run_attendance_processing(
     if end > getdate(today()):
         frappe.throw(_("Attendance cannot be processed for a future date."))
 
-    attempts = _attendance_attempts(company, start, end, employee)
+    if employees is not None:
+        if not employees or employee:
+            frappe.throw('Select a nonempty employee scope or a single employee, not both.')
+        attempts = []
+        for name in sorted(set(employees)):
+            if frappe.db.get_value('Employee', name, 'company') != company:
+                frappe.throw('Selected employee is outside the company.', frappe.PermissionError)
+            attempts.extend(_attendance_attempts(company, start, end, name))
+    else:
+        attempts = _attendance_attempts(company, start, end, employee)
     processing_log = employee_gateway.get_doc(
         {
             "doctype": "Attendance Processing Log",
@@ -104,7 +114,7 @@ def run_attendance_processing(
     processing_log.status = "Completed with Errors" if processing_log.failed_count else "Completed"
     processing_log.completed_on = now_datetime()
     processing_log.save(ignore_permissions=True)
-    _mark_completed_requests(company, start, end)
+    _mark_completed_requests(company, start, end, employees or ([employee] if employee else None))
     return processing_log.name
 
 
@@ -113,7 +123,7 @@ def process_employee_attendance(employee, attendance_date, processing_log=None):
     company = get_employee_company_on_date(employee, attendance_date)
     if not company:
         return "skipped"
-    ensure_period_is_open(company, attendance_date)
+    ensure_period_is_open(company, attendance_date, employee=employee)
 
     from sr_hrms.services.hr_policy import policy_for
     from sr_hrms.services.attendance.automation_policy import enabled
@@ -639,7 +649,7 @@ def _error_type(exc):
     return "Validation Error" if isinstance(exc, frappe.ValidationError) else "Other"
 
 
-def _mark_completed_requests(company, start, end):
+def _mark_completed_requests(company, start, end, employees=None):
     names = employee_gateway.get_all(
         "Attendance Request",
         filters={
@@ -647,6 +657,7 @@ def _mark_completed_requests(company, start, end):
             "status": "Approved",
             "from_date": [">=", start],
             "to_date": ["<=", end],
+            **({'employee': ['in', list(employees)]} if employees is not None else {}),
         },
         pluck="name",
         limit_page_length=0,

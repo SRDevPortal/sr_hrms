@@ -11,6 +11,7 @@
   "payroll_period",
   "payroll_frequency",
   "payroll_type",
+  "attendance_period",
   "department",
   "employee",
   "posting_date",
@@ -251,6 +252,14 @@
    "in_list_view": 1,
    "label": "Total Net Pay",
    "read_only": 1
+  },
+  {
+   "fieldname": "attendance_period",
+   "fieldtype": "Link",
+   "options": "Attendance Period",
+   "label": "Attendance Period",
+   "description": "Optional: use the frozen employee selection from this attendance period. Leave blank for the existing company/department payroll.",
+   "read_only_depends_on": "eval:doc.status!==\"Draft\""
   }
  ],
  "links": [],

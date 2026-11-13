@@ -37,6 +37,37 @@ class TestManualAttendance(FrappeTestCase):
         result.update(kw)
         return result
 
+    def test_calculated_absent_preserves_times_and_does_not_allow_explicit_absent(self):
+        self.policy.update(dict(minimum_hours_present=9, minimum_hours_half_day=5,
+            full_day_work_percentage=0, duration_comparison='Exact duration'))
+        self.policy.save()
+        args=self.change(status='Calculate from times',manual_in=self.day+' 10:00:00',
+            manual_out=self.day+' 14:59:00')
+        preview=review_changes(self.day,[args])
+        self.assertFalse(preview['errors'],preview)
+        self.assertEqual(preview['preview'][0]['new']['status'],'Absent')
+        self.assertEqual(review_changes(self.day,[args],1)['saved'],1)
+        doc=employee_gateway.get_doc('Attendance',{'employee':self.employee.name,'attendance_date':self.day})
+        self.assertEqual(doc.attendance_status,'Absent')
+        self.assertAlmostEqual(doc.working_hours,299/60,places=5)
+        self.assertEqual(str(doc.manual_in_time),self.day+' 10:00:00')
+        self.assertEqual(str(doc.manual_out_time),self.day+' 14:59:00')
+        process_employee_attendance(self.employee.name,self.day)
+        self.assertEqual(doc.reload().attendance_status,'Absent')
+        explicit={**args,'status':'Absent','modified':str(doc.modified)}
+        self.assertTrue(review_changes(self.day,[explicit],1)['errors'])
+        self.assertFalse(employee_gateway.exists('Employee Checkin',{'employee':self.employee.name}))
+
+    def test_calculated_five_and_nine_hour_boundaries(self):
+        self.policy.update(dict(minimum_hours_present=9,minimum_hours_half_day=5,
+            full_day_work_percentage=0,duration_comparison='Exact duration'))
+        self.policy.save()
+        for end,expected in [('15:00:00','Half Day'),('19:00:00','Present')]:
+            result=review_changes(self.day,[self.change(status='Calculate from times',
+                manual_in=self.day+' 10:00:00',manual_out=self.day+' '+end)])
+            self.assertFalse(result['errors'],result)
+            self.assertEqual(result['preview'][0]['new']['status'],expected)
+
     def native_employee(self, status='Active', **values):
         # Represent an imported standard Employee with no managed lifecycle/login.
         frappe.db.set_value('Employee', self.employee.name,

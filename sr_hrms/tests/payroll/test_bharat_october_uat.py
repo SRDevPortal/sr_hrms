@@ -19,6 +19,7 @@ def money(value):
 class TestBharatOctoberUAT(FrappeTestCase):
     revised_rules = False
     time_based_marking = False
+    calculate_absent_from_times = False
     def test_ten_employees_full_october_with_annexure_and_policy_cases(self):
         fixture=TestRequestedCompanyPolicy(methodName='runTest')
         with patch('sr_hrms.tests.leave.test_policy_settlement.today',return_value='2026-11-13'):
@@ -130,7 +131,7 @@ class TestBharatOctoberUAT(FrappeTestCase):
                 if i in (0,6) and stamp in short_dates:minutes=450
                 if i==0 and stamp=='2026-10-06':minutes=449
                 if i==0 and stamp=='2026-10-08':minutes=300
-                if i==0 and stamp=='2026-10-09':minutes=240
+                if i==0 and stamp=='2026-10-09':minutes=299 if self.calculate_absent_from_times else 240
                 if i==2 and stamp=='2026-10-01':minutes=300
                 if i==1 and stamp=='2026-10-01':late=15;minutes=510
                 fixture.punch(p,day,minutes=minutes,late=late)
@@ -155,6 +156,21 @@ class TestBharatOctoberUAT(FrappeTestCase):
             visible=get_rows('2026-10-12')['rows']
         selected_names={p.employee.name for p in profiles}
         self.assertEqual(len([row for row in visible if row['employee'] in selected_names]),10)
+        if self.calculate_absent_from_times:
+            from sr_hrms.api.manual_attendance import review_changes
+            employee=profiles[0].employee.name
+            attendance=gateway.get_doc('Attendance',{'employee':employee,'attendance_date':'2026-10-09'})
+            change=dict(employee=employee,modified=str(attendance.modified),status='Calculate from times',
+                reason='UAT calculated absence retains actual work evidence',
+                manual_in='2026-10-09 10:00:00',manual_out='2026-10-09 14:59:00')
+            with patch('sr_hrms.api.manual_attendance.allowed_company',return_value=f.company.name):
+                preview=review_changes('2026-10-09',[change])
+                self.assertFalse(preview['errors'],preview)
+                self.assertEqual(preview['preview'][0]['new']['status'],'Absent')
+                self.assertEqual(review_changes('2026-10-09',[change],save=1,quote=preview['quote'])['saved'],1)
+            attendance.reload()
+            self.assertAlmostEqual(attendance.working_hours,299/60,places=5)
+            self.assertEqual(attendance.attendance_status,'Absent')
         # Drain actual attendance close workers; no direct status/lock bypass.
         from sr_hrms.tests.shared.factories import close_attendance_period
         period=frappe.get_doc(dict(doctype='Attendance Period',company=f.company.name,period_name='October selected UAT',
@@ -191,7 +207,8 @@ class TestBharatOctoberUAT(FrappeTestCase):
             results.append(row);print('OCTOBER_RECONCILE',json.dumps(row),flush=True)
         report=dict(site=frappe.local.site,isolated_local=True,period_start=str(f.start),period_end=str(f.end),
             attendance_records=310,payroll_entry=entry.name,rows=results)
-        filename=('bharat-october-time-marking-reconciliation.json' if self.time_based_marking else
+        filename=('bharat-october-calculated-absent-reconciliation.json' if self.calculate_absent_from_times else
+            'bharat-october-time-marking-reconciliation.json' if self.time_based_marking else
             'bharat-october-revised-local-reconciliation.json' if self.revised_rules else 'bharat-october-local-reconciliation.json')
         path=Path(__file__).resolve().parents[2]/'tmp'/filename
         path.write_text(json.dumps(report,indent=2))
@@ -217,6 +234,13 @@ class TestBharatRevisedOctoberUAT(TestBharatOctoberUAT):
 
 class TestBharatTimeMarkingUAT(TestBharatOctoberUAT):
     time_based_marking=True
+
+    def test_ten_employees_full_october_with_annexure_and_policy_cases(self):
+        super().test_ten_employees_full_october_with_annexure_and_policy_cases()
+
+
+class TestBharatCalculatedAbsentUAT(TestBharatOctoberUAT):
+    calculate_absent_from_times=True
 
     def test_ten_employees_full_october_with_annexure_and_policy_cases(self):
         super().test_ten_employees_full_october_with_annexure_and_policy_cases()

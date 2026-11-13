@@ -143,7 +143,8 @@ def prepare(company, day, change):
         frappe.throw(_("Attendance changed since you loaded the table. Reload before saving."))
     reason = (change.get('reason') or '').strip()
     if not reason: frappe.throw(_("A reason is required for manual attendance."))
-    status = change.get('status')
+    requested_status = change.get('status')
+    status = requested_status
     from sr_hrms.api.attendance_decisions import controls
     decision_policy, actions = controls(company, day, person.name)
     if decision_policy and decision_policy.get('attendance_hr_controls'):
@@ -190,7 +191,9 @@ def prepare(company, day, change):
             off_day=bool(_is_holiday(schedule.holiday_list, day) or not pattern.is_working_day))
         if review:
             frappe.throw(_(REVIEW_REASON + ' Select the reviewed Present, Half Day or Absent status and record the reason.'))
-    if status=='Absent' and first: frappe.throw(_("Remove manual work times before marking Absent, or choose a worked status."))
+    # Calculated absence retains the work evidence that produced the result.
+    # Only an explicit Absent choice conflicts with supplied working times.
+    if requested_status=='Absent' and first: frappe.throw(_("Remove manual work times before marking Absent, or choose a worked status."))
     off_day = 'Holiday HRO' if _is_holiday(schedule.holiday_list, day) else 'Weekly Off' if not pattern.is_working_day else None
     if off_day:
         if status != 'Absent' and not first:

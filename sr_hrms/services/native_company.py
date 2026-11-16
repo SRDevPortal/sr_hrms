@@ -6,6 +6,11 @@ from erpnext.setup.doctype.company.company import Company
 
 
 class NativeCompany(Company):
+    def on_update(self):
+        from sr_hrms.setup.standard_master_prerequisites import ensure_standard_masters
+        ensure_standard_masters()
+        super().on_update()
+
     def before_rename(self, old, new, merge=False):
         frappe.throw('Company ID renaming is disabled. Edit Company Name in the profile instead.')
 

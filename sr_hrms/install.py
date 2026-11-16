@@ -8,6 +8,8 @@ def before_install():
 
 
 def after_install():
+    from sr_hrms.setup.standard_master_prerequisites import ensure_standard_masters
+    ensure_standard_masters()
     create_roles()
     from sr_hrms.setup.native_company_schema import install as install_company_profile
     install_company_profile()
@@ -29,6 +31,8 @@ def after_install():
 
 
 def after_migrate():
+    from sr_hrms.setup.standard_master_prerequisites import ensure_standard_masters
+    ensure_standard_masters()
     create_roles()
     from sr_hrms.setup.native_company_schema import install as install_company_profile
     install_company_profile()

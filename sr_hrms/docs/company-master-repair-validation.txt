@@ -1,0 +1,26 @@
+Company save master dependency repair ? 16 November 2026
+
+Cause: Warehouse Type Transit was missing on sr-fix-20261115.local. ERPNext's
+Company save initializes Goods In Transit when creating default warehouses.
+
+Fix: restore Transit only when missing. Ensure it during application install,
+migration, and native company on_update. Preserve existing descriptions and all
+normal native validation. No company identity rename or validation bypass.
+
+Validation: 13 backend tests pass; 78 page/form/role/record smoke checks pass;
+Company browser save/reload/restore passes; five HR CRUD checks pass.
+81 DocTypes per local site; 3996 saved static/dynamic link values checked.
+Zero missing links and zero missing static Link defaults on both local sites.
+Full local report: output/uat/company-master-page-audit.html
+
+The initial delete harness expected navigation to List and timed out; the record
+had already been deleted. Existence-based retest confirmed success. The company
+UI test now waits for the save response before reloading. Original display name
+and employee contact were restored. No real HR email was sent.
+
+Scope: local HRMS pages, form access/load, company and selected HR CRUD workflows.
+This is not exhaustive testing of every field/workflow, concurrent load,
+external integrations, or production deployment.
+
+Deploy this commit and run the normal site migration/restart for other sites.
+The two local sites were repaired and the ngrok backend was restarted.

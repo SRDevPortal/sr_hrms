@@ -140,3 +140,86 @@ class TestRotationalOffBalance(FrappeTestCase):
             return info
         with patch('sr_hrms.services.rotational_off.context',side_effect=with_holiday):
             self.assertEqual(self.balance()['scheduled'],0)
+
+    def test_zero_quota_falls_back_to_paid_then_unpaid(self):
+        self.policy.db_set('rotation_monthly_days',0)
+        req=self.request(days=2);req.submit_for_approval();req.approve()
+        self.assertEqual((req.weekly_off_days,req.paid_leave_days,req.unpaid_leave_days),(0,1.5,.5))
+
+    def test_client_cannot_override_derived_split(self):
+        req=self.request(days=6,weekly_off_days=99,paid_leave_days=99,unpaid_leave_days=0,
+                         paid_unpaid_split='{}')
+        req.submit_for_approval()
+        self.assertEqual((req.weekly_off_days,req.paid_leave_days,req.unpaid_leave_days),(4,1.5,.5))
+        req.weekly_off_days=99;req.paid_leave_days=99;req.save();req.reload()
+        self.assertEqual((req.weekly_off_days,req.paid_leave_days),(4,1.5))
+
+    def test_repeated_approval_does_not_debit_twice(self):
+        req=self.request(days=5);req.submit_for_approval();req.approve()
+        with self.assertRaises(frappe.ValidationError):req.approve()
+        self.assertEqual(self.balance()['used'],4)
+        self.assertEqual(self.f.allocation.reload().balance_leaves,.5)
+
+    def test_pending_and_approved_dates_cannot_overlap(self):
+        req=self.request(days=2);req.submit_for_approval()
+        with self.assertRaises(frappe.ValidationError):self.request(offset=1)
+        req.approve()
+        with self.assertRaises(frappe.ValidationError):self.request(offset=1)
+
+    def test_unused_off_does_not_credit_paid_leave(self):
+        self.assertEqual(self.balance()['available'],4)
+        self.assertEqual(self.balance(add_months(self.f.start,1))['available'],4)
+        self.assertEqual(self.f.allocation.reload().balance_leaves,1.5)
+
+    def test_reduced_quota_blocks_reserved_request_approval(self):
+        req=self.request(days=4);req.submit_for_approval()
+        self.policy.db_set('rotation_monthly_days',3)
+        with self.assertRaisesRegex(frappe.ValidationError,'quota changed'):req.approve()
+
+    def test_disabled_policy_preserves_legacy_flow_on_rotational_schedule(self):
+        self.policy.db_set('rotation_enabled',0)
+        self.assertIsNone(self.balance())
+        req=self.request(days=2)
+        with self.assertRaises(frappe.ValidationError):req.submit_for_approval()
+
+    def test_fresh_request_cannot_override_pending_paid_split(self):
+        req=self.request(days=6);req.submit_for_approval()
+        fresh=g.get_doc('Leave Application',req.name)
+        fresh.weekly_off_days=99;fresh.paid_leave_days=99;fresh.unpaid_leave_days=0
+        fresh.paid_unpaid_split='{}';fresh.save()
+        self.assertEqual((fresh.weekly_off_days,fresh.paid_leave_days,fresh.unpaid_leave_days),(4,1.5,.5))
+
+    def test_no_active_paid_allocation_still_allows_weekly_off(self):
+        self.f.allocation.db_set('status','Cancelled')
+        req=self.request(days=5);req.submit_for_approval();req.approve()
+        self.assertEqual((req.weekly_off_days,req.paid_leave_days,req.unpaid_leave_days),(4,0,1))
+
+    def test_approval_save_error_does_not_leave_recalculation_permission(self):
+        req=self.request(days=5);req.submit_for_approval()
+        frappe.db.savepoint('approval_save_failure')
+        with patch.object(req,'save',side_effect=RuntimeError('Synthetic failed save')):
+            with self.assertRaises(RuntimeError):req.approve()
+        self.assertFalse(req.flags.get('saving_approved_leave_split'))
+        frappe.db.rollback(save_point='approval_save_failure')
+        req.reload();req.paid_leave_days=99;req.save();req.reload()
+        self.assertEqual((req.weekly_off_days,req.paid_leave_days),(4,1))
+
+    def test_approved_split_and_dates_remain_derived_after_repeated_save(self):
+        req=self.request(days=6);req.submit_for_approval();req.approve()
+        self.assertFalse(req.flags.get('saving_approved_leave_split'))
+        for _ in range(2):
+            req.weekly_off_days=99;req.paid_leave_days=99;req.unpaid_leave_days=0
+            req.paid_unpaid_split='{}';req.chargeable_dates='{}';req.total_leave_days=99
+            req.save();req.reload()
+            self.assertEqual((req.weekly_off_days,req.paid_leave_days,req.unpaid_leave_days,req.total_leave_days),(4,1.5,.5,6))
+        self.assertEqual(self.f.allocation.reload().balance_leaves,0)
+
+    def test_submission_does_not_authorize_later_direct_status_change(self):
+        req=self.request(days=5);req.submit_for_approval()
+        self.assertFalse(req.flags.get('workflow_action'))
+        self.assertFalse(req.flags.get('freeze_policy_routing'))
+        req.status='Approved'
+        with self.assertRaises(frappe.ValidationError):req.save()
+        self.assertFalse(req.flags.get('workflow_action'))
+        req.reload();self.assertEqual(req.status,'Pending Approval')
+        self.assertEqual(self.f.allocation.reload().balance_leaves,1.5)

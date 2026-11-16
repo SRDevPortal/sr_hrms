@@ -188,6 +188,17 @@ class ManagedWorkflow:
         return super().check_if_latest()
 
     def save(self, *args, **kwargs):
+        try:
+            return self._save_managed(*args, **kwargs)
+        finally:
+            if self.doctype == 'Leave Application' and self.get('custom_sr_managed'):
+                # Workflow permissions apply to one save, never to later uses
+                # of the same controller, including after a failed save.
+                for flag in ('workflow_action', 'freeze_policy_routing',
+                             'saving_approved_leave_split', 'split_calculated'):
+                    self.flags.pop(flag, None)
+
+    def _save_managed(self, *args, **kwargs):
         if self.doctype == 'Attendance' and self.custom_sr_managed and self.employee:
             # Lock before Frappe's check_if_latest locks the attendance row.
             frappe.get_doc('Employee', self.employee, for_update=True)

@@ -42,7 +42,7 @@ for (const [folder, title] of [['early_departure_request', 'Early Departure Requ
 test('An assigned non-HR manager sees leave review controls', async () => {
   const {events} = load('public/js/native_leave_application_form.js');
   const buttons = [];
-  await events['Leave Application'].refresh({is_new: () => false, is_dirty: () => false,
+  await events['Leave Application'].refresh({fields_dict: {}, is_new: () => false, is_dirty: () => false,
     doc: {name: 'LEAVE', employee: 'SUBORDINATE', status: 'Pending Approval', custom_sr_approval_policy: 'POLICY'},
     set_df_property: () => {}, add_custom_button: label => buttons.push(label)});
   assert.deepEqual(buttons, ['Approve', 'Reject']);
@@ -70,7 +70,7 @@ test('An unassigned non-HR user does not get leave review controls', async () =>
   const {events, frappe} = load('public/js/native_leave_application_form.js');
   frappe.call = async () => ({message: false});
   const buttons = [];
-  await events['Leave Application'].refresh({is_new: () => false, is_dirty: () => false,
+  await events['Leave Application'].refresh({fields_dict: {}, is_new: () => false, is_dirty: () => false,
     doc: {name: 'LEAVE', employee: 'SUBORDINATE', status: 'Pending Approval', custom_sr_approval_policy: 'POLICY'},
     set_df_property: () => {}, add_custom_button: label => buttons.push(label)});
   assert.deepEqual(buttons, []);

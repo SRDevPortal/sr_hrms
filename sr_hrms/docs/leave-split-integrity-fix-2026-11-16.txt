@@ -1,0 +1,39 @@
+LEAVE SPLIT INTEGRITY FIX - 16 NOVEMBER 2026
+
+Problem
+A reused Leave Application controller retained split_calculated after submission.
+A later ordinary save could persist an altered paid_leave_days value. A fresh
+API-style request was protected, but the backend reuse path was not.
+
+Fix
+Calculation no longer grants persistent permission to overwrite submitted splits.
+Only the authorized Pending Approval -> Approved save can persist recalculated
+values. Ordinary saves restore the stored paid/unpaid split and derive weekly-off
+amounts from it. Temporary leave workflow and routing flags are cleared after one
+save, including error paths. This also prevents a reused submitted object from
+using stale workflow permission to directly change its approval status.
+
+Scope and compatibility
+No policy defaults, employee assignments, payroll formula or site configuration
+changed. Fixed-weekly-off and feature-disabled behavior retain their normal flow.
+This patch introduces no schema fields. If the previous rotational/OT release has
+not been migrated, deploy/migrate that release's schema as part of rollout. Restart
+backend and workers on the updated code; verify on the target site before sign-off.
+
+Validation
+The original failed test now passes after a database reload. Added checks cover
+failed approval saves, repeated approved saves, fresh request tampering, direct
+status changes, duplicate actions, overlap, no paid allocation and zero quota.
+The actual payslip reconciliation and concurrent HTTP quota reservation pass.
+Full affected leave/payroll/attendance regression and local HR/employee browser
+workflows were run. Previously missing legacy fixtures were recreated with fresh
+synthetic records: assets, PIP, appointments, clearance, joining, activation, LOI,
+performance review/navigation and mobile evidence/PDF views are covered.
+See output/uat/rotational-ot-fix-uat.html for the final per-case results.
+
+A read-only audit of 25 local rotational requests found no inconsistent stored
+split totals. No existing records were repaired or silently modified. This is a
+local audit only; production data has not been audited or changed. Emails/queues
+were mocked throughout UAT. Live deployment, a live saved-data audit and a target-
+site smoke test remain required. Cross-month requests still require separate
+monthly requests; that is an intentional policy boundary, not an unresolved bug.

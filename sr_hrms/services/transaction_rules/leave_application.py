@@ -57,7 +57,9 @@ class Rules(Document):
                       'custom_sr_approval_policy', 'custom_sr_policy_self_approval'):
             if self.meta.has_field(field) and not self.flags.get('freeze_policy_routing'):
                 self.set(field, old.get(field) if old else None)
-        if old and old.status == 'Approved' or old and old.status != 'Draft' and not getattr(self.flags, 'split_calculated', False):
+        approving_split = (old and old.status == 'Pending Approval' and self.status == 'Approved'
+                           and self.flags.get('saving_approved_leave_split'))
+        if old and old.status != 'Draft' and not approving_split:
             self.paid_leave_days = old.paid_leave_days
             self.unpaid_leave_days = old.unpaid_leave_days
             self.paid_unpaid_split = old.paid_unpaid_split
@@ -202,7 +204,13 @@ class Rules(Document):
         self.reviewed_by = frappe.session.user
         self.reviewed_on = now_datetime()
         self.review_notes = review_notes
-        self.save(ignore_permissions=True)
+        # Only this authorized approval save may persist a recalculated split.
+        # Calculation itself grants no lasting permission on a reused object.
+        self.flags.saving_approved_leave_split = True
+        try:
+            self.save(ignore_permissions=True)
+        finally:
+            self.flags.pop('saving_approved_leave_split', None)
         if allocation and self.paid_leave_days:
             from sr_hrms.services.rotational_off import is_rotation
             charges = [(day,v['paid']) for day,v in json.loads(self.paid_unpaid_split).items() if v['paid']] if is_rotation(self) else [(today(),self.paid_leave_days)]
@@ -297,7 +305,6 @@ class Rules(Document):
             self.unpaid_leave_days = flt(sum(v['unpaid'] for v in rotational.values()), 2)
             self.weekly_off_days = flt(sum(v['weekly_off'] for v in rotational.values()), 2)
             self.paid_unpaid_split = json.dumps(rotational, sort_keys=True)
-            self.flags.split_calculated = True
             return
         leave_type = get_leave_type(self.leave_type, self.company)
         allocation = get_active_allocation(self.employee, self.leave_type, self.from_date, self.to_date)
@@ -310,7 +317,6 @@ class Rules(Document):
         self.paid_leave_days = flt(sum(v['paid'] for v in split.values()), 2)
         self.unpaid_leave_days = flt(sum(v['unpaid'] for v in split.values()), 2)
         self.paid_unpaid_split = json.dumps(split, sort_keys=True)
-        self.flags.split_calculated = True
 
     def _check_paid_balance(self):
         employee_gateway.get_doc('Employee HRO', self.employee, for_update=True)

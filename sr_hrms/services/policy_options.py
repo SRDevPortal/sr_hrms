@@ -32,12 +32,15 @@ def effective_options(doc):
             field = event + '_' + size + '_benefit_hours'
             if doc.get(field): values[field] = doc.get(field)
     from sr_hrms.services.overtime_policy import FIELDS
-    values.update({k:doc.get(k) for k in FIELDS})
+    values.update({k:doc.get(k) for k in FIELDS if not k.startswith('ot_monthly_') or doc.get('ot_monthly_enabled')})
     values['ot_approval_stages'] = [(r.stage_label,r.approver_mode,r.named_user,r.fallback_user)
                                    for r in doc.get('ot_approval_stages') or []]
     from sr_hrms.services.optional_work_policies import FIELDS
     from sr_hrms.services.attendance.automation_policy import options
     values.update(options(doc))
+    from sr_hrms.services.rotational_off import FIELDS as ROTATION_FIELDS
+    if doc.get('rotation_enabled'):
+        values.update({k:doc.get(k) for k in ROTATION_FIELDS})
     for toggle, prefix in [('short_leave_enabled', 'sl_'), ('weekday_premium_enabled', 'premium_')]:
         if doc.get(toggle):
             values[toggle] = 1
@@ -55,6 +58,8 @@ def bounded(doc, name, low, high, integer=False):
 
 
 def validate_options(doc):
+    from sr_hrms.services.rotational_off import validate_policy
+    validate_policy(doc)
     from sr_hrms.services.attendance.automation_policy import validate as validate_attendance_mode
     validate_attendance_mode(doc)
     from sr_hrms.services.optional_work_policies import validate

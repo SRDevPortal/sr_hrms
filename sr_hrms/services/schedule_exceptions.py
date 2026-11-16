@@ -58,6 +58,7 @@ class WorkScheduleException(Document):
     def activate_exception(self):
         self.reload()
         require_company_hr_manager(self.company)
+        employee_gateway.get_doc('Employee HRO', self.employee, for_update=True)
         self.check_future()
         self.flags.for_update = True
         self.reload()
@@ -68,6 +69,10 @@ class WorkScheduleException(Document):
         self.flags.activating = True
         self.status = 'Active'
         self.save()
+        from sr_hrms.services.rotational_off import month_balance
+        balance = month_balance(self.employee, self.company, self.attendance_date)
+        if balance and balance['overdrawn']:
+            frappe.throw('Roster off exceeds the monthly quota after reserved/approved weekly-off requests.')
 
     @frappe.whitelist(methods=['POST'])
     def withdraw_exception(self):
@@ -92,6 +97,11 @@ def validate_monthly_quota(employee, company, start, end):
     from sr_hrms.services.attendance.processor import _effective_assignment, _schedule_day
     start, end = getdate(start), getdate(end)
     policy = policy_for(company, start, employee)
+    from sr_hrms.services.rotational_off import month_balance
+    balance = month_balance(employee, company, start)
+    if balance:
+        if balance['overdrawn']:frappe.throw('Rotational weekly-off quota is overdrawn. Review roster and requests.')
+        return  # Unused off is allowed and never earns an automatic extra payment.
     if not policy or not policy.get('off_quota_enabled'):
         return
     if start != get_first_day(start) or end != get_last_day(start):

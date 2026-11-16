@@ -7,7 +7,8 @@ from sr_hrms.services.policy_math import number
 FIELDS = ('ot_eligibility_mode ot_normal_hours ot_weekly_off_hours ot_holiday_hours '
           'ot_break_treatment ot_break_allocation ot_late_treatment ot_salary_basis ot_divisor_mode '
           'ot_fixed_days ot_hour_divisor ot_multiplier ot_weekly_off_multiplier ot_holiday_multiplier '
-          'ot_allow_self_approval weekly_off_shift_type').split()
+          'ot_allow_self_approval weekly_off_shift_type ot_monthly_enabled ot_monthly_hours '
+          'ot_monthly_condition ot_monthly_payment').split()
 
 
 def validate(doc):
@@ -22,6 +23,10 @@ def validate(doc):
         if doc.get(key) and doc.get(key) not in values:
             frappe.throw('Invalid ' + doc.meta.get_label(key))
     from sr_hrms.services.policy_options import bounded
+    if doc.get('ot_monthly_enabled'):
+        bounded(doc, 'ot_monthly_hours', 0, 744)
+        if doc.get('ot_monthly_condition') not in ('More Than','At Least') or doc.get('ot_monthly_payment') not in ('All Approved Hours','Excess Hours Only'):
+            frappe.throw('Choose a valid monthly OT threshold condition and payment mode.')
     for key in ('ot_normal_hours','ot_weekly_off_hours','ot_holiday_hours'):
         bounded(doc,key,0,24)
     # Nullable new fields on an unmigrated policy inherit legacy defaults.

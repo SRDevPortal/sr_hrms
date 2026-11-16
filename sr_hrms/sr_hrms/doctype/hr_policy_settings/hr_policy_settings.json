@@ -148,7 +148,18 @@
   "attendance_time_based_marking",
   "attendance_allow_status_override",
   "attendance_hr_actions",
-  "attendance_hr_short_approval"
+  "attendance_hr_short_approval",
+  "rotation_section",
+  "rotation_enabled",
+  "rotation_monthly_days",
+  "rotation_paid_fallback",
+  "rotation_half_day",
+  "rotation_partial_month",
+  "ot_monthly_section",
+  "ot_monthly_enabled",
+  "ot_monthly_hours",
+  "ot_monthly_condition",
+  "ot_monthly_payment"
  ],
  "fields": [
   {
@@ -1155,6 +1166,84 @@
    "default": "Shift end",
    "depends_on": "eval:doc.attendance_mode && doc.attendance_mode!==\"Existing flow\"",
    "description": "Incomplete punches still wait for the shift punch window. Additional wait applies after this point."
+  },
+  {
+   "fieldname": "rotation_section",
+   "label": "Rotational Weekly-Off Balance",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "rotation_enabled",
+   "label": "Use Monthly Weekly-Off Balance",
+   "fieldtype": "Check",
+   "default": "0",
+   "description": "Opt-in for Rotational work schedules only. Approved leave uses weekly-off quota first; pending requests reserve quota. Unused quota expires monthly without payment."
+  },
+  {
+   "fieldname": "rotation_monthly_days",
+   "label": "Weekly-Off Days per Month",
+   "fieldtype": "Float",
+   "default": "4",
+   "depends_on": "eval:doc.rotation_enabled"
+  },
+  {
+   "fieldname": "rotation_paid_fallback",
+   "label": "Use Eligible Paid Leave after Weekly Off",
+   "fieldtype": "Check",
+   "default": "1",
+   "depends_on": "eval:doc.rotation_enabled",
+   "description": "Remaining days are unpaid if eligible paid balance is exhausted. Turning this off makes all excess days unpaid."
+  },
+  {
+   "fieldname": "rotation_half_day",
+   "label": "Allow Half-Day Weekly Off",
+   "fieldtype": "Check",
+   "default": "0",
+   "depends_on": "eval:doc.rotation_enabled"
+  },
+  {
+   "fieldname": "rotation_partial_month",
+   "label": "Joining/Exit Month Quota",
+   "fieldtype": "Select",
+   "options": "Full Quota\nProrate Calendar Days",
+   "default": "Full Quota",
+   "depends_on": "eval:doc.rotation_enabled"
+  },
+  {
+   "fieldname": "ot_monthly_section",
+   "label": "Monthly OT Payment Threshold",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "ot_monthly_enabled",
+   "label": "Enable Monthly OT Threshold",
+   "fieldtype": "Check",
+   "default": "0",
+   "depends_on": "eval:doc.ot_payroll_enabled"
+  },
+  {
+   "fieldname": "ot_monthly_hours",
+   "label": "Monthly OT Threshold Hours",
+   "fieldtype": "Float",
+   "default": "5",
+   "depends_on": "eval:doc.ot_monthly_enabled"
+  },
+  {
+   "fieldname": "ot_monthly_condition",
+   "label": "Threshold Condition",
+   "fieldtype": "Select",
+   "options": "More Than\nAt Least",
+   "default": "More Than",
+   "depends_on": "eval:doc.ot_monthly_enabled"
+  },
+  {
+   "fieldname": "ot_monthly_payment",
+   "label": "Payable Hours after Threshold",
+   "fieldtype": "Select",
+   "options": "All Approved Hours\nExcess Hours Only",
+   "default": "All Approved Hours",
+   "depends_on": "eval:doc.ot_monthly_enabled",
+   "description": "Uses eligible approved OT after daily rounding/caps. Excess-only consumes the threshold from earliest work dates; dated salary rates remain intact."
   }
  ],
  "permissions": [

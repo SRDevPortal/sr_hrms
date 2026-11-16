@@ -17,6 +17,9 @@ class WorkSchedule(Document):
 
     def validate(self):
         validate_company_immutable(self)
+        old = self.get_doc_before_save()
+        if old and (old.get('weekly_off_mode') or 'Fixed') != (self.get('weekly_off_mode') or 'Fixed') and frappe.db.exists('Work Schedule Assignment',{'work_schedule':self.name}):
+            frappe.throw('Create a new dated schedule assignment to change Fixed/Rotational mode; assigned history must remain unchanged.')
         validate_company_link(self, "default_shift_type", "Shift Type")
         validate_company_link(self, "holiday_list", "Holiday List")
         duplicate = frappe.db.exists(

@@ -1,6 +1,6 @@
 """Read-only payroll quantity; salary rules own rates and final amounts."""
 import frappe
-from frappe.utils import flt
+from frappe.utils import flt, getdate, get_first_day, get_last_day
 from sr_hrms.services.policy_math import payable_ot
 import math
 
@@ -42,10 +42,15 @@ def validate_reviewed_overtime(company, start, end, employees=None):
             frappe.throw(f'Review recorded overtime for {row.employee} on {row.attendance_date} before closing attendance.')
 
 
-def overtime_hours(employee, company, start, end, structure=None, _return_entries=False):
+def overtime_hours(employee, company, start, end, structure=None, _return_entries=False, _apply_monthly=True):
     from sr_hrms.services.hr_policy import policy_for
+    from sr_hrms.services.leave import iter_dates
+    start, end = getdate(start), getdate(end)
+    policies = [policy_for(company, day, employee) for day in iter_dates(start, end)]
+    monthly = any(p and p.get('ot_payroll_enabled') and p.get('ot_monthly_enabled') for p in policies)
+    window_start, window_end = (get_first_day(start), get_last_day(end)) if monthly else (start,end)
     rows = frappe.get_all('Attendance', filters={'employee': employee, 'company': company,
-        'attendance_date': ['between', [start, end]],
+        'attendance_date': ['between', [window_start, window_end]],
         'processing_status': ['in', ['Processed', 'Manual Override', 'Locked']]},
         fields=['name', 'attendance_date', 'attendance_status', 'overtime_minutes', 'working_hours'], order_by='attendance_date')
     total = 0
@@ -75,7 +80,13 @@ def overtime_hours(employee, company, start, end, structure=None, _return_entrie
                                   policy.ot_round_minutes, policy.ot_rounding)))
         total += hours
         if hours:
-            entries.append(frappe._dict(date=row.attendance_date,hours=hours,attendance=row.get('name'),policy=policy.get('name')))
+            gate = (flt(policy.ot_monthly_hours),policy.ot_monthly_condition,policy.ot_monthly_payment) if policy.get('ot_monthly_enabled') else None
+            entries.append(frappe._dict(date=row.attendance_date,hours=hours,attendance=row.get('name'),policy=policy.get('name'),monthly_gate=gate))
+    if monthly and _apply_monthly:
+        from sr_hrms.services.monthly_overtime import apply
+        entries = apply(entries)
+    entries = [entry for entry in entries if start <= getdate(entry.date) <= end]
+    total = sum(entry.hours for entry in entries)
     if total and structure:
         # A rule variable without an earning line must not silently drop earned OT.
         configured = False

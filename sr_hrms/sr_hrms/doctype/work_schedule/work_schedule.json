@@ -16,7 +16,8 @@
   "holiday_list",
   "days_section",
   "working_days_picker",
-  "schedule_days"
+  "schedule_days",
+  "weekly_off_mode"
  ],
  "fields": [
   {
@@ -96,6 +97,14 @@
    "label": "Work Schedule Days",
    "options": "Work Schedule Day",
    "reqd": 1
+  },
+  {
+   "fieldname": "weekly_off_mode",
+   "label": "Weekly Off Mode",
+   "fieldtype": "Select",
+   "options": "Fixed\nRotational",
+   "default": "Fixed",
+   "description": "Monthly off-balance requests apply only to Rotational schedules with an enabled HR policy."
   }
  ],
  "links": [],

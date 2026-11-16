@@ -74,6 +74,14 @@ def canonical(doc):
             # Signed allocation adjustments preserve native balances without HRMS
             # interpreting the fractional request as a full-day Leave Application.
             doc.transaction_type, doc.transaction_name = 'Leave Allocation', doc.allocation
+        if doc.reference_doctype == 'Leave Application' and doc.allocation and doc.transaction_category == 'Application':
+            from sr_hrms.services.rotational_off import is_rotation
+            if is_rotation(frappe.get_doc('Leave Application',doc.reference_name)):
+                # Native queries must consume only the paid portion of a mixed
+                # weekly-off / paid / unpaid request, including fractional days.
+                doc.transaction_type, doc.transaction_name = 'Leave Allocation', doc.allocation
+                doc.from_date = doc.posting_date
+                doc.to_date = frappe.db.get_value('Leave Allocation',doc.allocation,'to_date')
         doc.is_lwp = frappe.db.get_value('Leave Type', doc.leave_type, 'is_lwp') or 0
     elif dt == 'Leave Policy Assignment':
         doc.effective_from = doc.from_date
@@ -171,6 +179,13 @@ class ManagedWorkflow:
             canonical(self)
             self.docstatus = state(self)
         return super().insert(*args, **kwargs)
+
+    def check_if_latest(self):
+        if self.doctype == 'Leave Application' and self.get('custom_sr_managed') and self.get('employee'):
+            # run_doc_method also calls this before entering the workflow. Keep
+            # employee -> request ordering for concurrent balance reservations.
+            frappe.get_doc('Employee', self.employee, for_update=True)
+        return super().check_if_latest()
 
     def save(self, *args, **kwargs):
         if self.doctype == 'Attendance' and self.custom_sr_managed and self.employee:

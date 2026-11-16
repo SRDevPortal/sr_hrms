@@ -39,6 +39,9 @@ frappe.ui.form.on("Leave Application", {
     update_total_leave_days(frm);
   },
 
+  leave_type(frm) { show_rotation_balance(frm); },
+  use_comp_off(frm) { show_rotation_balance(frm); },
+
   from_date(frm) {
     set_single_day_half_day_date(frm);
     update_total_leave_days(frm);
@@ -63,6 +66,7 @@ frappe.ui.form.on("Leave Application", {
   },
 
   async refresh(frm) {
+    show_rotation_balance(frm);
     // Managed leave must reverse through the application workflow so reserved
     // comp-off and paid-leave balances are restored together.
     if (frm.doc.custom_sr_managed && frm.doc.docstatus === 1) {
@@ -137,6 +141,7 @@ function set_single_day_half_day_date(frm) {
 }
 
 async function update_total_leave_days(frm) {
+  show_rotation_balance(frm);
   if (frm.doc.status && frm.doc.status !== "Draft") return;
   const { employee, from_date, to_date, half_day, half_day_date } = frm.doc;
   const request_id = (frm._leave_preview_id || 0) + 1;
@@ -154,3 +159,39 @@ async function update_total_leave_days(frm) {
 }
 
 frappe.ui.form.on("Leave Application", {onload(frm) { if(frm.is_new()) frm.doc.custom_sr_managed=1; }});
+
+async function show_rotation_balance(frm) {
+  const control = frm.fields_dict.rotation_balance;
+  if (!control) return;
+  const hr = frappe.session.user === 'Administrator' || ['HR HRO','Admin HRO','HR Manager HRO'].some(role=>frappe.user.has_role(role));
+  if (frm.doc.custom_sr_approval_policy && !hr && frm.doc.employee !== frappe.boot?.hro_employee) {
+    frm.toggle_display('rotation_balance',false); return;
+  }
+  const id = frm._rotation_preview_id = (frm._rotation_preview_id || 0) + 1;
+  if (!frm.doc.employee || !frm.doc.from_date || frm.doc.use_comp_off) {
+    frm.toggle_display('rotation_balance', false); return;
+  }
+  const draft = !frm.doc.status || frm.doc.status === 'Draft';
+  try {
+    const {message:b} = await frappe.call({method:'sr_hrms.services.rotational_off.preview',args:{
+      employee:frm.doc.employee, from_date:frm.doc.from_date,
+      to_date:frm.doc.to_date, leave_type:draft ? frm.doc.leave_type : null,
+      half_day:frm.doc.half_day, half_day_date:frm.doc.half_day_date,
+      name:frm.is_new() ? null : frm.doc.name
+    }});
+    if (id !== frm._rotation_preview_id) return;
+    frm.toggle_display('rotation_balance', Boolean(b?.enabled));
+    if (!b?.enabled) return;
+    const esc = v=>frappe.utils.escape_html(String(v ?? 0));
+    const allocation = draft ? b : {weekly_off:frm.doc.weekly_off_days,paid:frm.doc.paid_leave_days,unpaid:frm.doc.unpaid_leave_days};
+    control.$wrapper.html(`<div class="alert alert-info"><b>Rotational weekly-off balance</b><br>
+      Monthly quota: ${esc(b.quota)} | Scheduled: ${esc(b.scheduled)} | Used: ${esc(b.used)} | Reserved: ${esc(b.reserved)} | Available: ${esc(b.available)}
+      <br>This request: ${esc(allocation.weekly_off)} weekly off + ${esc(allocation.paid)} paid leave + ${esc(allocation.unpaid)} unpaid.
+      <br>Submission reserves balance; approval applies it. Rejection/cancellation releases it. Unused off expires monthly without extra pay.</div>`);
+  } catch (error) {
+    if (id === frm._rotation_preview_id) {
+      frm.toggle_display('rotation_balance', true);
+      control.$wrapper.text('Unable to preview weekly-off/leave split. Check the dates and leave type before submitting.');
+    }
+  }
+}

@@ -71,6 +71,7 @@ class Rules(Document):
             self.total_leave_days = sum(dates.values())
             if self.leave_type:
                 self._calculate_split()
+        self.weekly_off_days = flt(sum(v.get('weekly_off', 0) for v in json.loads(self.paid_unpaid_split or '{}').values()), 2)
 
     def validate(self):
         employee_gateway.get_doc("Employee HRO", self.employee, for_update=True)
@@ -150,6 +151,8 @@ class Rules(Document):
             frappe.throw(_("Leave request details cannot be changed after submission."))
 
     def _reload_for_action(self):
+        # Serialize employee balance changes before locking individual requests.
+        employee_gateway.get_doc('Employee HRO', self.employee, for_update=True)
         self.flags.for_update = True
         self.reload()
         self.check_permission('read')
@@ -201,13 +204,16 @@ class Rules(Document):
         self.review_notes = review_notes
         self.save(ignore_permissions=True)
         if allocation and self.paid_leave_days:
-            create_leave_ledger_entry(
+            from sr_hrms.services.rotational_off import is_rotation
+            charges = [(day,v['paid']) for day,v in json.loads(self.paid_unpaid_split).items() if v['paid']] if is_rotation(self) else [(today(),self.paid_leave_days)]
+            for posting_day, paid_amount in charges:
+                create_leave_ledger_entry(
                 employee=self.employee,
                 company=self.company,
                 leave_type=self.leave_type,
-                posting_date=today(),
+                posting_date=posting_day,
                 transaction_type="Application",
-                leaves=-self.paid_leave_days,
+                leaves=-paid_amount,
                 reference_doctype=self.doctype,
                 reference_name=self.name,
                 allocation=allocation.name,
@@ -284,6 +290,15 @@ class Rules(Document):
         self._enqueue_attendance_recalculation()
 
     def _calculate_split(self):
+        from sr_hrms.services.rotational_off import calculate
+        rotational = calculate(self, json.loads(self.chargeable_dates or '{}'))
+        if rotational is not None:
+            self.paid_leave_days = flt(sum(v['paid'] for v in rotational.values()), 2)
+            self.unpaid_leave_days = flt(sum(v['unpaid'] for v in rotational.values()), 2)
+            self.weekly_off_days = flt(sum(v['weekly_off'] for v in rotational.values()), 2)
+            self.paid_unpaid_split = json.dumps(rotational, sort_keys=True)
+            self.flags.split_calculated = True
+            return
         leave_type = get_leave_type(self.leave_type, self.company)
         allocation = get_active_allocation(self.employee, self.leave_type, self.from_date, self.to_date)
         balance = 0 if leave_type.is_leave_without_pay else self.total_leave_days
@@ -298,6 +313,11 @@ class Rules(Document):
         self.flags.split_calculated = True
 
     def _check_paid_balance(self):
+        employee_gateway.get_doc('Employee HRO', self.employee, for_update=True)
+        self._calculate_split()
+        from sr_hrms.services.rotational_off import is_rotation
+        if is_rotation(self):
+            return  # Excess becomes unpaid, without spending another request's reservation.
         kind = get_leave_type(self.leave_type, self.company)
         if self.use_comp_off or kind.is_leave_without_pay:
             return
@@ -307,17 +327,23 @@ class Rules(Document):
             frappe.throw(_('Only {0} paid day(s) available. Apply separately for unpaid leave for the remaining days.').format(available))
 
     def _available_paid_balance(self):
+        employee_gateway.get_doc('Employee HRO', self.employee, for_update=True)
         allocation = get_active_allocation(self.employee, self.leave_type, self.from_date, self.to_date)
         if not allocation:
             return 0
+        allocation = employee_gateway.get_doc('Leave Allocation', allocation.name, for_update=True)
         bounds = employee_gateway.get_value('Leave Allocation', allocation.name, ['from_date','to_date'], as_dict=True)
-        pending = employee_gateway.get_all('Leave Application', filters={'employee':self.employee, 'leave_type':self.leave_type,
-            'status':'Pending Approval', 'use_comp_off':0, 'name':['!=',self.name or ''],
-            'from_date':['<=',bounds.to_date], 'to_date':['>=',bounds.from_date]}, fields=['total_leave_days'])
-        return max(0, flt(allocation.balance_leaves)-sum(flt(r.total_leave_days) for r in pending))
+        pending = frappe.db.sql('''select total_leave_days, paid_leave_days, paid_unpaid_split
+            from `tabLeave Application` where employee=%s and leave_type=%s
+            and status='Pending Approval' and use_comp_off=0 and name!=%s
+            and from_date<=%s and to_date>=%s for update''',
+            (self.employee,self.leave_type,self.name or '',bounds.to_date,bounds.from_date),as_dict=True)
+        return max(0, flt(allocation.balance_leaves)-sum(flt(r.paid_leave_days if r.paid_unpaid_split else r.total_leave_days) for r in pending))
 
     def _reserve_paid_leave(self):
         self._check_paid_balance()
+        if not self.paid_leave_days:
+            return None
         allocation = get_active_allocation(self.employee, self.leave_type, self.from_date, self.to_date)
         if not allocation:
             frappe.throw(_('No active Leave Allocation covers this leave period. Ask HR HRO to complete leave setup.'))

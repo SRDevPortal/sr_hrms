@@ -305,14 +305,16 @@ def calculate_employee_payroll_detail(employee_name, payroll_entry):
             continue
 
         counts.scheduled_working_days += 1
+        rotation_off = flt(leave.get('weekly_off'))
+        counts.weekly_off_days += rotation_off
         # An approved leave consumes its fraction of the day even when an
         # earlier manual Present record is retained for attendance history.
         # Never count the same day as both worked and paid/unpaid leave.
-        present = min(present, max(0, 1 - leave.paid - leave.lwp))
+        present = min(present, max(0, 1 - leave.paid - leave.lwp - rotation_off))
         counts.present_days += present
         counts.paid_leave_days += leave.paid
         counts.leave_without_pay_days += leave.lwp
-        counts.absent_days += max(0, 1 - present - leave.paid - leave.lwp)
+        counts.absent_days += max(0, 1 - present - leave.paid - leave.lwp - rotation_off)
 
     comp_off = get_comp_off_summary(employee.name, payroll_entry.company, period_end)
     payable_days = counts.present_days + counts.paid_leave_days + counts.weekly_off_days + counts.holiday_days
@@ -331,7 +333,7 @@ def calculate_employee_payroll_detail(employee_name, payroll_entry):
             _holiday_dates(schedule.holiday_list, period_start, period_end),
             employee=employee.name,
         )
-        paid_working_days = counts.present_days + counts.paid_leave_days
+        paid_working_days = counts.present_days + counts.paid_leave_days + sum(flt(v.get('weekly_off')) for v in leave_map.values())
         salary_proration_factor = paid_working_days / full_working_days if full_working_days else 0
     else:
         salary_proration_factor = payable_days / payroll_calendar_days if payroll_calendar_days else 0
@@ -1369,6 +1371,7 @@ def _leave_map(employee, start_date, end_date):
             fraction = 0.5 if row.half_day and row.half_day_date and getdate(row.half_day_date) == day else 1
             split = json.loads(row.paid_unpaid_split or '{}').get(key)
             if split is not None:
+                leave_map[key].weekly_off = flt(leave_map[key].get('weekly_off')) + flt(split.get('weekly_off'))
                 leave_map[key].paid += flt(split['paid'])
                 leave_map[key].lwp += flt(split['unpaid'])
             elif is_lwp:

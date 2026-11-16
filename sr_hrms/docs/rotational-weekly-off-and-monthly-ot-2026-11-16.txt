@@ -1,0 +1,71 @@
+ROTATIONAL WEEKLY-OFF BALANCE AND MONTHLY OT — 16 NOVEMBER 2026
+
+Scope
+Both features are opt-in HR Policy Settings. Existing sites receive disabled defaults.
+Monthly weekly-off consumption requires BOTH an enabled effective policy and an
+explicitly Rotational Work Schedule assigned to the employee. Fixed-off employees
+keep their existing leave rules. Department/employee policy assignments continue
+to select the effective policy; no company names or department names are hardcoded.
+
+Configuration after deployment
+1. Deploy this release, migrate the target site, build assets, restart backend/workers.
+2. Create a Work Schedule with Weekly Off Mode = Rotational. Assign its dated
+   Work Schedule Assignment only to eligible employees. Existing assigned schedules
+   cannot have their mode rewritten: create a new dated schedule assignment.
+3. In the appropriate dated HR Policy Settings enable Use Monthly Weekly-Off Balance.
+   Set Weekly-Off Days per Month (e.g. 4). Choose paid-leave fallback, whether a
+   half-day can use off balance, and full or calendar-prorated joining/exit quota.
+4. Activate/assign this policy only to the intended department/employees. An
+   employee's selected leave type must have an eligible allocation to use paid
+   fallback. This feature does not grant 1.5 paid leave to otherwise ineligible staff.
+5. For Dispatch OT, retain the existing department-specific OT policy and salary
+   formula. Enable Monthly OT Threshold, Hours=5, Condition=More Than,
+   Payable Hours=All Approved Hours. Thus 5h=zero and 6h=all 6h. Alternative At Least
+   and Excess Hours Only options are available. This setting does not enable OT
+   for other departments or bypass Reporting Manager/HR approvals.
+
+Employee and HR workflow
+Employee selects leave dates/type. The form previews monthly quota, scheduled off,
+used/reserved/available balances, and weekly-off/paid/unpaid split. Submitting reserves
+quota. Existing HR approval routing applies; employees cannot approve themselves.
+HR can create requests on behalf of an employee, review the exact split and approve,
+reject or cancel using the existing permission-controlled actions. Submitted off
+allocation stays fixed, even if another request later releases balance.
+Example: six chargeable days, quota four, paid balance 1.5 -> 4 off + 1.5 paid + 0.5 unpaid.
+Approved full off dates become Weekly Off in attendance and are counted separately
+in payroll. Paid leave is debited from its allocation/ledger. Excess becomes unpaid.
+Rejection/cancellation releases reservations; approved cancellation reverses paid
+leave. Closed payroll prevents cancellation until the existing reversal workflow.
+Unused monthly off expires, with no encashment/extra pay. Existing roster offs already
+consume quota; holidays are not charged again. Monthly reset is independent of leave
+accrual. An unrequested absence does not automatically become an approved off.
+Employee and HR OT forms show eligible approved and monthly payable hours.
+
+Explicit boundaries
+- Rotational requests must be split by calendar month and across fixed/rotational
+  assignment boundaries. The form blocks a combined request rather than mischarging.
+- Keep monthly OT threshold settings consistent within a payroll month. Conflicting
+  settings in dated payable entries block calculation for review.
+- Threshold uses eligible approved hours after daily rounding/caps; unapproved OT
+  does not qualify. Salary revision segments share the same monthly threshold.
+- This release has been tested locally; remote dev/production deployment and a
+  post-deployment smoke test remain required. No live configuration was changed.
+- Synthetic test emails/queues were mocked. No real HR email was sent.
+
+Validation evidence
+18 new backend unit/integration/payroll tests cover quota, paid/unpaid fallback,
+reservation/rejection/cancellation, monthly reset, optional half-days, scheduled off,
+holiday exclusion, partial-month quota, fixed/default isolation, employee/HR access,
+schedule history protection, OT boundaries, excess-only mode, salary segments,
+approval eligibility, actual salary slip totals and payroll lock.
+181 existing regression checks passed across leave, settlement, optional policies,
+approval chains, payroll, short leave and attendance automation.
+8 browser UAT steps passed using separate Employee-only and HR-role sessions:
+request save, submit/self-approval denied, HR approval, employee reload, HR cancellation,
+OT 3h below threshold, HR approval raising total to 6h, employee updated payable view.
+Concurrent HTTP submissions initially exposed duplicate quota reservation. Fixed
+with employee-first lock order and current reads. Retest: combined requests reserve
+4 off + 1.5 paid + 0.5 unpaid; cancellation restores quota 4 without errors.
+
+Regression artifacts and screenshots are retained under tmp/rotation-20261116 locally;
+private fixture files include sessions and must never be committed or shared.

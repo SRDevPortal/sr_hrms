@@ -192,7 +192,7 @@ def process_employee_attendance(employee, attendance_date, processing_log=None):
         values.attendance_request = request.name
         values.remarks = f"Applied approved {request.request_type} request."
     elif leave:
-        values.attendance_status = "Half Day" if leave.half_day else "On Leave"
+        values.attendance_status = "Weekly Off" if leave.get('weekly_off') == 1 else "Half Day" if leave.half_day else "On Leave"
         values.source = "Leave"
         values.remarks = f"Applied approved leave application {leave.name}."
     else:
@@ -440,7 +440,7 @@ def _approved_leave(employee, attendance_date):
             "from_date": ["<=", attendance_date],
             "to_date": [">=", attendance_date],
         },
-        fields=["name", "half_day", "half_day_date", "chargeable_dates"],
+        fields=["name", "half_day", "half_day_date", "chargeable_dates", "paid_unpaid_split"],
         limit_page_length=2,
     )
     from sr_hrms.services.leave import leave_applies_on
@@ -450,6 +450,8 @@ def _approved_leave(employee, attendance_date):
     if not rows:
         return None
     row = rows[0]
+    import json
+    row.weekly_off = json.loads(row.paid_unpaid_split or '{}').get(str(getdate(attendance_date)), {}).get('weekly_off', 0)
     row.half_day = bool(row.half_day and getdate(row.half_day_date) == attendance_date)
     return row
 

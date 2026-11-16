@@ -40,6 +40,9 @@ def calculate_chargeable_dates(employee, company, from_date, to_date, half_day=F
     for day in iter_dates(from_date, to_date):
         policy = policy_for(company, day, employee)
         count_working_days = policy.leave_counting_basis == "Working Days" if policy else working_only
+        if policy and policy.get('rotation_enabled'):
+            from sr_hrms.services.rotational_off import context
+            if context(employee, company, day):count_working_days = True
         if count_working_days:
             assignment = _effective_assignment("Work Schedule Assignment", employee, company, day)
             if not assignment:

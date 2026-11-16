@@ -29,7 +29,9 @@
   "chargeable_dates",
   "paid_leave_days",
   "unpaid_leave_days",
-  "paid_unpaid_split"
+  "paid_unpaid_split",
+  "weekly_off_days",
+  "rotation_balance"
  ],
  "fields": [
   {
@@ -208,6 +210,20 @@
    "label": "Paid/unpaid calculation",
    "fieldtype": "Code",
    "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "weekly_off_days",
+   "label": "Weekly-Off Days",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "default": "0",
+   "depends_on": "eval:doc.weekly_off_days > 0"
+  },
+  {
+   "fieldname": "rotation_balance",
+   "label": "Rotational Weekly-Off Balance",
+   "fieldtype": "HTML",
    "hidden": 1
   }
  ],

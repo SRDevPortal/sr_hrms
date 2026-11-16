@@ -114,6 +114,12 @@
    "fieldname": "approval_history_view",
    "label": "Approval History",
    "fieldtype": "HTML"
+  },
+  {
+   "fieldname": "monthly_payment_view",
+   "label": "Monthly OT Payment",
+   "fieldtype": "HTML",
+   "hidden": 1
   }
  ],
  "field_order": [
@@ -132,7 +138,8 @@
   "approved_minutes",
   "approval_stage",
   "approval_history",
-  "approval_history_view"
+  "approval_history_view",
+  "monthly_payment_view"
  ],
  "permissions": [
   {

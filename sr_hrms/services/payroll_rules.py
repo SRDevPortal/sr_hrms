@@ -68,6 +68,7 @@ class RuleResult:
     affects_net_pay: bool
     affects_ctc: bool
     affects_taxable_income: bool
+    pf_wages: float | None = None
 
 
 def company_payroll_settings(company):
@@ -125,6 +126,8 @@ def validate_rule_document(rule):
         parameter_names.append(name)
 
     allowed = allowed_names_for_rule(rule)
+    from sr_hrms.services.company_pf import validate_policy
+    validate_policy(rule, allowed)
     if rule.get('use_recorded_overtime'):
         if (method != 'Quantity x Rate' or rule.quantity_variable != 'overtime_hours'
                 or rule.proration_method != 'None' or (rule.get('overtime_rate_method') != 'Policy Rate' and not rule.get('overtime_rate_formula'))):
@@ -240,7 +243,7 @@ def ordered_rule_rows(rows, company, on_date):
         rule = rules.get(name)
         refs = expression_names(rule.formula, rule.calculation_base,
                                 rule.condition_expression, rule.post_calculation_formula,
-                                rule.get('overtime_rate_formula')) if rule else expression_names(row.formula)
+                                rule.get('overtime_rate_formula'), rule.get('pf_wage_base')) if rule else expression_names(row.formula)
         if rule and rule.get('use_recorded_overtime') and rule.get('overtime_rate_method') == 'Policy Rate':
             refs.add('basic')
         graph[name] = {aliases[ref] for ref in refs if ref in aliases and aliases[ref] != name}
@@ -276,6 +279,7 @@ def _dependency_order(rules):
             rule.formula,
             rule.condition_expression,
             rule.post_calculation_formula,
+            rule.get('pf_wage_base'),
         )
         graph[component] = {
             abbreviations[name]
@@ -501,6 +505,7 @@ def calculate_effective_rule(
     settings = settings or company_payroll_settings(company)
     employment_days = date_diff(end_date, start_date) + 1
     monthly_amount = amount = 0
+    pf_wages = None
     details = []
     snapshots = []
     categories = {segment.rule.category for segment in segments}
@@ -526,6 +531,11 @@ def calculate_effective_rule(
         )
         segment_days = date_diff(segment.end, segment.start) + 1
         weight = segment_days / employment_days
+        if result.pf_wages is not None:
+            factor = (weight * flt(context.salary_proration_factor) if segment.rule.proration_method == 'Attendance'
+                      else segment_days / flt(context.payroll_month_days) if segment.rule.proration_method == 'Calendar'
+                      else weight)
+            pf_wages = (pf_wages or 0) + result.pf_wages * factor
         if segment.rule.calculation_method in {"Manual Input", "Quantity x Rate"} or uses_overtime:
             monthly_amount += result.monthly_amount
             amount += result.amount
@@ -546,6 +556,7 @@ def calculate_effective_rule(
     snapshot = json.dumps(
         {
             "effective_segments": snapshots,
+            "pf_wages": pf_wages,
             "monthly_amount": monthly_amount,
             "amount": amount,
             "explanation": explanation,
@@ -563,6 +574,7 @@ def calculate_effective_rule(
         affects_net_pay=bool(last_rule.affects_net_pay),
         affects_ctc=bool(last_rule.affects_ctc),
         affects_taxable_income=bool(last_rule.affects_taxable_income),
+        pf_wages=pf_wages,
     )
 
 
@@ -597,6 +609,11 @@ def calculate_rule(rule, context, assignment, employee, start_date, end_date, se
         return _result(rule, 0, 0, 'ESI disabled in the employee payroll profile.', local_context, settings)
     if rule.template_code in {'EPF_EMPLOYER', 'EPS_EMPLOYER', 'EDLI_EMPLOYER'} and assignment.get('pf_override_method') == 'Not Applicable':
         return _result(rule, 0, 0, 'PF not applicable on the salary assignment.', local_context, settings)
+    if rule.get('pf_configurable_policy') and rule.template_code == 'EPF_EMPLOYEE':
+        # Explicit employee choices precede the company's eligibility condition.
+        explicit_pf = employee_statutory_override(rule, assignment, local_context, settings)
+        if explicit_pf is not None:
+            return explicit_pf
     if rule.template_code in {'TDS','TDS_NEW','TDS_OLD'}:
         explicit_tds = employee_statutory_override(rule, assignment, local_context, settings)
         if explicit_tds is not None:
@@ -613,6 +630,9 @@ def calculate_rule(rule, context, assignment, employee, start_date, end_date, se
     )
     if statutory_result is not None:
         return statutory_result
+    if rule.get('pf_configurable_policy'):
+        from sr_hrms.services.company_pf import policy_wages
+        local_context['_company_pf_policy'] = policy_wages(rule, local_context)
     if rule.template_code in {'TDS','TDS_NEW','TDS_OLD'} and 'tds_applicable' in local_context and not local_context.tds_applicable:
         return _result(rule, 0, 0, 'Automatic TDS disabled in the employee payroll profile.', local_context, settings)
 
@@ -683,6 +703,10 @@ def calculate_rule(rule, context, assignment, employee, start_date, end_date, se
         monthly = flt(expression_value(rule.post_calculation_formula), 6)
     if rule.result_period == "Annual":
         monthly = monthly / 12
+    if rule.get('pf_configurable_policy'):
+        import math
+        if not math.isfinite(monthly) or monthly < 0:
+            frappe.throw('PF policy must produce a finite, non-negative contribution.')
     if rule.minimum_amount is not None:
         monthly = max(monthly, flt(rule.minimum_amount, 6))
     if rule.maximum_amount:
@@ -726,6 +750,8 @@ def employee_statutory_override(rule, assignment, context, settings):
 
     if template_code == "EPF_EMPLOYEE":
         mode = assignment.get("pf_override_method") or "Company Rule"
+        if mode == 'Company Rule' and rule.get('pf_configurable_policy'):
+            return None  # Use the approved rule's actual base, rate/formula and controls.
         if mode == "Company Rule":
             from sr_hrms.services.company_pf import monthly_pf
             monthly = monthly_pf(context)
@@ -796,6 +822,9 @@ def employee_statutory_override(rule, assignment, context, settings):
         "salary_structure_assignment": assignment.name,
         **override,
     }
+    if override.get('type') == 'PF':
+        result.pf_wages = flt(override.get('pf_wages'))
+        snapshot['pf_wages'] = result.pf_wages
     result.snapshot = json.dumps(snapshot, sort_keys=True, default=str)
     return result
 
@@ -911,6 +940,9 @@ def _result(rule, monthly, amount, explanation, context, settings):
             "monthly_amount": rounded_monthly,
             "amount": rounded_amount,
             "explanation": explanation,
+            **({'company_pf_policy': context['_company_pf_policy'],
+                'pf_wages': context['_company_pf_policy']['pf_wages']}
+               if context.get('_company_pf_policy') else {}),
             **({'recorded_overtime': True, 'overtime_rate_formula': rule.overtime_rate_formula}
                if rule.get('use_recorded_overtime') else {}),
             **({'policy_rate':context['_ot_rate_evidence']} if context.get('_ot_rate_evidence') else {}),
@@ -928,6 +960,9 @@ def _result(rule, monthly, amount, explanation, context, settings):
         affects_net_pay=bool(rule.affects_net_pay),
         affects_ctc=bool(rule.affects_ctc),
         affects_taxable_income=bool(rule.affects_taxable_income),
+        pf_wages=(context['_company_pf_policy']['pf_wages']
+                  if context.get('_company_pf_policy') else
+                  0 if rule.get('pf_configurable_policy') else None),
     )
 
 

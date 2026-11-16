@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
 let refresh;
-const context={__:x=>x,frappe:{ui:{form:{handlers:{},on:(dt,h)=>{if(h.refresh)refresh=h.refresh;}}},user:{has_role:r=>r==='HR HRO'}},sr_hrms:{}};
+const context={__:x=>x,frappe:{session:{user:'hr@example.invalid'},ui:{form:{handlers:{},on:(dt,h)=>{if(h.refresh)refresh=h.refresh;}}},user:{has_role:r=>r==='HR HRO'}},sr_hrms:{}};
 vm.runInNewContext(fs.readFileSync('sr_hrms/doctype/payroll_rule/payroll_rule.js','utf8'),context);
 for(const status of ['Draft','Pending Approval','Rejected','Approved','Retired']){
  for(const dirty of [false,true]){

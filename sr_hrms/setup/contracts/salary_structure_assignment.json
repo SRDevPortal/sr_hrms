@@ -24,6 +24,7 @@
   "payroll_payment_mode",
   "payroll_pf_applicable",
   "pf_override_method",
+  "company_pf_summary",
   "pf_override_rate",
   "pf_override_wage_limit",
   "pf_override_amount",
@@ -175,7 +176,7 @@
   },
   {
    "default": "Company Rule",
-   "description": "Company Rule deducts 12% of Basic + HRA once, prorated for payable days. Fixed Employee Contribution keeps the entered amount.",
+   "description": "Company Rule uses the effective configured PF rule linked to this salary structure. Without an opted-in approved rule, the legacy 12% Basic + HRA preset remains. Employee-specific choices take priority.",
    "fieldname": "pf_override_method",
    "fieldtype": "Select",
    "label": "PF Calculation",
@@ -386,6 +387,11 @@
    "fieldtype": "Small Text",
    "label": "Notes (optional)",
    "depends_on": "eval:doc.manage_payroll_profile"
+  },
+  {
+   "fieldname": "company_pf_summary",
+   "fieldtype": "HTML",
+   "label": "Effective Company PF Policy"
   }
  ],
  "links": [],

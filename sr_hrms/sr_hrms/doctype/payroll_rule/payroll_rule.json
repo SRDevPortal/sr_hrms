@@ -13,6 +13,9 @@
   "status",
   "effective_from",
   "effective_to",
+  "pf_policy_section",
+  "pf_configurable_policy",
+  "pf_wage_base",
   "calculation_section",
   "calculation_method",
   "fixed_amount",
@@ -327,6 +330,29 @@
    "options": "Formula\nPolicy Rate",
    "depends_on": "eval:doc.use_recorded_overtime",
    "default": "Formula"
+  },
+  {
+   "fieldname": "pf_policy_section",
+   "fieldtype": "Section Break",
+   "label": "Company PF Policy",
+   "depends_on": "eval:['EPF_EMPLOYEE','EPF_EMPLOYER'].includes(doc.template_code)"
+  },
+  {
+   "fieldname": "pf_configurable_policy",
+   "fieldtype": "Check",
+   "label": "Use Configured PF Policy",
+   "default": "0",
+   "depends_on": "eval:['EPF_EMPLOYEE','EPF_EMPLOYER'].includes(doc.template_code)",
+   "description": "Opt-in. Employee Company Rule uses this dated rule instead of the legacy 12% Basic + HRA preset. Employer cost is configured independently. Link this component as an Approved Payroll Rule in the salary structure."
+  },
+  {
+   "fieldname": "pf_wage_base",
+   "fieldtype": "Code",
+   "options": "Python",
+   "label": "PF Wage Base Expression",
+   "depends_on": "eval:doc.pf_configurable_policy",
+   "mandatory_depends_on": "eval:doc.pf_configurable_policy",
+   "description": "Monthly PF wages for calculation evidence, e.g. basic, basic + hra, monthly_gross or min(basic, pf_wage_limit). Use the same expression in Calculation Base, or the corresponding capped wage base for a custom formula. Enter 0 for a fixed contribution without a wage basis."
   }
  ],
  "links": [],

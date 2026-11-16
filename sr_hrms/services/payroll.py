@@ -537,7 +537,8 @@ def calculate_salary_slip(doc):
             from sr_hrms.services.payroll_rules import approved_rule
             if approved_rule(doc.company, component.name, doc.end_date).category == 'Employer Contribution':
                 add_period_extras()
-            rule, result = dated_ot or calculate_effective_rule(
+            from sr_hrms.services.company_pf import calculate_dated as calculate_dated_pf
+            rule, result = dated_ot or calculate_dated_pf(row, structure, assignment_segments, context, doc, settings) or calculate_effective_rule(
                 doc.company,
                 component.name,
                 context,
@@ -613,7 +614,8 @@ def calculate_salary_slip(doc):
             if (charged_tds and assignment.get('tds_override_method') == 'Fixed Monthly Amount'
                     and approved_rule(doc.company,component.name,doc.end_date).template_code in {'TDS','TDS_NEW','TDS_OLD'}):
                 continue
-            rule, result = calculate_effective_rule(
+            from sr_hrms.services.company_pf import calculate_dated as calculate_dated_pf
+            rule, result = calculate_dated_pf(row, structure, assignment_segments, context, doc, settings) or calculate_effective_rule(
                 doc.company,
                 component.name,
                 context,
@@ -635,7 +637,9 @@ def calculate_salary_slip(doc):
                 doc.pf_employee_contribution = amount
                 result_snapshot = json.loads(result.snapshot)
                 employee_override = result_snapshot.get("employee_override") or {}
-                if employee_override.get("type") == "PF":
+                if result.pf_wages is not None:
+                    doc.pf_wages = flt(result.pf_wages, 2)
+                elif employee_override.get("type") == "PF":
                     doc.pf_wages = flt(employee_override.get("pf_wages"), 2)
                 else:
                     parameters = {item.parameter_name: item.value for item in rule.parameters}

@@ -1,0 +1,83 @@
+Configurable company PF — setup and release guide
+16 November 2026
+
+Scope
+Employee and employer PF can use independent approved, effective-dated Payroll
+Rules. This is an opt-in change. Existing Company Rule calculations continue
+using 12% of Basic + HRA until an explicitly configured employee PF rule is
+linked to the employee's salary structure. No existing site/company policy is
+automatically converted or activated by migration.
+
+HR setup
+1. Open Company Payroll Settings > PF Configuration.
+2. Choose Create Employee PF Policy or Create Employer PF Policy.
+3. Select a salary component belonging to this company and an effective date.
+   Employee PF requires a Deduction component; employer PF requires an Earning
+   component classified as Employer Contribution, excluded from gross/net pay.
+4. Keep Configurable PF Policy enabled. Set calculation method, wage base,
+   percentage/amount/formula, contribution cap, proration and rounding.
+   For Percentage, Calculation Base and PF Wage Base Expression must match.
+5. Save and Activate Rule. HR/payroll managers can activate; employee users cannot.
+6. Link the salary component in Salary Structure using Approved Payroll Rule.
+   Employer PF belongs in the earnings table, but its rule adds CTC only.
+7. On Salary Structure Assignment, select Company Rule. The salary form shows
+   the effective policy source and settings for its effective date.
+8. Generate a draft payroll, reconcile gross, employee PF, employer PF and net,
+   then complete the existing review/payment workflow.
+
+Examples (illustrative configuration, not statutory recommendations)
+Basic only:                basic
+Basic plus HRA:            basic + hra
+Basic plus DA:             basic + da (requires a DA component with abbr DA)
+Full monthly gross:       monthly_gross
+Wages capped at 15000:     min(monthly_gross, 15000)
+Fixed employee PF:         Fixed Amount; amount 1800; PF Wage Base Expression 0
+Custom contribution:       Formula; min(basic + hra, 15000) * 0.12
+Rate:                      independently editable for employee and employer
+Contribution cap:          Maximum Amount; applied before proration
+Proration:                 Attendance, Calendar, or None
+Rounding:                  Company Default, Half Up, Half Even, Up, Down
+
+Use monthly wage bases with proration. Earned gross already includes proration;
+expressions using gross require Proration None to prevent double proration.
+Eligibility conditions, parameters and slabs use the existing safe expression
+engine. Arbitrary Python execution is not allowed. Negative/non-finite PF results
+and invalid employee/employer accounting flags are rejected.
+
+Precedence and accounting
+Employee Not Applicable / fixed / percentage choices take precedence over the
+company employee PF calculation. Not Applicable also disables employer PF.
+Fixed employee PF does not invent a matching employer contribution.
+Employer contributions are included in CTC. Employee contributions reduce gross
+to arrive at net. Employer PF is never deducted from gross a second time.
+For Annual CTC, the existing solver resolves gross against employer costs.
+For Monthly Gross, employer costs are added to gross to calculate total CTC.
+
+Dates and history
+Create a new version to change an approved policy. Activation closes the previous
+version's date range. PF calculation intersects policy and salary revisions and
+uses payable days in their respective intervals. Payslips retain calculation
+evidence and wage bases. Approved configured PF rules cannot be deleted.
+Finalized payroll blocks a policy change affecting its used component/dates.
+Company-scoped policy selection and permissions prevent cross-company changes.
+
+Boundaries to explain to HR
+- Manual/legacy PF components do not become configurable automatically; link the
+  approved configured PF component explicitly.
+- The existing engine rejects mixed salary structures or PF override choices
+  within a period when those structures use Approved Payroll Rules. This release
+  supports rate/base revisions and salary revisions within a compatible structure;
+  it does not remove that guard.
+- Some rounding combinations have no exact paise-level CTC solution. Payroll
+  rejects them rather than silently increasing contracted CTC. Review salary
+  breakup/rounding with the payroll owner; do not bypass the validation.
+- This change does not select a legal PF policy for the company. HR selects the
+  approved business configuration before payroll use.
+
+Deployment
+Deploy the reviewed application commit; run bench --site SITE migrate,
+bench build --app sr_hrms, and restart backend/workers using the installation's
+usual service manager. Migration installs the two Payroll Rule fields and the
+salary-assignment preview field. Existing rules default to opt-out.
+Local browser UAT uses synthetic accounts with outgoing email/queue delivery
+disabled. Production configuration and production smoke testing are separate.

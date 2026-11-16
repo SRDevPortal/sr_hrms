@@ -17,6 +17,12 @@ from sr_hrms.services.payroll_rules import validate_rule_dependencies, validate_
 
 
 class PayrollRule(Document):
+    def save(self, *args, **kwargs):
+        try:
+            return super().save(*args, **kwargs)
+        finally:
+            self.flags.pop('workflow_action', None)
+
     def before_validate(self):
         self.rule_name = clean_label(self.rule_name)
         if self.is_new():
@@ -84,21 +90,27 @@ class PayrollRule(Document):
     @frappe.whitelist(methods=["POST"])
     def activate(self):
         require_company_payroll_manager(self.company)
+        frappe.get_doc('Company',self.company,for_update=True)
+        from sr_hrms.services.company_pf import assert_history_safe
+        assert_history_safe(self)
         if self.status not in {"Draft", "Rejected", "Pending Approval"}:
             frappe.throw(_("Only Draft, Rejected or Pending rules can be activated."))
         validate_rule_document(self)
         self.flags.workflow_action = True
-        # Preserve the status expected by the payroll calculation engine.
-        self.status = "Approved"
-        self.submitted_by = frappe.session.user
-        self.submitted_on = now_datetime()
-        self.approved_by = frappe.session.user
-        self.approved_on = now_datetime()
-        self.rejection_reason = None
-        validate_rule_dependencies(self)
-        self._close_previous_version()
-        self._validate_approved_overlap()
-        self.save(ignore_permissions=True)
+        try:
+            # Preserve the status expected by the payroll calculation engine.
+            self.status = "Approved"
+            self.submitted_by = frappe.session.user
+            self.submitted_on = now_datetime()
+            self.approved_by = frappe.session.user
+            self.approved_on = now_datetime()
+            self.rejection_reason = None
+            validate_rule_dependencies(self)
+            self._close_previous_version()
+            self._validate_approved_overlap()
+            self.save(ignore_permissions=True)
+        finally:
+            self.flags.pop('workflow_action', None)
         return self
 
     def _close_previous_version(self):
@@ -137,6 +149,8 @@ class PayrollRule(Document):
     @frappe.whitelist(methods=["POST"])
     def retire(self):
         require_company_payroll_manager(self.company)
+        from sr_hrms.services.company_pf import assert_history_safe
+        assert_history_safe(self)
         if self.status != "Approved":
             frappe.throw(_("Only Approved rules can be retired."))
         self.flags.workflow_action = True
@@ -144,5 +158,7 @@ class PayrollRule(Document):
         self.save(ignore_permissions=True)
 
     def on_trash(self):
+        if self.get('pf_configurable_policy') and self.status not in {'Draft', 'Rejected'}:
+            frappe.throw(_('Configured PF policies must be retired or superseded, not deleted.'))
         if self.status not in {"Draft", "Rejected"} and not can_manage_operational_document(self):
             frappe.throw(_("Only Draft or Rejected rules can be deleted."), frappe.PermissionError)

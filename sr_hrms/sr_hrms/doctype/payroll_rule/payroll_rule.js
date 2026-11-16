@@ -1,7 +1,7 @@
 frappe.ui.form.on("Payroll Rule", {
 	refresh(frm) {
 		if (frm.is_new()) return;
-		const can_manage = (frappe.user.has_role("HR HRO") || frappe.user.has_role("Admin HRO") || frappe.user.has_role("HR Manager HRO")) || frappe.user.has_role("Accounts Manager HRO");
+		const can_manage = frappe.session.user === 'Administrator' || (frappe.user.has_role("HR HRO") || frappe.user.has_role("Admin HRO") || frappe.user.has_role("HR Manager HRO")) || frappe.user.has_role("Accounts Manager HRO");
 		if (!can_manage) return;
 		if (["Draft", "Rejected", "Pending Approval"].includes(frm.doc.status)) {
 			frm.set_intro(__("Save your changes, then activate this rule. No separate approval is required."));
@@ -11,4 +11,11 @@ frappe.ui.form.on("Payroll Rule", {
 			frm.add_custom_button(__("Retire"), () => sr_hrms.run_request_action(frm, "retire"));
 		}
 	}
+});
+
+frappe.ui.form.on('Payroll Rule', {
+    pf_configurable_policy(frm) {
+        if (!frm.doc.pf_configurable_policy) return;
+        frappe.msgprint(__('Configure base/formula, percentage or amount, caps, proration and rounding. After activation, link this component as an Approved Payroll Rule in the salary structure. Employee-specific PF choices take priority over the Company Rule.'));
+    }
 });

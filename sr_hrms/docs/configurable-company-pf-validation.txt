@@ -1,0 +1,14 @@
+16 November 2026 ? Configurable PF validation
+
+85 backend tests passed; 27 frontend test files passed; 6 local browser checks passed.
+No skipped backend cases.
+
+New PF tests: tests/payroll/test_configurable_company_pf.py
+Legacy PF: tests/payroll/test_company_pf.py
+Regression: TestPayroll, TestSeniorPayrollAudit, TestStatutoryConfiguration, TestCTCEffectiveDates, TestTenCTCEmployees.
+Frontend: all non-browser tests/*.cjs (27 files).
+Browser: HR settings shortcut, draft defaults, save 10% Basic policy, activate, salary preview, employee override preview, employee endpoint denial (six grouped checks).
+
+Tests used synthetic local fixtures. No real HR emails. No live/production deployment or verification claimed.
+Full local case matrix: output/uat/configurable-pf-uat.html
+Configuration/deployment and known guard boundaries: docs/configurable-company-pf.txt

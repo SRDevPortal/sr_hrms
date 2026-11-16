@@ -15,6 +15,9 @@ OPTION_FIELDS = ('assignment_only probation_credit_enabled probation_leave_type 
 def effective_options(doc):
     """Ignore dormant defaults when comparing a pre-upgrade policy version."""
     values = {}
+    from sr_hrms.services.attendance_permission import FIELDS
+    if doc.get('ap_enabled'):
+        values.update({k: doc.get(k) for k in FIELDS})
     for toggle, prefix in [('probation_credit_enabled', 'probation_'), ('ed_enabled', 'ed_'),
                            ('ot_payroll_enabled', 'ot_'), ('off_quota_enabled', 'off_quota_')]:
         if doc.get(toggle):
@@ -58,6 +61,8 @@ def bounded(doc, name, low, high, integer=False):
 
 
 def validate_options(doc):
+    from sr_hrms.services.attendance_permission import validate_policy
+    validate_policy(doc)
     from sr_hrms.services.rotational_off import validate_policy
     validate_policy(doc)
     from sr_hrms.services.attendance.automation_policy import validate as validate_attendance_mode

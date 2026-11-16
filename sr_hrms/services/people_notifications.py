@@ -134,7 +134,7 @@ def overdue_approval_reminders():
                 ('Attendance Regularization', 'Pending Approval'), ('Employee Profile Change Request', 'Pending Review')]
     if relevant(settings()):
         requests.extend((dt, 'Pending Approval') for dt in
-                        ('Short Leave Request', 'Early Departure Request', 'Overtime Approval', 'Holiday Work Request'))
+                        ('Short Leave Request', 'Attendance Permission Request', 'Early Departure Request', 'Overtime Approval', 'Holiday Work Request'))
     for dt, status in requests:
         for row in employee_gateway.get_all(dt, filters={'company': company(), 'status': status,
                 'modified': ['<=', add_days(today(), -reminder_days)]},

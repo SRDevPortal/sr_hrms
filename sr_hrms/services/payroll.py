@@ -209,6 +209,10 @@ def get_active_work_schedule(employee, company, start_date, end_date):
 
 
 def calculate_employee_payroll_detail(employee_name, payroll_entry):
+    if frappe.db.exists('Attendance Permission Request', dict(employee=employee_name,
+            company=payroll_entry.company, status='Pending Approval',
+            attendance_date=['between', [payroll_entry.start_date, payroll_entry.end_date]])):
+        frappe.throw('Review pending Attendance Permission requests before calculating payroll.')
     employee = employee_gateway.get_value(
         "Employee HRO",
         employee_name,

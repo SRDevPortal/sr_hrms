@@ -128,7 +128,7 @@ def process_employee_attendance(employee, attendance_date, processing_log=None):
     from sr_hrms.services.hr_policy import policy_for
     from sr_hrms.services.attendance.automation_policy import enabled
     decision_policy = policy_for(company, attendance_date, employee)
-    if enabled(decision_policy):
+    if enabled(decision_policy) or (decision_policy and decision_policy.get('ap_enabled')):
         from sr_hrms.services.attendance.automation import financial_lock
         financial_lock(employee, attendance_date)
 
@@ -476,7 +476,13 @@ def _calculate_from_punches(employee, company, attendance_date, shift, policy, r
     from sr_hrms.services.overtime_calculation import worked_intervals
     version = policy_for(company, attendance_date, employee)
     def finish(result):
-        return classify(result, employee, company, attendance_date, shift, policy, version,
+        if result.pop('_permission_handled', False):
+            return result
+        classification_version = version
+        if version and version.get('ap_enabled') and version.ap_overflow != 'Short Leave':
+            classification_version = frappe._dict(version.as_dict())
+            classification_version.auto_short_leave = 0
+        return classify(result, employee, company, attendance_date, shift, policy, classification_version,
             first_time, last_time, working_seconds, expected_working_hours,
             worked_intervals(checkins, policy.checkin_pairing_method), off_day, regularization, checkins, manual_evidence=manual_times)
     shift_start, shift_end, window_start, window_end = _shift_window(attendance_date, shift)
@@ -557,14 +563,24 @@ def _calculate_from_punches(employee, company, attendance_date, shift, policy, r
                                  exclude_automatic=enabled(version))
     from sr_hrms.services.attendance.grace import endpoint_credits
     grace_late, grace_early = endpoint_credits(policy, shift_start, shift_end, first_time, last_time)
-    early_credit = max(credited_seconds + short_credit['early'], grace_early)
-    late_credit = max(short_credit['late'], grace_late)
+    from sr_hrms.services.attendance_permission import credits as permission_credits
+    incomplete_pair = policy.checkin_pairing_method == 'Every Valid IN / OUT Pair' and (
+        len(checkins) % 2 or (checkins and (checkins[0].log_type != 'IN' or checkins[-1].log_type != 'OUT')))
+    permission = permission_credits(employee, company, attendance_date, version, policy,
+        shift_start, shift_end, first_time, last_time, working_seconds, off_day or incomplete_pair,
+        ready_at=((window_end if version.get('auto_finalize_at') == 'Punch window end' else shift_end)
+                  + timedelta(minutes=flt(version.auto_wait_minutes))) if enabled(version) else shift_end)
+    early_credit = max(credited_seconds + short_credit['early'], grace_early, permission['early'])
+    late_credit = max(short_credit['late'], grace_late, permission['late'])
     credited_seconds = early_credit + late_credit + short_credit['midday']
     attendance_seconds = working_seconds + credited_seconds
     attendance_hours = attendance_seconds / 3600
     from sr_hrms.services.attendance.thresholds import classify_hours, REVIEW_REASON
     status, review = classify_hours(policy, attendance_seconds, expected_working_hours,
         legacy_hours=attendance_hours if credited_seconds else working_hours, off_day=off_day)
+    if permission['handled'] and status != 'Present' and version.ap_overflow == 'Short Leave':
+        permission['review'] = 'Permission only covers part of this shortage. HR must review the remaining absence.'
+    if permission['review']: review = True
 
     late_cutoff = shift_start + timedelta(minutes=policy.late_entry_grace_minutes or 0)
     early_cutoff = shift_end - timedelta(minutes=policy.early_exit_grace_minutes or 0)
@@ -577,6 +593,7 @@ def _calculate_from_punches(employee, company, attendance_date, shift, policy, r
         break_seconds=max(0,(last_time-first_time).total_seconds()-working_seconds))
     return finish({
         "attendance_status": status,
+        "_permission_handled": bool(permission['handled'] or permission['review']),
         "first_checkin": first_checkin,
         "last_checkout": last_checkout,
         "working_hours": flt(working_seconds / 3600, 6),
@@ -585,7 +602,7 @@ def _calculate_from_punches(employee, company, attendance_date, shift, policy, r
         "overtime_minutes": overtime,
         "source": source,
         "processing_status": "Exception" if review else "Processed",
-        "remarks": (REVIEW_REASON if review else "Calculated from valid check-in pairs.") + (f" Approved absence/grace credited {credited_seconds / 60:g} minutes for attendance only." if credited_seconds else ''),
+        "remarks": (permission['review'] or (REVIEW_REASON if review else "Calculated from valid check-in pairs.")) + (f" Approved absence/grace credited {credited_seconds / 60:g} minutes for attendance only." if credited_seconds else ''),
     })
 
 

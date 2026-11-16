@@ -319,7 +319,7 @@ def request_permission(doc, user=None, ptype=None, **kwargs):
 def request_query(user=None, doctype=None):
     user = user or frappe.session.user
     from sr_hrms.access.policies import get_user_company
-    if doctype not in ('Early Departure Request', 'Overtime Approval', 'Short Leave Request'):
+    if doctype not in ('Attendance Permission Request', 'Early Departure Request', 'Overtime Approval', 'Short Leave Request'):
         return '1=0'
     table = f'`tab{doctype}`'
     if user == 'Administrator':

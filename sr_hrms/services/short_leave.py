@@ -29,6 +29,8 @@ def active_rows(employee, start, end, statuses=('Approved',), for_update=False):
 
 
 def assert_no_overlap(employee, start, end):
+    from sr_hrms.services.attendance_permission import assert_no_permission
+    assert_no_permission(employee, start, end)
     if frappe.db.get_value(DT, {'employee': employee, 'attendance_date': ['between', [start, end]],
                             'status': ['in', ['Pending Approval', 'Approved']]}, 'name', for_update=True):
         frappe.throw('Resolve the overlapping short-leave request first.')
@@ -135,7 +137,7 @@ class ShortLeaveRequest(PolicyRequest):
             if frappe.db.get_value(dt, {'employee': self.employee, 'status': ['in', ['Pending Approval', 'Approved', 'Applied']],
                     'from_date': ['<=', day], 'to_date': ['>=', day]}, 'name', for_update=True):
                 frappe.throw('Resolve overlapping leave or attendance requests first.')
-        for dt in (DT, 'Early Departure Request'):
+        for dt in (DT, 'Early Departure Request', 'Attendance Permission Request'):
             filters = {'employee': self.employee, 'attendance_date': day, 'status': ['in', ['Pending Approval', 'Approved']]}
             if dt == DT: filters['name'] = ['!=', self.name]
             if frappe.db.get_value(dt, filters, 'name', for_update=True):

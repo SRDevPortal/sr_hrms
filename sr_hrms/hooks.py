@@ -359,6 +359,6 @@ after_migrate.append('sr_hrms.setup.attendance_automation.install')
 for _optional_type in ('HR Policy Assignment', 'Work Schedule Exception'):
     permission_query_conditions[_optional_type] = 'sr_hrms.access.policies.company_scoped_query'
     has_permission[_optional_type] = 'sr_hrms.access.policies.company_scoped_has_permission'
-for _optional_request in ('Early Departure Request', 'Overtime Approval', 'Short Leave Request'):
+for _optional_request in ('Attendance Permission Request', 'Early Departure Request', 'Overtime Approval', 'Short Leave Request'):
     permission_query_conditions[_optional_request] = 'sr_hrms.services.policy_requests.request_query'
     has_permission[_optional_request] = 'sr_hrms.services.policy_requests.request_permission'

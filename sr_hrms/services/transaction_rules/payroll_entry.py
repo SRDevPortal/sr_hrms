@@ -342,6 +342,11 @@ class Rules(Document):
         from sr_hrms.services.attendance.period_scope import employees, employee_filter
         selected = employees(self.attendance_period) if self.get('attendance_period') else None
         if self.employee: selected = {self.employee}
+        permission_filters = dict(company=self.company, status='Pending Approval',
+            attendance_date=['between', [self.start_date, self.end_date]])
+        permission_filters.update(employee_filter(selected))
+        if frappe.db.exists('Attendance Permission Request', permission_filters):
+            frappe.throw('Review pending Attendance Permission requests before payroll.')
         pending_checks = (
             (
                 "Leave Application",

@@ -159,7 +159,20 @@
   "ot_monthly_enabled",
   "ot_monthly_hours",
   "ot_monthly_condition",
-  "ot_monthly_payment"
+  "ot_monthly_payment",
+  "ap_section",
+  "ap_enabled",
+  "ap_types",
+  "ap_count",
+  "ap_minutes",
+  "ap_maximum",
+  "ap_quota",
+  "ap_mode",
+  "ap_approver",
+  "ap_fallback",
+  "ap_self_approval",
+  "ap_grace",
+  "ap_overflow"
  ],
  "fields": [
   {
@@ -1244,6 +1257,99 @@
    "default": "All Approved Hours",
    "depends_on": "eval:doc.ot_monthly_enabled",
    "description": "Uses eligible approved OT after daily rounding/caps. Excess-only consumes the threshold from earliest work dates; dated salary rates remain intact."
+  },
+  {
+   "fieldname": "ap_section",
+   "fieldtype": "Section Break",
+   "label": "Optional Attendance Permission"
+  },
+  {
+   "fieldname": "ap_enabled",
+   "label": "Enable Attendance Permission",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "ap_types",
+   "label": "Allowed Permission Types",
+   "fieldtype": "Select",
+   "default": "Both",
+   "options": "Late Arrival\nEarly Departure\nBoth",
+   "depends_on": "eval:doc.ap_enabled"
+  },
+  {
+   "fieldname": "ap_count",
+   "label": "Requests per Month",
+   "fieldtype": "Int",
+   "default": "2",
+   "depends_on": "eval:doc.ap_enabled"
+  },
+  {
+   "fieldname": "ap_minutes",
+   "label": "Minutes per Month",
+   "fieldtype": "Float",
+   "default": "180",
+   "depends_on": "eval:doc.ap_enabled"
+  },
+  {
+   "fieldname": "ap_maximum",
+   "label": "Maximum Minutes per Request",
+   "fieldtype": "Float",
+   "default": "90",
+   "depends_on": "eval:doc.ap_enabled"
+  },
+  {
+   "fieldname": "ap_quota",
+   "label": "Late/Early Quota",
+   "fieldtype": "Select",
+   "default": "Shared",
+   "options": "Shared\nSeparate",
+   "depends_on": "eval:doc.ap_enabled"
+  },
+  {
+   "fieldname": "ap_mode",
+   "label": "Permission Approval",
+   "fieldtype": "Select",
+   "default": "HR",
+   "options": "Automatic\nHR\nReporting Manager\nNamed User",
+   "depends_on": "eval:doc.ap_enabled"
+  },
+  {
+   "fieldname": "ap_approver",
+   "label": "Named Permission Approver",
+   "fieldtype": "Link",
+   "options": "User",
+   "depends_on": "eval:doc.ap_enabled"
+  },
+  {
+   "fieldname": "ap_fallback",
+   "label": "Backup Permission Approver",
+   "fieldtype": "Link",
+   "options": "User",
+   "depends_on": "eval:doc.ap_enabled"
+  },
+  {
+   "fieldname": "ap_self_approval",
+   "label": "Allow Self Approval",
+   "fieldtype": "Check",
+   "default": "0",
+   "depends_on": "eval:doc.ap_enabled"
+  },
+  {
+   "fieldname": "ap_grace",
+   "label": "Permission Grace Treatment",
+   "fieldtype": "Select",
+   "default": "Whole gap",
+   "options": "Whole gap\nExcess beyond grace",
+   "depends_on": "eval:doc.ap_enabled"
+  },
+  {
+   "fieldname": "ap_overflow",
+   "label": "Over-limit Treatment",
+   "fieldtype": "Select",
+   "default": "Normal attendance",
+   "options": "Normal attendance\nShort Leave\nHR review",
+   "depends_on": "eval:doc.ap_enabled"
   }
  ],
  "permissions": [

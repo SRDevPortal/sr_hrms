@@ -129,7 +129,7 @@ class AttendancePeriod(Document):
             filters.update(selection)
             if frappe.db.exists(doctype, filters):
                 frappe.throw(_("{0} has unresolved records in this period.").format(doctype))
-        for doctype in ('Early Departure Request', 'Overtime Approval', 'Short Leave Request'):
+        for doctype in ('Attendance Permission Request', 'Early Departure Request', 'Overtime Approval', 'Short Leave Request'):
             # Current read after the period lock, including requests committed
             # while this closure was waiting for that lock.
             clause = ' AND employee IN %(employees)s' if selected is not None else ''

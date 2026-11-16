@@ -1,0 +1,88 @@
+Independent Attendance Permission
+=================================
+
+Purpose
+Paid late-arrival/early-departure permission without enabling Short Leave.
+This feature waives approved attendance shortage only. It never adds worked
+hours, overtime, paid-leave balance or leave debits. Default: disabled.
+
+Configuration
+Create a new HR Policy Settings version and open Optional Attendance Permission.
+Use existing policy assignments for department/group/employee scope. Existing
+company/date validation and historical-transaction guards remain in force.
+
+Example: two permissions of up to 90 minutes per calendar month
+  Enable Attendance Permission: checked
+  Allowed Permission Types: Both
+  Requests per Month: 2
+  Minutes per Month: 180
+  Maximum Minutes per Request: 90
+  Late/Early Quota: Shared
+  Permission Approval: HR (or Automatic, Reporting Manager, Named User)
+  Permission Grace Treatment: Whole gap
+  Over-limit Treatment: Normal attendance
+  Short Leave: may remain disabled
+  Legacy Early Departure: disabled in this new policy
+
+For two 120-minute permissions, set maximum=120 and monthly minutes=240.
+With Separate quota, the configured count AND minutes apply independently to
+Late Arrival and Early Departure. Each endpoint request consumes one occurrence:
+late plus early on the same date consumes two occurrences in Shared mode.
+
+Daily grace is configured on Attendance Policy, including grace_counts_as_work.
+Shortages wholly within daily grace do not consume permission quota.
+Whole gap: a 105-minute late arrival with 15-minute daily grace requires 105
+permission minutes. Excess beyond grace: the same gap requires 90 permission
+minutes; the waived grace is not also charged against the monthly budget.
+Requested Minutes means allowance minutes under the selected grace treatment.
+
+Workflow
+Employees: Attendance > Attendance permissions. Choose date/type/minutes/reason,
+save, review remaining monthly quota, and submit. Employees cannot self-approve
+unless the configured approval routing explicitly allows it.
+HR: HR settings > Attendance permissions, or the HR policy setup shortcut.
+Review/approve/reject/cancel using the form buttons; cancellation needs a reason.
+The remaining allowance updates when company, employee, date or permission type
+changes, including unsaved drafts. Only the latest selection's response is shown.
+Incomplete selections clear the summary. Failed loads show Retry instead of an
+old quota. These lookups do not reserve allowance. Save draft changes before
+using submit/review/cancel actions so the action uses the saved request details.
+Automatic mode creates approved requests from completed valid punch evidence.
+HR can submit an explicit replacement request after reviewing a cancelled or
+changed automatic decision. Employee manual submission is disabled in that mode.
+
+Quota counts Pending Approval and Approved requests. Reject/cancel releases it.
+Reservations are taken in processing/submission order; backdated requests do not
+silently take quota away from existing reservations. The month resets by the
+attendance date's calendar month. Quota and request mutations serialize on the
+employee row, including Frappe form RPCs, to avoid duplicate claims/deadlocks.
+
+Over-limit treatment
+Normal attendance: classify uncovered time using the normal attendance policy.
+HR review: mark the shortage for review before payroll.
+Short Leave: requires Short Leave AND automatic Short Leave classification to
+be enabled. Its existing paid/unpaid/free-allowance settings determine deduction.
+If no additional free Short Leave allowance is intended, configure its free count
+as zero. Partial permission plus uncovered shortage cannot silently create an
+overlapping Short Leave; that combination requires HR review.
+
+Safety and history
+Existing approved/pending Short Leave and legacy Early Departure retain their
+own workflows. A permission cannot overlap these, leave, or attendance requests.
+Missing punches and off days do not create automatic permissions.
+Changing an automatic request's chargeable shortage requires HR review; it does
+not silently reprice approved history. Closed attendance/payroll blocks mutation.
+Pending permissions block attendance closing and payroll calculation.
+Request notifications reuse the site's configured relevant-reviewer settings.
+
+Deployment
+Deploy code, run the site's normal bench migrate, rebuild assets and restart
+backend/workers. The migration creates Attendance Permission Request and adds
+policy fields/indexes. It does not enable the feature or rewrite existing policies.
+Enable only on the intended company/policy after verifying the deployment.
+
+Tests
+tests/leave/test_attendance_permission.py contains database-backed feature cases.
+Existing optional-policy, grace, Short Leave, automatic attendance and time-marking
+regressions cover compatibility. Local HR/employee browser workflow and actual
+concurrent form requests were also exercised using synthetic accounts only.

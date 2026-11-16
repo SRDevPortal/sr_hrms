@@ -88,6 +88,9 @@ def prepare(company,day,change,legacy_prepare,preview=True):
     start,end,window_start,window_end=_shift_window(day,shift)
     punches=gateway.get_all('Employee Checkin',filters={'employee':person.name,'time':['between',[window_start,window_end]]},fields=['name','time','log_type'])
     existing=active_request(person.name,day)
+    if override or change['status']=='Absent':
+        from sr_hrms.services.attendance_permission import assert_no_permission
+        assert_no_permission(person.name, day, day)
     if existing and existing.calculation_origin not in ('Punches','HR times'):
         frappe.throw('Resolve the HR-reviewed short leave before recalculating times.')
     if existing and (override or change['status']=='Absent'):

@@ -34,6 +34,7 @@ frappe.pages['hr-policy-setup'].on_page_load = function(wrapper) {
             <section class="hp-requests" aria-labelledby="hp-requests-title"><div class="hp-section-heading"><div><h2 id="hp-requests-title">${text('Requests & roster changes')}</h2><p>${text('Day-to-day actions after your rules are configured.')}</p></div></div><div class="hp-request-grid">${[
                 ['Short leave', 'Review monthly allowances and fractional paid/unpaid leave.', 'Short Leave Request'],
                 ['Early departure', 'Review requests against monthly allowances.', 'Early Departure Request'],
+                ['Attendance permissions', 'Monthly late/early allowances independent of Short Leave.', 'Attendance Permission Request'],
                 ['Overtime approvals', 'Review recorded overtime before payroll closing.', 'Overtime Approval'],
                 ['Roster exceptions', 'Plan a working day or weekly off for a future date.', 'Work Schedule Exception'],
             ].map(([title, description, type]) => `<a class="hp-request" href="${url(type)}"><div><h3>${text(title)}</h3><p>${text(description)}</p></div><span aria-hidden="true">↗</span></a>`).join('')}</div></section>

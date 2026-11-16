@@ -15,6 +15,7 @@ def validate_initial_assignment(company, employees, start):
     if any(applies(row[0], employee) for row in periods for employee in employees):
         frappe.throw('A closed or closing attendance period overlaps the requested initial setup.')
     checks = (
+        ('Attendance Permission Request', 'attendance_date'),
         ('Attendance', 'attendance_date'), ('Employee Checkin', 'time'),
         ('Salary Slip', 'end_date'), ('Leave Application', 'to_date'),
         ('Leave Ledger Entry', 'posting_date'), ('Short Leave Request', 'attendance_date'),

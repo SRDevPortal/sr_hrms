@@ -4,7 +4,7 @@ import frappe
 from frappe.utils import cint
 
 REQUEST_TYPES = {'Leave Application', 'Holiday Work Request', 'Attendance Request',
-                 'Short Leave Request', 'Early Departure Request', 'Overtime Approval',
+                 'Short Leave Request', 'Attendance Permission Request', 'Early Departure Request', 'Overtime Approval',
                  'Attendance Regularization', 'Employee Profile Change Request'}
 
 

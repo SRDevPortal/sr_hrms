@@ -9,7 +9,7 @@ PAYROLL_MANAGER_ROLES = {"HR Manager HRO", "Accounts Manager HRO"}
 PAYROLL_ROLES = PAYROLL_MANAGER_ROLES | {"HR User HRO", "Accounts User HRO"}
 WRITE_PERMISSIONS = {"create", "write", "delete", "submit", "cancel", "amend"}
 PROTECTED_DOCTYPES = {
-    "HR Policy Assignment", "Work Schedule Exception", "Short Leave Request", "Early Departure Request", "Overtime Approval",
+    "HR Policy Assignment", "Work Schedule Exception", "Short Leave Request", "Attendance Permission Request", "Early Departure Request", "Overtime Approval",
     "HR Policy Settings",
     "Leave Monthly Settlement",
     "Company",

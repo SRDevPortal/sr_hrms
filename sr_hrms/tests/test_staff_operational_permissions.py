@@ -1,10 +1,28 @@
 ﻿"""Permission migration regression: parity without framework escalation."""
 import unittest
+from unittest.mock import patch
 import frappe
 from sr_hrms.setup import staff_operational_permissions as policy
 from sr_hrms.setup import staff_user_permissions
 
 class StaffPermissionTests(unittest.TestCase):
+    def test_install_reads_custom_grants_when_framework_meta_suppresses_them(self):
+        original = frappe.flags.in_install
+        try:
+            frappe.db.set_value('Custom DocPerm', {'parent':'Designation', 'role':'HR HRO', 'permlevel':0}, 'delete', 0)
+            frappe.flags.in_install = True
+            frappe.clear_cache(doctype='Designation')
+            with patch.object(policy, 'managed_types', return_value=['Designation']):
+                policy.install()
+                count = frappe.db.count('Custom DocPerm', {'parent':'Designation'})
+                policy.install()
+            self.assertEqual(frappe.db.count('Custom DocPerm', {'parent':'Designation'}), count)
+            self.assertEqual(frappe.db.get_value('Custom DocPerm',
+                {'parent':'Designation','role':'HR HRO','permlevel':0}, 'delete'), 1)
+        finally:
+            frappe.flags.in_install = original
+            frappe.clear_cache()
+
     def test_operational_parity_and_evidence(self):
         policy.install()
         before = frappe.db.count('Custom DocPerm')

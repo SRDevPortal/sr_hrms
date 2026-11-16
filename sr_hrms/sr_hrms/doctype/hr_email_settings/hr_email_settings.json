@@ -14,7 +14,14 @@
   "onboarding",
   "onboarding_subject",
   "onboarding_body",
-  "help"
+  "help",
+  "request_notifications",
+  "request_notification_mode",
+  "request_hr_recipients",
+  "request_notify_backup",
+  "request_pending_email",
+  "request_outcome_email",
+  "request_reminder_email"
  ],
  "fields": [
   {
@@ -76,6 +83,55 @@
    "fieldname": "help",
    "fieldtype": "HTML",
    "options": "<p>Changes apply to newly generated emails. Already queued/sent messages are unchanged. Other notification messages retain their workflow details and use this branding. Save before previewing.</p>"
+  },
+  {
+   "fieldname": "request_notifications",
+   "fieldtype": "Section Break",
+   "label": "Request Notifications"
+  },
+  {
+   "fieldname": "request_notification_mode",
+   "fieldtype": "Select",
+   "label": "Request Notification Routing",
+   "options": "Existing recipients\nRelevant reviewers",
+   "default": "Existing recipients",
+   "description": "Uses the approvers assigned to each request. HR-stage requests use the HR recipients below. This does not change who can approve."
+  },
+  {
+   "fieldname": "request_hr_recipients",
+   "fieldtype": "Small Text",
+   "label": "HR Stage Recipients",
+   "description": "One enabled HR HRO login per line. Blank uses eligible HR users in this company. Applies only to HR-stage requests, not named manager stages.",
+   "depends_on": "eval:doc.request_notification_mode===\"Relevant reviewers\""
+  },
+  {
+   "fieldname": "request_notify_backup",
+   "fieldtype": "Check",
+   "label": "Notify Backup Alongside Primary",
+   "default": "0",
+   "description": "If off, notify backup only when the primary is unavailable.",
+   "depends_on": "eval:doc.request_notification_mode===\"Relevant reviewers\""
+  },
+  {
+   "fieldname": "request_pending_email",
+   "fieldtype": "Check",
+   "label": "Email Pending Requests",
+   "default": "1",
+   "depends_on": "eval:doc.request_notification_mode===\"Relevant reviewers\""
+  },
+  {
+   "fieldname": "request_outcome_email",
+   "fieldtype": "Check",
+   "label": "Email Request Decisions",
+   "default": "1",
+   "depends_on": "eval:doc.request_notification_mode===\"Relevant reviewers\""
+  },
+  {
+   "fieldname": "request_reminder_email",
+   "fieldtype": "Check",
+   "label": "Email Approval Reminders and Escalations",
+   "default": "1",
+   "depends_on": "eval:doc.request_notification_mode===\"Relevant reviewers\""
   }
  ],
  "permissions": [

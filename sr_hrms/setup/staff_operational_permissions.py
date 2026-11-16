@@ -24,7 +24,11 @@ def install():
         if meta.istable or dt in ADMINISTRATION:
             continue
         # Workflow-only documents deliberately expose mutations through audited services.
-        admin = [p for p in meta.permissions if p.role == 'Admin HRO' and not p.permlevel]
+        # Frappe deliberately ignores Custom DocPerm in metadata during install
+        # and patches. Read persisted effective permissions so fresh installs
+        # receive the same grants as a later runtime reconciliation.
+        permissions = effective_permissions(dt)
+        admin = [p for p in permissions if p.role == 'Admin HRO' and not p.permlevel]
         if not admin:
             continue
         values = {a: int(any(p.get(a) for p in admin)) for a in ACTIONS}
@@ -47,7 +51,7 @@ def install():
                 update_permission_property(dt, role, 0, action, value, validate=False)
         frappe.clear_cache(doctype=dt)
         # Field-level access (e.g. salary/profile fields) must also survive migrations.
-        for row in admin_field_permissions(meta):
+        for row in admin_field_permissions(frappe._dict(permissions=permissions)):
             _permission(dt, dict(row, role='HR HRO'))
             for action in ACTIONS + ('if_owner',):
                 update_permission_property(dt, 'HR HRO', row['permlevel'], action,
@@ -58,21 +62,26 @@ def install():
     frappe.clear_cache()
 
 
+def effective_permissions(doctype):
+    custom = frappe.get_all('Custom DocPerm', filters={'parent': doctype}, fields=['*'])
+    return custom or frappe.get_all('DocPerm', filters={'parent': doctype}, fields=['*'])
+
+
 def reconcile_attendance_permissions():
     """Native form grants must match HR operations without granting admin roles."""
     from frappe.permissions import update_permission_property
     for dt in ('Employee Checkin', 'Attendance'):
         meta = frappe.get_meta(dt)
         if not frappe.db.exists('Custom DocPerm', {'parent': dt}):
-            for row in meta.permissions:
-                _permission(dt, row.as_dict())
+            for row in effective_permissions(dt):
+                _permission(dt, dict(row))
         for role in ('HR HRO', 'Admin HRO'):
             if dt == 'Employee Checkin':
                 level = meta.get_field('time').permlevel
                 _permission(dt, dict(role=role, permlevel=level, read=1, write=1))
                 for action in ('read', 'write'):
                     update_permission_property(dt, role, level, action, 1, validate=False)
-            elif any(p.role == role and not p.permlevel and p.write and p.create for p in meta.permissions):
+            elif any(p.role == role and not p.permlevel and p.write and p.create for p in effective_permissions(dt)):
                 update_permission_property(dt, role, 0, 'submit', 1, validate=False)
         frappe.clear_cache(doctype=dt)
 
@@ -92,7 +101,7 @@ def restrict_company_administration():
     if not frappe.db.exists('Custom DocPerm', {'parent': 'Company'}):
         for row in meta.permissions:
             _permission('Company', row.as_dict())
-    for row in meta.permissions:
+    for row in effective_permissions('Company'):
         if row.role == 'HR HRO':
             for action in ('write', 'create', 'delete', 'submit', 'cancel', 'amend', 'import', 'share'):
                 update_permission_property('Company', 'HR HRO', row.permlevel, action, 0, validate=False)

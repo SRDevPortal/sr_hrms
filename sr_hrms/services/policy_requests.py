@@ -108,12 +108,12 @@ class PolicyRequest(Document):
         if status in ('Approved', 'Rejected', 'Cancelled'):
             self.reviewed_by = frappe.session.user
         self.save(ignore_permissions=True)
-        from sr_hrms.services.people_notifications import send_once, hr_users
+        from sr_hrms.services.people_notifications import hr_users
         recipients = ([self.approver, self.fallback_approver] if self.approver else hr_users()) if status == 'Pending Approval' else [employee_user(self.employee)]
-        for user in set(filter(None, recipients)):
-            stage = json.loads(self.rules_snapshot or '{}').get('stage_index', 0)
-            send_once(f'{self.doctype}:{self.name}:{status}:{stage}', user, self.doctype + ': ' + status,
-                      f'{self.employee}: {self.attendance_date}. {self.reason}', self)
+        from sr_hrms.services.request_notifications import notify
+        stage = json.loads(self.rules_snapshot or '{}').get('stage_index', 0)
+        notify(self, f'{self.doctype}:{self.name}:{status}:{stage}', recipients,
+               self.doctype + ': ' + status, f'{self.employee}: {self.attendance_date}. {self.reason}')
 
     @frappe.whitelist(methods=['POST'])
     def submit_for_approval(self):

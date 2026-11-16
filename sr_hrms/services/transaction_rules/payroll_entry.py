@@ -45,8 +45,11 @@ class Rules(Document):
         from sr_hrms.services.attendance.period_scope import payroll_period
         payroll_period(self)
         old = self.get_doc_before_save()
-        if old and old.status != 'Draft' and any((old.get(k) or '') != (self.get(k) or '')
-                for k in ('attendance_period', 'employee', 'department', 'start_date', 'end_date')):
+        if old and old.status != 'Draft' and (
+                any((old.get(k) or '') != (self.get(k) or '')
+                    for k in ('attendance_period', 'employee', 'department'))
+                or any(getdate(old.get(k)) != getdate(self.get(k))
+                       for k in ('start_date', 'end_date'))):
             frappe.throw(_('Payroll dates and employee selection cannot change after calculation.'))
         validate_company_link(self, "department", "Department")
         if self.employee and employee_gateway.get_value("Employee HRO", self.employee, "company") != self.company:

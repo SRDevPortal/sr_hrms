@@ -1,0 +1,75 @@
+HRMS release fixes - 15 November 2026
+
+Changes
+- Payroll compares date values consistently across JSON/browser and database
+  representations. Calculated payroll selection remains immutable.
+- Permission setup reads effective persisted permissions during installation
+  and patches, including field-level grants. HR operational access no longer
+  depends on running a manual reconciliation after a fresh installation.
+- HR Email Settings adds opt-in request routing and event email controls.
+  Existing recipients remains the default for existing sites. Relevant
+  reviewers routes named approvals to the current assigned primary, uses the
+  frozen backup if the primary is unavailable, and can optionally copy backup.
+  HR-stage requests use selected enabled HR users or eligible company HR.
+  Self-approval restrictions and company boundaries still apply.
+- Pending requests, decisions, and reminders/escalations have separate email
+  switches. Turning email off retains in-app notifications. Opt-in reminders
+  include short leave, early departure, overtime and holiday-work requests.
+  Failed email retries recheck notification settings and pending routing.
+- Existing invitation and other module-specific notification settings remain
+  separate. No historical email backlog is replayed. No email digest feature
+  is introduced by this change.
+
+Attendance
+The repository already contains the calculated-Absent fix and configurable
+time-based marking. A site missing those fields or behavior needs the release
+deployed and its schema migrated; database configuration alone cannot replace
+server code or frontend assets.
+
+Deployment and configuration
+1. Back up the target site's database, files and configuration; record the
+   source revision and current policy/employee assignments.
+2. Deploy the tested revision using the existing deployment process. Run the
+   site's migrations, build assets and restart backend and worker processes.
+3. Verify the actual server revision and HR Policy Settings time-based fields.
+4. For Bharat only, activate/assign the reviewed dated attendance policy. Do
+   not change closed payroll or other sites' policy defaults implicitly.
+5. HR Email Settings -> Request Notification Routing -> Relevant reviewers.
+   Choose HR-stage recipients and email event switches explicitly. Configure
+   request approvers in the effective policies; email routing does not grant
+   approval rights. Test with a mail sink before enabling real delivery.
+6. Retest using HR HRO only: attendance review/save, leave ledger, fresh payroll
+   Calculate/Generate/Submit/Export/Lock, and direct admin-access denial.
+7. Release only after reconciliation, business policy sign-off and production
+   smoke checks. Restore compatible database/config/code together if rollback
+   is required after a schema migration.
+
+Business sign-off still required
+Dispatch OT salary base, divisor, multiplier and monthly >5-hour treatment;
+approved production holiday calendar and rotational-off roster/mapping.
+Synthetic demo data and calendars must not be copied to production by default.
+
+Validation evidence
+The generated fix/UAT report records case-level outcomes and any remaining
+deployment or environment limits. Local tests block/mute outgoing email and
+use synthetic isolated sites; they do not prove production SMTP delivery.
+
+Completed verification - 16 November 2026
+- 1,112 unique backend cases: 1,108 passed and four obsolete multi-company
+  transfer cases skipped. Results were deduplicated across isolated shards
+  and targeted reruns; overlapping duplicate workers were stopped after their
+  unique coverage completed. No unique test remained unrun.
+- 26 frontend drivers passed (55 individual checks), plus 13 browser workflow
+  drivers and HR-only page, permission, CRUD and payroll acceptance checks.
+- Actual HR browser: 10:00-14:59 saves Absent without validation error;
+  10:00-15:00 saves Half Day; nine hours saves Present. First two 90-minute
+  shortages deduct zero, third deducts 0.25, and 91 minutes deducts 0.50.
+- Payroll Calculate/Generate/reconciliation/XLSX/Submit/Paid-Lock passed;
+  reopening confirms Paid/Locked persisted. October department scenarios and
+  ten-employee CTC payroll reconcile to their independently expected amounts.
+- An exit-flow fixture inherited a stale company default; explicit company
+  selection fixed that fixture and its full settlement/exit rerun passed.
+- One cold absence-page run returned HTTP 400; isolated readiness/filter
+  retest passed. Cause was not established; include it in target-site smoke.
+- No remote dev-site configuration/data was changed in this run. Corrected
+  deployment and actual target-site HR-only acceptance remain release gates.

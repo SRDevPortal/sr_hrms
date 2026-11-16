@@ -15,6 +15,33 @@ from sr_hrms.tests.shared.factories import (
 
 
 class TestPayroll(FrappeTestCase):
+    def test_browser_serialized_dates_generate_and_replay_without_duplicates(self):
+        self._employee_with_payroll()
+        entry = self._payroll_entry()
+        entry.calculate_salary_days()
+        payload = json.loads(frappe.as_json(entry.reload().as_dict()))
+        self.assertIsInstance(payload['start_date'], str)
+        browser = frappe.get_doc(payload)
+        slips = browser.generate_salary_slips()
+        self.assertEqual(len(slips), 1)
+        browser = frappe.get_doc(json.loads(frappe.as_json(browser.reload().as_dict())))
+        self.assertEqual(browser.generate_salary_slips(), [])
+        self.assertEqual(frappe.db.count('Salary Slip', {'payroll_entry':entry.name}), 1)
+        browser.submit_payroll()
+        browser.mark_paid_and_lock()
+        self.assertEqual(browser.reload().status, 'Paid/Locked')
+
+    def test_calculated_selection_and_date_changes_still_rejected(self):
+        self._employee_with_payroll()
+        entry = self._payroll_entry()
+        entry.calculate_salary_days()
+        for key, value in [('department', 'different-department'),
+                           ('start_date', str(get_first_day(add_months(self.period_start, -1))))]:
+            browser = frappe.get_doc(json.loads(frappe.as_json(entry.reload().as_dict())))
+            browser.set(key, value)
+            with self.assertRaises(frappe.ValidationError):
+                browser.save()
+
     def test_monthly_period_fills_dates_and_preserves_explicit_payment_date(self):
         period = employee_gateway.get_doc(dict(doctype="Payroll Cycle", company=self.company.name,
             period_name="Monthly autofill", from_date=self.period_start, to_date=self.period_end)).insert()
@@ -219,6 +246,9 @@ class TestPayroll(FrappeTestCase):
         employee_gateway.get_doc(
             {
                 "doctype": "Employee Payroll Profile",
+                # This helper owns a synthetic company; don't inherit a prior
+                # suite's site/company defaults when composing nested fixtures.
+                "company": self.company.name,
                 "employee": employee.name,
                 "effective_from": from_date,
                 "pf_applicable": 1,

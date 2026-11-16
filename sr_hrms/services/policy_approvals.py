@@ -62,14 +62,16 @@ def require_leave_reviewer(doc):
 
 
 def request_changed(doc, method=None):
-    from sr_hrms.services.people_notifications import request_changed as existing, send_once
+    from sr_hrms.services.people_notifications import request_changed as existing
     old = doc.get_doc_before_save()
     if (doc.doctype != 'Leave Application' or not doc.get('custom_sr_approval_policy')
             or doc.status != 'Pending Approval' or not old or old.status == doc.status):
         return existing(doc, method)
-    for user in set(filter(None, [doc.custom_sr_policy_approver, doc.custom_sr_policy_fallback])):
-        send_once(f'{doc.doctype}:{doc.name}:{doc.status}', user, 'Leave Application awaiting approval',
-                  f'{doc.employee_name or doc.employee}: {doc.from_date} to {doc.to_date}.', doc)
+    from sr_hrms.services.request_notifications import notify
+    notify(doc, f'{doc.doctype}:{doc.name}:{doc.status}',
+           [doc.custom_sr_policy_approver, doc.custom_sr_policy_fallback],
+           'Leave Application awaiting approval',
+           f'{doc.employee_name or doc.employee}: {doc.from_date} to {doc.to_date}.')
 
 
 def reminder_recipients(doctype, name, default):

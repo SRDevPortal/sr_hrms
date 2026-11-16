@@ -16,6 +16,14 @@ class HREmailSettings(Document):
         return notification_html(frappe._dict(subject=subject, message=message), preview=True)
 
     def validate(self):
+        from sr_hrms.services.request_notifications import relevant
+        if relevant(self):
+            from sr_hrms.single_company import company
+            from sr_hrms.services.policy_approvals import valid_user
+            for user in (self.get('request_hr_recipients') or '').splitlines():
+                user = user.strip()
+                if user and ('HR HRO' not in frappe.get_roles(user) or not valid_user(user, company())):
+                    frappe.throw('Request recipients must be enabled HR HRO users belonging to this company.')
         if not re.fullmatch(r'#[0-9a-fA-F]{6}', self.header_color or ''):
             frappe.throw('Header Color must be a six-digit hex color, for example #16345c.')
         allowed = {'company', 'employee_name', 'login_email', 'joining_date'}

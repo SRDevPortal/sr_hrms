@@ -53,6 +53,17 @@ def queue_email(row):
             'email_status': 'Skipped', 'email_error': 'Joining-date notices are in-app only.'})
         return
     if row.email_status=='Queued': return
+    from sr_hrms.services.request_notifications import REQUEST_TYPES, settings, relevant, email_enabled, recipients
+    if row.reference_doctype in REQUEST_TYPES and row.reference_name and relevant(settings()):
+        request = employee_gateway.get_doc(row.reference_doctype, row.reference_name)
+        reminder = row.subject in ('Approval overdue', 'Escalated: Approval overdue')
+        allowed = email_enabled(request, reminder)
+        if request.status in ('Pending Approval', 'Pending Review') and not row.subject.startswith('Escalated:'):
+            allowed = allowed and row.recipient in recipients(request, [])
+        if not allowed:
+            frappe.db.set_value('HR Message', row.name, {
+                'email_status': 'Skipped', 'email_error': 'Request notification settings or current routing exclude this email.'})
+            return
     account = employee_gateway.get_value('User', row.recipient, ['enabled', 'email'], as_dict=True)
     if not account or not account.enabled or not account.email:
         frappe.db.set_value('HR Message', row.name, {
@@ -118,8 +129,13 @@ def overdue_approval_reminders():
     reminder_days = max(1, cint(frappe.conf.get('hr_approval_reminder_days', 3)))
     escalation_days = max(reminder_days, cint(frappe.conf.get('hr_approval_escalation_days', 7)))
     admins = employee_gateway.get_all('User', filters={'enabled': 1, 'hro_role': 'Admin HRO'}, pluck='name')
-    for dt, status in [('Leave Application', 'Pending Approval'), ('Attendance Request', 'Pending Approval'),
-                       ('Attendance Regularization', 'Pending Approval'), ('Employee Profile Change Request', 'Pending Review')]:
+    from sr_hrms.services.request_notifications import recipients, relevant, settings, email_enabled
+    requests = [('Leave Application', 'Pending Approval'), ('Attendance Request', 'Pending Approval'),
+                ('Attendance Regularization', 'Pending Approval'), ('Employee Profile Change Request', 'Pending Review')]
+    if relevant(settings()):
+        requests.extend((dt, 'Pending Approval') for dt in
+                        ('Short Leave Request', 'Early Departure Request', 'Overtime Approval', 'Holiday Work Request'))
+    for dt, status in requests:
         for row in employee_gateway.get_all(dt, filters={'company': company(), 'status': status,
                 'modified': ['<=', add_days(today(), -reminder_days)]},
                 fields=['name', 'employee', 'modified'], limit_page_length=0):
@@ -128,10 +144,16 @@ def overdue_approval_reminders():
             # One reminder and one escalation per unchanged pending revision.
             key = f'overdue:{dt}:{row.name}:{row.modified}:{"escalated" if escalated else "reminder"}'
             from sr_hrms.services.policy_approvals import reminder_recipients
-            for user in set(reminder_recipients(dt, row.name, hr_users()) + (admins if escalated else [])):
+            request = employee_gateway.get_doc(dt, row.name)
+            users = recipients(request, reminder_recipients(dt, row.name, hr_users()))
+            escalation = admins if escalated else []
+            if relevant(settings()):
+                from sr_hrms.services.policy_approvals import valid_user
+                escalation = [u for u in escalation if valid_user(u, request.company)]
+            for user in set(users + escalation):
                 send_once(key, user, ('Escalated: ' if escalated else '') + 'Approval overdue',
                     f'{dt} {row.name} for {row.employee} has awaited action for at least {age} days.',
-                    frappe._dict(doctype=dt, name=row.name))
+                    request, send_email=email_enabled(request, reminder=True))
 
 
 def request_changed(doc,method=None):
@@ -149,7 +171,8 @@ def request_changed(doc,method=None):
     if doc.get('to_date') and str(doc.to_date) != period: period += ' to ' + str(doc.to_date)
     kind = 'Half day' if doc.get('half_day') else (doc.get('request_type') or 'Full day')
     text=f'{doc.employee_name or doc.employee}: {doc.name} - {doc.status}. {kind}: {period}. {doc.get("review_notes") or ""}'
-    for user in users:send_once(f'{doc.doctype}:{doc.name}:{doc.status}',user,subject,text,doc)
+    from sr_hrms.services.request_notifications import notify
+    notify(doc, f'{doc.doctype}:{doc.name}:{doc.status}', users, subject, text)
 
 
 def daily_reminders():

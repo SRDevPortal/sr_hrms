@@ -39,7 +39,7 @@ def recipients(doc, legacy):
         configured = (cfg.get('request_hr_recipients') or '').splitlines()
         users = [u.strip() for u in configured if u.strip()] or gateway.get_all(
             'User', filters={'enabled': 1, 'hro_role': 'HR HRO'}, pluck='name')
-        users = [u for u in users if 'HR HRO' in frappe.get_roles(u)]
+        users = [u for u in users if u == 'Administrator' or set(frappe.get_roles(u)) & {'HR HRO', 'Admin HRO', 'HR Manager HRO'}]
     return list(dict.fromkeys(u for u in users if eligible(u)))
 
 

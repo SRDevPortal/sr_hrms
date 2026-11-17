@@ -1,0 +1,44 @@
+﻿SENIOR TESTER AUDIT - LOI DEADLINE - 17 NOVEMBER 2026
+
+RESULT
+Core exact-deadline enforcement passes, but three product/audit gaps reproduced.
+This report qualifies the prior successful regression report; it is not a clean
+full-feature UAT sign-off.
+
+PASS: Six focused backend checks rerun successfully: exact 24-hour issue deadline,
+acceptance one second before expiry, acceptance/decline/resend blocked at expiry,
+resend preserves deadline/hash/recipient, normal appointment window preserved,
+legacy date behavior and month/year/leap boundary checks.
+
+GAP 1 - HIGH - Conflicting PDF instructions
+New issued LOI with a policy page renders:
+"Confirm your acceptance by email within 24 hours of receipt."
+Server actually requires portal acknowledgement within 24 hours of ISSUE.
+Impact: delayed-delivery recipient is promised a different deadline and method.
+Reproduced by database-backed rendered-document assertion. Starter wording also
+contains receipt-based language. No real letter wording was changed in this audit.
+Fix: new-version generated instructions, email, starter template and deadline display
+must agree. Preserve old frozen terms; review custom approved wording explicitly.
+
+GAP 2 - MEDIUM - Open screen remains actionable after expiry
+Browser test opened valid LOI at 15:29:59 and advanced clock past 15:30:00.
+Review & acknowledge remained visible; no automatic expiry refresh.
+Server rejects a late submission, so this is NOT an acceptance bypass.
+Fix: refresh from server at deadline and on tab focus; if submission returns expiry,
+refresh the state and dismiss/disable the acceptance dialog. Never trust browser
+clock alone for authorization.
+Evidence: tmp/loi-expired-open-screen.png
+Browser used synthetic API responses and controlled clock; no real letter changed.
+
+GAP 3 - MEDIUM - Downloaded acknowledgement evidence omits deadline
+Completed new LOI evidence JSON has signatures/hash/history but no expires_at or
+deadline_timezone. Expected frozen deadline absent (actual None).
+Fix: export issued_at, expires_at, deadline_timezone, acceptance_window_hours and
+legacy deadline mode when applicable. Preserve existing evidence fields.
+
+EXECUTION
+8 focused backend tests: 6 PASS, 2 FAIL (PDF mismatch; missing evidence deadline).
+One additional browser boundary scenario reproduced stale-screen gap.
+Temporary employee/user/letter/email-queue record sets verified unchanged after
+transaction rollback. No real staff email sent. No fixes or deployment performed
+in this audit. Regression tests retained in tests/test_loi_deadline_audit.py.

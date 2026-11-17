@@ -1,0 +1,71 @@
+﻿LEAVE END-TO-END UAT - LOCAL SRIAAS - 17 NOVEMBER 2026
+
+ENVIRONMENT
+Local site sr-fix-20261115.local, localhost:8028; ngrok points to this local app.
+These results are not a production or dev-sr deployment verification.
+
+CONFIGURATION SAVED
+November 1-30 Leave Period created.
+Eight active employees received 1.5-day November opening allocation using the
+existing saved 18-days/year, 1.5-days/month policy leave type.
+Existing automatic accrual start date December 1, 2026 was preserved.
+Relevant-reviewer notification routing configured to Harsh Agnihotri (HRMS Admin).
+Routing affects shared request notifications, not only leave. It does not grant
+new approval permissions or permit self-approval.
+
+PASS - AUTOMATED BUSINESS REGRESSIONS
+150 tests passed in 925.281 seconds.
+Coverage: leave lifecycle, role edges, leave/attendance automation, rotational-off
+balances, attendance permissions, grace/settlement, policy settlement, payroll
+rotational-off consequences.
+Runner disabled employee-owned-access feature process-locally for legacy business
+fixtures and mocked sendmail/enqueue. This suite alone does not prove actual role UI.
+
+PASS - NOTIFICATION TESTS
+14 focused tests passed: missing email queue becomes Failed, historical missing
+queue retry, no duplicate existing queue, named/backup routing, company isolation,
+self exclusion, configured HRMS Admin eligibility, employee-role exclusion,
+legacy routing, email toggles, reminders.
+
+PASS - FRONTEND REGRESSIONS
+Leave list status checks (12 cases), assignment date validation, policy title
+handling, and 10 attendance-permission quota refresh/stale-response/retry checks.
+
+PASS - ACTUAL HR/EMPLOYEE BROWSER UAT (employee-owned access enabled)
+1. Employee created own paid leave; no approval button exposed.
+2. Employee submitted; HR-only account approved.
+3. HR cancelled approved leave with reason.
+4. Employee requested half-day (0.5); HR rejected with reason.
+5. Employee saw rejected outcome.
+No browser page errors captured.
+After cancellation/rejection allocation balance was 1.5, used balance 0.
+Synthetic users used reserved non-deliverable domains. No real staff test email sent.
+Synthetic requests, ledger rows, allocation, work schedule assignment, leave type,
+users and employees were removed; actual notification configuration restored.
+
+FIXES APPLIED LOCALLY AND IN SOURCE
+HR Message outbox requires an actual linked Email Queue before reporting Queued.
+Historical Queued records without a queue can retry.
+Configured reviewer validation/routing accepts enabled company-scoped HRMS Admin.
+Local restricted mail transport supports scoped Leave Application HR Messages.
+
+REMAINING READINESS GAPS
+1. Harsh and Amandeep have no Work Schedule Assignment or Leave Policy Assignment.
+   Five Payroll Demo employees have October-only work schedules and leave policies.
+   Their November working-day leave needs the intended current assignments.
+   Esy Pize has current November work schedule and policy coverage.
+   Allocations alone do not replace work schedules or ongoing policy assignments.
+2. Local global scheduler remains paused. Automatic monthly accrual and scheduled
+   leave reminders are not operationally verified. Existing performance reminder
+   timer does not run leave jobs. December policy start must not be confused with
+   November manually configured opening balances.
+3. Harsh is the sole configured request reviewer; his own leave needs another
+   eligible approver. Self-approval protections remain in place.
+4. No real-recipient leave-email delivery was exercised. Queue/transport behavior
+   is tested; inbox receipt is not claimed.
+5. Current source changes have not been committed/pushed in this leave test turn.
+
+CONCLUSION
+Covered leave business rules and actual HR/employee lifecycle pass. Local site is
+not fully ready for every employee until current schedules/policies, alternate
+reviewer and scheduled leave jobs are configured and verified.

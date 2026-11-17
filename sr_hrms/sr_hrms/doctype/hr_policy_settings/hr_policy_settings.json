@@ -483,7 +483,8 @@
    "fieldtype": "Float",
    "label": "Monthly Credit During Probation",
    "default": "0.5",
-   "depends_on": "eval:doc.probation_credit_enabled"
+   "depends_on": "eval:doc.probation_credit_enabled",
+   "description": "Set the probation entitlement, for example 0.5. For the same entitlement throughout employment, set both rates to 1.5."
   },
   {
    "fieldname": "confirmed_monthly_credit",
@@ -514,7 +515,8 @@
    "label": "Partial Employment Month",
    "options": "Skip\nProrate\nFull Month",
    "default": "Skip",
-   "depends_on": "eval:doc.probation_credit_enabled"
+   "depends_on": "eval:doc.probation_credit_enabled",
+   "description": "Full Month gives the full applicable monthly credit even when joining on the last day. Skip and Prorate preserve other company policies. This setting also applies to partial exit/assignment months."
   },
   {
    "fieldname": "probation_transition_month",
@@ -522,7 +524,8 @@
    "label": "Transition Month",
    "options": "Next Month\nDaily Proration",
    "default": "Next Month",
-   "depends_on": "eval:doc.probation_credit_enabled"
+   "depends_on": "eval:doc.probation_credit_enabled",
+   "description": "Next Month applies the confirmed rate from the next month when confirmation is mid-month. Daily Proration splits that month between the two rates."
   },
   {
    "fieldname": "probation_credit_timing",
@@ -530,7 +533,8 @@
    "label": "Credit Timing",
    "options": "Existing Leave Policy\nMonth End\nMonth Start",
    "default": "Existing Leave Policy",
-   "depends_on": "eval:doc.probation_credit_enabled"
+   "depends_on": "eval:doc.probation_credit_enabled",
+   "description": "Month Start credits on the first eligible day, including a mid-month joining date. Month End credits after that month completes. Requires an open allocation and running scheduler."
   },
   {
    "fieldname": "monthly_lapse_scope",

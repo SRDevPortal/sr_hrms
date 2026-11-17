@@ -22,8 +22,8 @@ class HREmailSettings(Document):
             from sr_hrms.services.policy_approvals import valid_user
             for user in (self.get('request_hr_recipients') or '').splitlines():
                 user = user.strip()
-                if user and ('HR HRO' not in frappe.get_roles(user) or not valid_user(user, company())):
-                    frappe.throw('Request recipients must be enabled HR HRO users belonging to this company.')
+                if user and (not (user == 'Administrator' or set(frappe.get_roles(user)) & {'HR HRO', 'Admin HRO', 'HR Manager HRO'}) or not valid_user(user, company())):
+                    frappe.throw('Request recipients must be enabled HR or HRMS Admin users belonging to this company.')
         if not re.fullmatch(r'#[0-9a-fA-F]{6}', self.header_color or ''):
             frappe.throw('Header Color must be a six-digit hex color, for example #16345c.')
         allowed = {'company', 'employee_name', 'login_email', 'joining_date'}

@@ -1,0 +1,117 @@
+MONTHLY LEAVE CREDIT / DEBIT / UNUSED BALANCE UAT
+Local SRIAAS - 17 November 2026
+
+RESULT: 49 executed tests; 48 PASS, 1 FAIL. This is not a clean go-live sign-off.
+
+ANSWER FOR THE CURRENT LOCAL SITE
+Automatic monthly leave is NOT currently running for everyone.
+- Eight employees have a manual 1.5-day November opening balance, not automated accrual.
+- Global scheduler is paused.
+- Saved leave policy starts December 1, 2026 and credits after month completion.
+  Its first installment would be due January 1, 2027, subject to valid setup.
+- All current allocations end November 30. No December allocation/period coverage exists.
+- Harsh and Amandeep have no leave policy assignments. Five demo employees have
+  October-only assignments. Esy Pize has continuing assignment coverage.
+- The only HR Policy Settings record is Draft, effective December 1, with Carry
+  Forward selected. It is not an active unused-leave settlement policy.
+Therefore scheduled credits, automatic unused-leave lapse, encashment or carry-forward
+cannot be claimed to work for all real employees from the current configuration.
+Existing November balances were not changed by this test run.
+
+CONFIRMED CALCULATION BUG - HIGH PRIORITY
+Same-policy continuous assignment split loses monthly credit.
+Reproduction: one eligible employee, zero-opening allocation, monthly entitlement
+1.5; same leave policy assigned October 1-15 and October 16 onward, no gap.
+Run accrue_policy as of November 1.
+Expected: one October installment of 1.5 days.
+Actual: 0 days; each assignment is evaluated as an incomplete month independently.
+Location: services/leave_accrual.py, assignment iteration and full-month eligibility.
+Regression: test_same_policy_contiguous_assignments_keep_full_month_credit.
+Suggested fix: combine continuous coverage for the same employee/policy before
+monthly eligibility calculation, preserving real gaps, employment dates, allocation
+boundaries, policy changes and replay-safe allocation/month keys. Re-run the full
+suite and add overlapping/reordered assignment tests. No production fix applied
+in this audit; failing regression retained to make the defect reproducible.
+
+VERIFIED BEHAVIOR WITH VALID SYNTHETIC CONFIGURATION
+- 1.5 and other monthly rates, cumulative rounding, annual entitlement headroom.
+- Advance opening grants do not receive duplicate monthly entitlement.
+- Re-running accrual and settlement does not duplicate credit, cash or lapse.
+- Approved whole/half-day leave debits; cancellation restores balance; native
+  balance agrees with the custom balance calculation.
+- Monthly lapse, carry-forward, carry cap/excess expiry, period transfer and reversal.
+- Monthly/year-end encashment and payroll inclusion once; linked payroll blocks
+  unsafe settlement cancellation.
+- Non-encashable type receives no cash. Monthly Encashment alone does not imply
+  lapse for non-encashable leave; configure the intended unused-leave policy.
+- New month start credit survives closing/lapsing the previous month.
+- Month-end credit is due the following day; future credits/closing blocked.
+- Disabled policy receives no credit; pending requests block settlement.
+- Leap-year February, partial joining/exit months, configured probation proration,
+  employee/group assignment priorities and date boundaries.
+- Default full-completed-month mode skips partial months. Proration requires the
+  appropriate configured policy; it is not assumed for all employees.
+
+TEST METHOD AND LIMITS
+Executed against local Frappe database with temporary company/employee/policy/
+allocation/request/ledger records. Real mail and background enqueue mocked.
+Legacy calculation fixtures use process-local defaults/access isolation; they do
+not change saved site flags. This is a calculation/integration audit, not new
+browser-role UAT or proof that the paused production scheduler executed.
+46 tests passed in 240.240s; three extra boundary tests produced two passes and
+one confirmed failure in 13.291s. Transaction rollback removed temporary data.
+Before/after sets for Employee, User, Company, Leave Allocation, Leave Accrual and
+Leave Monthly Settlement match in both runs. No real employee email sent.
+No policy activation, real balance adjustment, scheduler enablement or GitLab push
+was performed in this audit.
+
+CASE-BY-CASE RESULTS
+01. PASS: test_friday_to_monday_and_holiday_and_half_day
+02. PASS: test_monthly_credit_retry_and_current_month_exclusion
+03. PASS: test_zero_opening_allocation_earns_first_month
+04. PASS: test_unused_monthly_leave_accumulates_and_used_leave_is_subtracted
+05. PASS: test_full_yearly_grant_does_not_receive_extra_monthly_leave
+06. PASS: test_monthly_credit_stops_at_remaining_yearly_entitlement
+07. PASS: test_monthly_credit_requires_yearly_entitlement
+08. PASS: test_cap_is_applied_once
+09. PASS: test_sick_and_casual_rounding_and_august_joiner
+10. PASS: test_existing_advance_is_counted_towards_monthly_entitlement
+11. PASS: test_partial_month_is_not_credited
+12. PASS: test_submitted_snapshot_survives_policy_change_and_cancel
+13. PASS: test_employee_cannot_preview_another_employee
+14. PASS: test_native_balance_matches_monthly_credit_approval_and_cancellation
+15. PASS: test_native_scheduler_handoff_keeps_one_monthly_credit_engine
+16. PASS: test_handoff_preserves_existing_credit_and_posts_only_next_installment
+17. PASS: test_native_expiry_selector_excludes_managed_settlement_allocations
+18. PASS: test_encashment_idempotency_balance_and_cancellation
+19. PASS: test_leave_usage_examples
+20. PASS: test_pending_request_blocks_close
+21. PASS: test_carry_forward_and_policy_immutability
+22. PASS: test_year_end_transfer_and_reverse
+23. PASS: test_basic_fixed_rate_and_expiry
+24. PASS: test_payroll_line_and_existing_payment_guard
+25. PASS: test_permissions_and_preview_rollback
+26. PASS: test_reject_future_closing_and_backdated_activation
+27. PASS: test_real_payroll_generation_includes_settlement_once
+28. PASS: test_comp_policy_disables_hr_override_and_preserves_legacy
+29. PASS: test_father_name_is_optional_and_persisted
+30. PASS: test_scheduler_replay_does_not_duplicate_credit_or_settlement
+31. PASS: test_special_date_eligibility_and_thresholds
+32. PASS: test_month_start_lapse_preserves_next_month_credit
+33. PASS: test_period_end_carry_cap_expires_excess
+34. PASS: test_year_end_encashment_consumes_balance
+35. PASS: test_non_encashable_type_never_gets_cash
+36. PASS: test_disabled_policy_posts_no_credit
+37. PASS: test_future_cutoff_rejected
+38. PASS: test_month_end_credit_due_only_next_day
+39. FAIL: test_same_policy_contiguous_assignments_keep_full_month_credit
+40. PASS: test_leap_february_credits_one_installment
+41. PASS: test_mid_month_exit_stops_full_month_credit
+42. PASS: test_unassigned_policy_never_changes_company_or_employee
+43. PASS: test_assignment_priority_and_date_boundaries
+44. PASS: test_monthly_lapse_replay_and_reversal
+45. PASS: test_probation_credit_and_replay
+46. PASS: test_disabled_probation_preserves_existing_rate
+47. PASS: test_probation_partial_joining_month_and_first_confirmed_day
+48. PASS: test_monthly_lapse_blocks_pending_leave
+49. PASS: test_assignment_end_date_inclusive_and_company_fallback

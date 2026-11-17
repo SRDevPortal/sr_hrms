@@ -1,0 +1,51 @@
+﻿LOI DEADLINE GAP FIXES - VALIDATION - 17 NOVEMBER 2026
+
+RESULT
+All three reported gaps addressed in source and local/ngrok runtime.
+41 backend/unit/integration/regression tests PASS in 204.886 seconds.
+Both browser fixture suites PASS. JS syntax and git diff whitespace checks pass.
+
+FIX 1: CONSISTENT NEW-LOI INSTRUCTIONS
+New issues freeze deadline_wording_version=2. Generated PDF acceptance instructions
+show the exact timestamp/timezone and require portal acceptance before it, measured
+from issue. Email instructions state the same rule; resend does not extend it.
+Starter LOI wording updated. Custom draft/pending templates with receipt/email-based
+acceptance wording show an HR review warning. Custom approved prose is not silently
+rewritten; HR must review/correct it before using those templates.
+Existing issued versions retain original generated wording and frozen terms.
+
+FIX 2: OPEN-SCREEN EXPIRY
+API supplies remaining seconds calculated on the server. Page rechecks at expiry,
+periodically (maximum 60 seconds) and when tab/window regains focus.
+Expired/closed requests dismiss response dialog and update the screen.
+Dialog-close handles an in-progress modal opening animation.
+Responses recheck server state before submission; final server authorization remains.
+Network failure disables response buttons, closes the response dialog and schedules
+retry. Recovery re-enables only a still-valid response.
+
+FIX 3: COMPLETE DOWNLOADED EVIDENCE
+Evidence now includes issued_at, expires_at, deadline_timezone,
+acceptance_window_hours, accepted_at and deadline_mode.
+Legacy exports explicitly identify date mode without inventing an exact deadline.
+Existing signatures, document hash, audit history and permissions remain.
+
+VERIFICATION
+- Both formerly failing PDF-wording/evidence tests now pass.
+- Exact deadline, one-second-before acceptance, boundary rejection, resend
+  immutability and prior appointment day windows pass.
+- Existing signatory, employee permissions, consent, stale revision, profile updates,
+  PDF overflow/footer, template snapshots and email-queue rollback regressions pass.
+- Legacy issued render remains unchanged; custom-wording warning tested.
+- Browser: deadline refresh, open dialog closure, hidden expired response actions,
+  tab-focus recheck, network failure/recovery, exact timestamp/timezone, expired
+  register filter, completed view, LOI help and normal appointment-days input.
+Browser suites used the real local page with synthetic intercepted API responses
+and a controlled clock. They isolate UI states; backend operations use real DB
+fixtures. They are not new production SMTP or real-recipient tests.
+
+CLEANUP / DEPLOYMENT
+Temporary Employee, User, Employee Appointment Letter and Email Queue record sets
+match before/after transaction rollback. No real employee invitation sent.
+Runtime code copied; web reloaded; page cache cleared. Existing real letters and
+policy settings were not modified. GitLab push and dev-sr/production deployment
+were not performed in this turn.

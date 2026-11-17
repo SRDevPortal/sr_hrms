@@ -1,0 +1,46 @@
+﻿MONTHLY LEAVE FIX AND VALIDATION - 17 NOVEMBER 2026
+
+Implemented in source and local/ngrok runtime:
+1. Continuous or overlapping assignments for the SAME employee and SAME leave
+   policy are normalized before monthly eligibility. Real coverage gaps remain.
+   The previously reproduced October 1-15 / 16-31 zero-credit defect now passes.
+2. Optional rate policy is resolved on the first eligible day of the month,
+   allowing a joining-day employee override to control partial-month credits.
+3. Policy form help explains full-month credit, separate probation rates,
+   transition behavior and credit timing. Existing defaults are unchanged.
+
+CONFIGURATION
+HR Policy Settings > Optional Probation Leave Credit:
+- Enable Probation Leave Rates.
+- Choose the relevant leave type.
+- Same entitlement throughout: both monthly rates 1.5.
+- Separate rates example: probation 0.5, confirmed 1.5 (both configurable).
+- Partial Employment Month = Full Month.
+- Credit Timing = Month Start: first eligible day, including last-day joining,
+  credited when the job runs. Month End remains available.
+- Transition Trigger = completed service months OR employee probation end date.
+- Transition Month = Next Month OR Daily Proration.
+  Next Month retains the old rate through a mid-month confirmation month.
+- Full Month also applies to partial exit/assignment months by existing design.
+- Annual entitlement and maximum balance caps still apply.
+- Activation, employee assignment, open allocation and scheduled execution are
+  required. Current real site's missing setup/paused scheduler were not changed.
+
+VALIDATION
+54 distinct database-backed regression/boundary cases passed across runs.
+Initial suite: 53 passed, one test-fixture activation error. Corrected fixture to
+use the supported explicit date override for mid-month initial activation;
+focused rerun passed (1 test). No business-code change after initial suite.
+Verified: last-day joining full 1.5, probation full 0.5, no early credit before
+joining, repeat-run deduplication, joining-date policy override, confirmation
+next-month 1.5, same-policy continuous assignment credit, genuine gap exclusion,
+leap year, partial exit legacy behavior, annual caps, debit/cancellation, lapse,
+carry limits, encashment/payroll and existing prorated probation behavior.
+Both runs verified rollback cleanup: Employee, User, Company, Leave Allocation,
+Leave Accrual and Leave Monthly Settlement record sets unchanged.
+No real staff mail sent. No real employee balances changed.
+
+Deployment: local runtime copied and web reloaded; policy form metadata refreshed.
+GitLab push not performed in this turn. Production/dev-sr not deployed or tested.
+Previous audit docs/monthly-leave-uat-2026-11-17.txt records the pre-fix failure;
+this report supersedes its calculation-bug status, not its real setup findings.

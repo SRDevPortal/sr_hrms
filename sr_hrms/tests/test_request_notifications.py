@@ -69,6 +69,15 @@ class RequestNotificationTests(unittest.TestCase):
         self.cfg.request_hr_recipients='hr-b\nhr-b\nother-company\nmanager'
         self.assertEqual(notifications.recipients(self.doc,[]), ['hr-b'])
 
+    def test_configured_admin_reviewer_is_allowed_but_employee_is_not(self):
+        self.doc.rules_snapshot='{"mode":"HR"}'
+        self.cfg.request_hr_recipients='admin-reviewer\nmanager'
+        self.enabled.add('admin-reviewer')
+        with patch.object(frappe, 'get_roles', side_effect=lambda u: ['Admin HRO'] if u=='admin-reviewer' else ['Employee HRO']):
+            self.assertEqual(notifications.recipients(self.doc, []), ['admin-reviewer'])
+        self.enabled.remove('admin-reviewer')
+        self.assertEqual(notifications.recipients(self.doc, []), [])
+
     def test_self_approval_suppressed(self):
         self.doc.approver='employee-login';self.enabled.add('employee-login')
         self.assertEqual(notifications.recipients(self.doc,[]), ['backup'])

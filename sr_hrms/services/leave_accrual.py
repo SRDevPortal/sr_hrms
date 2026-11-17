@@ -1,5 +1,6 @@
-"""Replay-safe monthly leave credits for fully completed eligible months."""
+"""Replay-safe monthly leave credits with policy-controlled partial-month rates."""
 from decimal import Decimal, ROUND_HALF_UP
+from datetime import date, timedelta
 import frappe
 from sr_hrms.services import employee_gateway
 from frappe import _
@@ -16,6 +17,20 @@ def monthly_entitlement(rule, months):
     return float((rate * months).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
+def continuous_assignments(assignments):
+    """Normalize same-policy coverage without bridging a genuinely uncovered day."""
+    merged = []
+    for row in sorted(assignments, key=lambda r: (r.employee, getdate(r.from_date))):
+        start, end = getdate(row.from_date), getdate(row.to_date) if row.to_date else date.max
+        previous = merged[-1] if merged else None
+        if (previous and previous.employee == row.employee
+                and (previous.to_date == date.max or start <= previous.to_date + timedelta(days=1))):
+            previous.to_date = max(previous.to_date, end)
+        else:
+            merged.append(frappe._dict(employee=row.employee, from_date=start, to_date=end))
+    return merged
+
+
 def accrue_policy(policy_name, as_of=None):
     policy = employee_gateway.get_doc("Leave Policy", policy_name)
     if policy.disabled or not policy.enable_monthly_accrual:
@@ -29,7 +44,7 @@ def accrue_policy(policy_name, as_of=None):
         "leave_policy": policy.name, "company": policy.company, "status": "Active"},
         fields=["employee", "from_date", "to_date"])
     result = {"months_posted": 0, "days_credited": 0}
-    for assignment in assignments:
+    for assignment in continuous_assignments(assignments):
         employee = employee_gateway.get_doc("Employee HRO", assignment.employee)
         if employee.company != policy.company:
             continue
@@ -60,11 +75,12 @@ def accrue_policy(policy_name, as_of=None):
                     'Leave Accrual', filters={'allocation': allocation.name, 'posting_date': ['<', month]},
                     fields=['credited_days']))
                 while month <= end and month <= cutoff:
-                    version = policy_for(policy.company, month, employee.name)
+                    eligibility_day = max(month, start)
+                    version = policy_for(policy.company, eligibility_day, employee.name)
                     optional = (version and version.get('probation_credit_enabled')
                                 and version.probation_leave_type == rule.leave_type
                                 and version.leave_policy == policy.name)
-                    effective_rule = leave_rule(policy.company, month, rule.leave_type, rule, policy.name, employee.name)
+                    effective_rule = leave_rule(policy.company, eligibility_day, rule.leave_type, rule, policy.name, employee.name)
                     at_start = policy.credit_at_month_start
                     if optional and version.probation_credit_timing != 'Existing Leave Policy':
                         at_start = version.probation_credit_timing == 'Month Start'

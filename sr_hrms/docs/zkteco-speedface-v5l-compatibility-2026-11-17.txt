@@ -1,0 +1,64 @@
+﻿ZKTECO SPEEDFACE-V5L - HRMS COMPATIBILITY REVIEW
+Date: 17 November 2026
+
+VERDICT
+Integration-capable, subject to exact device/firmware confirmation and a hardware
+proof of concept. NOT currently plug-and-play with this HRMS.
+No device purchase approval or completed hardware test is implied.
+
+DOCUMENTS REVIEWED
+- ZK_5-inch VLFR Terminals (ZAM230) _User Manual_20250909_261117_164834.pdf
+  Manual sections 6.5 (Cloud Server), 7.6 (Device Type), 8.4 (Punch States).
+- SpeedFace-V5L_Leaflet+2025 V1.pdf, specification page.
+Original vendor PDFs remain outside the repository.
+
+DEVICE EVIDENCE
+Leaflet: 10,000 face templates, 200,000 transactions, TCP/IP, optional Wi-Fi, ADMS.
+Manual: custom ADMS server address/port; PUSH or BEST protocol; attendance/access
+control device modes. Punch states support manual/automatic/fixed modes and are
+off by default. Exact firmware and supplied variant must be confirmed.
+ZAM230 family manual and V5L leaflet do not establish identical hardware/firmware.
+
+HRMS EVIDENCE
+api/device.py provides authenticated batch ingestion, Attendance Device setup,
+dated Employee Biometric Mapping, explicit IN/OUT, timestamps, transaction-ID
+idempotency, sync logs/errors and optional attendance processing after sync.
+api/standard_device.py is a separate native-checkin ingestion path with different
+permissions/mapping semantics. Select the deployed integration path explicitly.
+No native ZKTeco ADMS/iClock receiver or PUSH translator was found in current code.
+Network connectivity or ADMS support alone does not imply JSON/API compatibility.
+
+PROPOSED FLOW
+Face terminal -> vendor-protocol connector -> authenticated HRMS punch API ->
+Employee Checkin -> existing attendance policies -> payroll.
+Recognition/enrollment remain on the device/vendor system. Attendance integration
+needs user ID, timestamp, explicit direction and stable transaction identity;
+face templates are not required in HRMS for this ingestion flow.
+Connector must map state codes, authenticate, preserve stable event IDs, retry
+safely, recover offline logs and report failures. Do not assume undocumented SDK
+or TCP pull-library support on this firmware.
+
+VENDOR CONFIRMATION REQUEST
+Please confirm exact model, hardware platform and firmware; TA PUSH/ADMS support
+with a custom server; applicable PUSH SDK/protocol documentation and licensing;
+sample payloads with user ID, timestamp, IN/OUT and transaction identity; offline
+record replay; and HTTP/HTTPS transport support specifically for attendance PUSH.
+Do not equate HTTPS management access with HTTPS PUSH support.
+
+PROOF-OF-CONCEPT ACCEPTANCE
+- Face punch maps to correct employee and IN/OUT.
+- Network loss/reconnect recovers every stored punch.
+- Replayed events create no duplicate checkins/attendance.
+- Multiple/overnight shifts and delayed OUT events handled correctly.
+- Unknown IDs, wrong clock/timezone and conflicting events produce clear errors.
+- Device log counts reconcile with imported punches and payroll attendance.
+- Confirm enrollment ownership, deployment network and secure connector operation.
+
+OFFICIAL REFERENCES CHECKED
+https://www.zkteco.in/visiblie_light/Biometric-Time-attendance-Teminal-Speedface-V5L
+https://zkteco.com/en/SpeedFaceSeries/SpeedFace-V5L-Series
+https://www.zkteco.com/en/faq.html
+
+NEXT STEP
+Obtain vendor answers and sample-device access before implementing the connector.
+Business attendance/leave/OT policies remain in HRMS, not duplicated on the device.

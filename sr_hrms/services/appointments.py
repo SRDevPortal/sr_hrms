@@ -2,6 +2,7 @@
 import hashlib
 import base64
 from io import BytesIO
+from datetime import timedelta
 import json
 import re
 from contextvars import ContextVar
@@ -9,7 +10,7 @@ from html import escape
 from urllib.parse import quote, urlsplit
 
 import frappe
-from frappe.utils import cint, today, now, getdate, add_days
+from frappe.utils import cint, today, now, getdate, add_days, get_datetime, get_system_timezone
 from sr_hrms.single_company import company, is_admin
 
 LETTER = 'Employee Appointment Letter'
@@ -134,6 +135,23 @@ def persist(doc, d, action):
     return view(doc)
 
 
+def invitation_expired(details):
+    # New LOIs have an exact deadline. Previously issued letters retain their
+    # original date-based promise; do not silently shorten existing invitations.
+    if details.get('expires_at'):
+        return get_datetime(now()) >= get_datetime(details['expires_at'])
+    return bool(details.get('expires') and getdate(details['expires']) < getdate(today()))
+
+
+def deadline_wording_warnings(template):
+    if template.get('letter_kind') != 'Letter of Intent':
+        return []
+    wording = (template.get('body') or '') + ' ' + (template.get('policies') or '')
+    if re.search(r'24\s*hours?[^.\n]*(?:receipt|receiv)|accept(?:ance)?[^.\n]*by email', wording, re.I):
+        return ['Review acceptance wording: new LOIs require portal acceptance within 24 hours of issue, not receipt or email reply.']
+    return []
+
+
 def view(doc):
     d = data(doc)
     if hr():
@@ -145,8 +163,10 @@ def view(doc):
             d['email_status'] = frappe.db.get_value('Email Queue',d['email_queue'],'status') or 'Queued'
     else:
         d.pop('email_queue',None)
+    d['deadline_remaining_seconds'] = max(0, (get_datetime(d['expires_at']) - get_datetime(now())).total_seconds()) if d.get('expires_at') else None
+    d['wording_warnings'] = deadline_wording_warnings(d['template_snapshot']) if doc.status in ('Draft','Pending Approval') else []
     return dict(name=doc.name, employee=doc.employee, status=doc.status, revision=doc.revision,
-                template=doc.template, **d, expired=bool(d.get('expires') and getdate(d['expires']) < getdate(today())))
+                template=doc.template, **d, expired=bool(doc.status == 'Awaiting Employee' and invitation_expired(d)))
 
 
 def template_approval(doc, d):
@@ -170,7 +190,7 @@ def overview():
     for row in rows:
         d = data(row)
         if hr() or (d.get('recipient') == frappe.session.user and row.status in ('Awaiting Employee','Completed','Declined','Cancelled')):
-            result.append(dict(name=row.name, employee=row.employee, employee_name=d.get('values',{}).get('employee_name'), status=row.status, modified=d.get('history', [{}])[-1].get('at')))
+            result.append(dict(name=row.name, employee=row.employee, employee_name=d.get('values',{}).get('employee_name'), status=row.status, expired=bool(row.status == 'Awaiting Employee' and invitation_expired(d)), modified=d.get('history', [{}])[-1].get('at')))
     return dict(is_hr=hr(), letters=result, templates=frappe.get_all(TEMPLATE, filters={'company':company()}, fields=['name','title','approved_wording']) if hr() else [], tokens=TOKENS, sample=APPOINTMENT_WORDING if hr() else '', sample_policies=POLICIES if hr() else '')
 
 
@@ -224,7 +244,7 @@ def save_template(values, name=None, revision=None):
     doc.accent_color = v.get('accent_color') or '#166b65'
     if not re.fullmatch(r'#[0-9a-fA-F]{6}',doc.accent_color):
         frappe.throw('Brand color must be a six-digit hex color.')
-    doc.expiry_days = cint(v.get('expiry_days'))
+    doc.expiry_days = 1 if doc.letter_kind == 'Letter of Intent' else cint(v.get('expiry_days'))
     if not 1 <= doc.expiry_days <= 365:
         frappe.throw('Signing window must be 1 to 365 days.')
     doc.email_notifications = cint(v.get('email_notifications'))
@@ -412,6 +432,8 @@ def invitation_email(doc, d):
         frappe.throw('Configure the employee portal URL before sending invitations.')
     link=base+'/login?redirect-to='+quote('/app/appointment-letters?letter='+doc.name,safe='')
     e=lambda value:escape(str(value or ''),quote=True)
+    deadline_note = ('Accept through the employee portal before this exact deadline. The 24-hour window starts at issue; resending does not extend it.'
+                     if d.get('expires_at') else 'Please follow any acceptance deadline stated in your letter.')
     message=f'''<div style="background:#f2f5f6;padding:28px 12px;font-family:Arial,sans-serif;color:#253344">
 <table role="presentation" style="width:100%;max-width:600px;margin:auto;border-collapse:collapse;background:#fff;border:1px solid #e1e7eb">
 <tr><td style="padding:28px 32px;border-top:5px solid {e(t.get('accent_color') or '#166b65')}"><div style="font-size:22px;font-weight:bold;color:#183c42">{e(doc.company)}</div><div style="font-size:11px;letter-spacing:1px;color:#718087;margin-top:6px">HUMAN RESOURCES</div></td></tr>
@@ -422,7 +444,7 @@ def invitation_email(doc, d):
 <p><strong>Position:</strong> {e(v.get('designation') or 'As stated in your letter')}<br><strong>Letter reference:</strong> {e(doc.name)}</p>
 <p style="margin:26px 0"><a href="{e(link)}" style="display:inline-block;background:{e(t.get('accent_color') or '#166b65')};color:#fff;text-decoration:none;padding:13px 24px;border-radius:6px;font-weight:bold">Review {e(kind)}</a></p>
 <p><strong>What to do next</strong><br>1. Sign in using <strong>{e(d.get('recipient'))}</strong>.<br>2. Read all pages and confirm that your details are correct.<br>3. If you agree, select <strong>Review &amp; acknowledge</strong>, type your full name and confirm your consent.</p>
-<p>The portal invitation is available until <strong>{e(d.get('expires'))}</strong>. Please follow any acceptance deadline stated in your letter.</p>
+<p>The portal invitation is available until <strong>{e(d.get('expires'))} {e(d.get('deadline_timezone') or '')}</strong>. {e(deadline_note)}</p>
 <p>If any information needs correction or you have questions about the terms, please contact HR before acknowledging the document.</p>
 <p>We look forward to your contribution to the team.</p><p>Warm regards,<br><strong>HR Team</strong><br>{e(doc.company)}</p>
 <p style="font-size:12px;color:#718087;border-top:1px solid #e1e7eb;padding-top:18px">Button not opening? Copy this link into your browser:<br><a href="{e(link)}" style="color:#166b65;word-break:break-all">{e(link)}</a></p>
@@ -457,7 +479,7 @@ def resend_invitation(name,revision):
     if revision is None:frappe.throw('Refresh this letter before resending.')
     doc=load(name,revision);d=data(doc)
     if doc.status!='Awaiting Employee':frappe.throw('Only a letter awaiting employee acknowledgement can be resent.')
-    if d.get('expires') and getdate(d['expires'])<getdate(today()):frappe.throw('This invitation has expired. Create a new letter for the employee.')
+    if invitation_expired(d):frappe.throw('This invitation has expired. Create a new letter for the employee.')
     from frappe.utils import time_diff_in_seconds
     if d.get('last_resent_at') and time_diff_in_seconds(now(),d['last_resent_at'])<60:
         frappe.throw('Please wait one minute before resending again.')
@@ -510,6 +532,11 @@ def act(name, revision, action, signature=None, consent=0, reason=None):
         if not recipient or not frappe.db.get_value('User',recipient,'enabled'):
             frappe.throw('Link an enabled login account to this Employee before issuing.')
         d.update(company_signature=dict(name=clean(signature,'Signature',limit=200),user=frappe.session.user,at=now(),document_hash=d['hash'],consent=f'I approve these terms and authorize issuing this {label}.'),recipient=recipient,expires=str(add_days(today(),t['expiry_days'])))
+        if t.get('letter_kind') == 'Letter of Intent':
+            issued_at = d['company_signature']['at']
+            deadline = str(get_datetime(issued_at) + timedelta(hours=24))
+            d.update(issued_at=issued_at, expires_at=deadline, expires=deadline,
+                     deadline_timezone=get_system_timezone(), acceptance_window_hours=24, deadline_wording_version=2)
         doc.status = 'Awaiting Employee'
         from sr_hrms.services.appointment_employee import apply as apply_employee_terms
         frappe.db.savepoint('appointment_issue')
@@ -524,7 +551,7 @@ def act(name, revision, action, signature=None, consent=0, reason=None):
     elif action in ('acknowledge','decline') and doc.status == 'Awaiting Employee':
         if frappe.session.user != d.get('recipient'):
             frappe.throw('Only the intended employee can respond.',frappe.PermissionError)
-        if getdate(d['expires']) < getdate(today()):
+        if invitation_expired(d):
             frappe.throw('This signing invitation has expired. Contact HR for a new letter.')
         if action == 'acknowledge':
             if not cint(consent):
@@ -556,6 +583,12 @@ def acknowledgement_evidence(name):
         employee=doc.employee, method='Authenticated login, explicit consent and typed acknowledgement',
         document_hash=d['hash'], company_signature=d['company_signature'],
         employee_signature=employee_signature, history=d.get('history', []),
+        issued_at=d.get('issued_at') or d['company_signature'].get('at'),
+        expires_at=d.get('expires_at'), deadline_timezone=d.get('deadline_timezone'),
+        acceptance_window_hours=d.get('acceptance_window_hours'),
+        deadline_mode='Exact timestamp' if d.get('expires_at') else 'Legacy date',
+        legacy_expiry_date=d.get('expires') if not d.get('expires_at') else None,
+        accepted_at=employee_signature.get('at'),
         note='Basic electronic acknowledgement; not an external provider digital-signature certificate.')
     frappe.local.response.filename = 'acknowledgement-' + doc.name + '.json'
     frappe.local.response.filecontent = json.dumps(result, indent=2).encode('utf-8')
@@ -645,6 +678,12 @@ def html(doc):
                 last.footer.insert_before(signature.extract())
             for note in soup.select('.acceptance'):
                 note.string='Please review all pages before accepting this Letter of Intent. Confirm your acceptance by email within 24 hours of receipt.'
+        details = data(doc)
+        if details.get('deadline_wording_version') == 2:
+            instruction = ('Accept through the employee portal before ' + details['expires_at'] + ' ' +
+                           details['deadline_timezone'] + '. The 24-hour window starts at issue; resending does not extend it.')
+            for note in soup.select('.acceptance'):
+                note.string = instruction
         for paragraph in soup.select('.policy p'):
             lines=paragraph.get_text('\n').split('\n')
             if any(line.startswith('- ') for line in lines):

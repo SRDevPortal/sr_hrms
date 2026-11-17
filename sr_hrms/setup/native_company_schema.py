@@ -27,6 +27,8 @@ def install():
     for field in meta.fields:
         make_property_setter("Company", field.fieldname, "hidden", int(field.fieldname not in visible), "Check")
     for field in source["fields"]:
+        if field["fieldname"] == "off_day_work_benefit":
+            make_property_setter("Company", field["fieldname"], "options", field["options"], "Text")
         for prop, kind in (("label", "Data"), ("hidden", "Check"), ("read_only", "Check"), ("permlevel", "Int")):
             make_property_setter("Company", field["fieldname"], prop,
                                  field.get(prop, 0 if kind in {"Check", "Int"} else ""), kind)

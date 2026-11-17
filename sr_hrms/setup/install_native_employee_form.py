@@ -37,6 +37,14 @@ def execute():
     source, contract = get_contract()
     install_permissions(source["Employee HRO"])
     layout = compile_layout(source["Employee HRO"], contract)
+    assignment_fields = [
+        dict(fieldname='custom_sr_work_leave_tab', fieldtype='Tab Break', label='Work & Leave Assignment'),
+        dict(fieldname='custom_sr_work_leave_section', fieldtype='Section Break', label='Assignments'),
+        dict(fieldname='custom_sr_work_leave_panel', fieldtype='HTML', label='Work & Leave Assignment'),
+    ]
+    layout['fields'].extend(assignment_fields)
+    layout['field_order'].extend(field['fieldname'] for field in assignment_fields)
+    create_custom_fields({'Employee': assignment_fields}, update=True)
     breaks = [{k: v for k, v in field.items() if k in
                {"fieldname", "fieldtype", "label", "collapsible", "permlevel"}}
               for field in layout["fields"] if field["fieldtype"] in LAYOUT]
@@ -63,6 +71,8 @@ def execute():
     make_property_setter("Employee", None, "field_order", json.dumps(order), "Data", for_doctype=True)
     make_property_setter("Employee", None, "search_fields",
         "employee_number,employee_name,custom_sr_login_email,company_email", "Data", for_doctype=True)
+    make_property_setter("Employee", None, "title_field", "employee_name", "Data", for_doctype=True)
+    make_property_setter("Employee", None, "show_title_field_in_link", 1, "Check", for_doctype=True)
     make_property_setter("Employee", "custom_sr_login_email", "in_standard_filter", 1, "Check")
     from sr_hrms.services.gender_options import ensure_master_choices
     make_property_setter('Employee', 'custom_sr_gender', 'options',

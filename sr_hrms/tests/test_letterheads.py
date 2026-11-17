@@ -30,6 +30,15 @@ class LetterheadTests(unittest.TestCase):
         self.assertNotIn('<script>',html)
         self.assertIn('&lt;script&gt;',html)
 
+    def test_null_company_template_can_be_configured(self):
+        doc=frappe.get_doc('Letter Head',self.row['name'])
+        cfg=lh.config(doc);cfg['company']=None
+        doc.set(lh.FIELD,frappe.as_json(cfg));doc.save(ignore_permissions=True)
+        row=next(x for x in lh.listing()['items'] if x['name']==doc.name)
+        saved=lh.save(dict(row,company=lh.company()),doc.name,row['modified'])
+        self.assertEqual(saved['company'],lh.company())
+        self.assertEqual(lh.snapshot(doc.name)['company'],lh.company())
+
     def test_snapshot_version_and_stale_save(self):
         frozen=copy.deepcopy(lh.snapshot(self.row['name']))
         changed=lh.save(dict(self.row,address='Changed test address'),self.row['name'],self.row['modified'])

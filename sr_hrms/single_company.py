@@ -24,12 +24,18 @@ def company():
 
 def is_admin(user=None):
     user = user or frappe.session.user
+    from sr_hrms.services.employee_access import enabled, system_admin
+    if enabled() and system_admin(user):
+        return True
     return user == "Administrator" or "Admin HRO" in frappe.get_roles(user)
 
 
 def effective_roles(user=None):
     """Bridge three public roles to existing, tested workflow capabilities."""
     roles = set(frappe.get_roles(user))
+    from sr_hrms.services.employee_access import enabled, system_admin
+    if enabled() and system_admin(user):
+        roles.add('Admin HRO')
     if roles & {"HR HRO", "Admin HRO"}:
         roles.add("HR Manager HRO")
     return roles
@@ -89,6 +95,10 @@ def validate_user(doc, method=None):
     """Default staff accounts to Employee HRO; preserve other application roles."""
     if not company() or doc.name in {"Administrator", "Guest"}:
         return
+    from sr_hrms.services.employee_access import enabled, guard_user
+    if enabled():
+        guard_user(doc)
+        return
     previous = doc.get_doc_before_save()
     old_role = previous.get("hro_role") if previous else None
     role = doc.get("hro_role") or ""
@@ -136,6 +146,9 @@ def validate_user(doc, method=None):
 def boot_session(bootinfo):
     from sr_hrms.services.display_labels import add_boot_labels
     add_boot_labels(bootinfo)
+    from sr_hrms.services.employee_access import enabled, system_admin
+    bootinfo.employee_owned_hrms_access = enabled()
+    bootinfo.hrms_system_admin = system_admin()
     if company() and (is_admin() or set(frappe.get_roles()) & set(USER_TYPES)):
         bootinfo.hro_company = company()
         bootinfo.hro_company_name = employee_gateway.get_value('Company', company(), 'company_name') or company()
@@ -146,6 +159,9 @@ def boot_session(bootinfo):
 
 @frappe.whitelist()
 def get_users():
+    from sr_hrms.services.employee_access import enabled
+    if enabled():
+        frappe.throw('Manage HRMS access from Employees.', frappe.PermissionError)
     require_admin()
     return frappe.db.sql("""SELECT name, full_name, enabled, hro_role FROM `tabUser`
         WHERE name NOT IN ('Administrator', 'Guest')
@@ -156,6 +172,9 @@ def get_users():
 
 @frappe.whitelist(methods=["POST"])
 def save_user(email, full_name, user_type=None, enabled=1, password=None):
+    from sr_hrms.services.employee_access import enabled as employee_access_enabled
+    if employee_access_enabled():
+        frappe.throw('Manage HRMS access from Employees. Shared user accounts are managed by System Admin.', frappe.PermissionError)
     require_admin()
     if not company() or (user_type is not None and user_type not in USER_TYPES):
         frappe.throw(_("Choose Employee HRO, HR HRO or Admin HRO."))

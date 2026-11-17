@@ -37,7 +37,7 @@ def listing():
     result=[]
     for name in frappe.get_all('Letter Head',filters={FIELD:['is','set']},pluck='name'):
         doc=frappe.get_doc('Letter Head',name);cfg=config(doc)
-        if cfg.get('company') not in ('',company()):continue
+        if (cfg.get('company') or '') not in ('',company()):continue
         result.append(dict(cfg,name=name,modified=str(doc.modified),disabled=doc.disabled))
     return dict(company=company(),items=result)
 
@@ -96,7 +96,7 @@ def save(values,name=None,modified=None):
     cfg=validate(values)
     if name:
         doc=frappe.get_doc('Letter Head',name,for_update=True)
-        if config(doc).get('company') not in ('',company()):frappe.throw('Access denied.',frappe.PermissionError)
+        if (config(doc).get('company') or '') not in ('',company()):frappe.throw('Access denied.',frappe.PermissionError)
         if str(doc.modified)!=str(modified):frappe.throw('Letterhead changed. Reload before saving.')
     else:doc=frappe.new_doc('Letter Head');doc.letter_head_name=assets.text(frappe.parse_json(values).get('name'),'Template name',True,140)
     cfg['revision']=cint(config(doc).get('revision'))+1

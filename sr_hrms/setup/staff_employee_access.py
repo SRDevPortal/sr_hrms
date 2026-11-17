@@ -4,6 +4,9 @@ from sr_hrms.single_company import company
 
 
 def repair_user(doc, method=None):
+    from sr_hrms.services.employee_access import enabled
+    if enabled():
+        return
     if not company() or not ({row.role for row in doc.roles} & {'Admin HRO', 'HR HRO'}):
         return
     for name in frappe.get_all('User Permission', filters={

@@ -1,0 +1,139 @@
+"""Opt-in employee PF shares and employer cost recovery; legacy assignments are unchanged."""
+import hashlib
+import json
+import math
+import frappe
+from frappe.utils import flt
+
+LEGACY = 'Use existing setup'
+BOTH = 'Both shares from salary'
+EXTRA = 'Employer share paid extra'
+FIELDS = ('pf_cost_mode', 'pf_share_method', 'pf_share_base', 'pf_share_rate',
+          'pf_share_fixed_total', 'pf_share_wage_limit', 'pf_cost_component')
+
+
+def enabled(assignment):
+    return assignment.get('pf_cost_mode') in (BOTH, EXTRA)
+
+
+def validate_inputs(a):
+    mode = a.get('pf_cost_mode') or LEGACY
+    if mode not in (LEGACY, BOTH, EXTRA):
+        frappe.throw('Select a valid PF cost option.')
+    if not enabled(a):
+        return
+    if a.get('salary_basis') != 'Monthly Gross':
+        frappe.throw('Use Monthly Gross for the explicit PF cost options. Enter the monthly amount before PF; do not also use Annual CTC.')
+    if a.get('pf_override_method') not in (None, '', 'Company Rule'):
+        frappe.throw('Turn off the previous employee PF override before using the PF cost options.')
+    if a.get('pf_share_method') not in ('Percentage', 'Fixed total amount'):
+        frappe.throw('Choose Percentage or Fixed total amount for PF.')
+    for key in ('pf_share_rate', 'pf_share_fixed_total', 'pf_share_wage_limit'):
+        if not math.isfinite(flt(a.get(key))) or flt(a.get(key)) < 0:
+            frappe.throw('PF rates, amounts and wage limits must be finite and non-negative.')
+    if a.pf_share_method == 'Percentage':
+        if a.get('pf_share_base') not in ('Basic + HRA', 'Basic', 'Monthly Gross'):
+            frappe.throw('Select the PF wage base.')
+        if not 0 < flt(a.get('pf_share_rate')) <= 100:
+            frappe.throw('PF rate per share must be greater than zero and at most 100%.')
+    elif flt(a.get('pf_share_fixed_total')) <= 0:
+        frappe.throw('Enter a positive total monthly PF amount, including both shares.')
+
+
+def validate_assignment(a, create_component=True):
+    validate_inputs(a)
+    if not enabled(a):
+        return
+    from sr_hrms.services import employee_gateway as g
+    from sr_hrms.services.payroll_rules import approved_rule
+    structure = g.get_doc('Salary Structure', a.salary_structure)
+    if structure.company != a.company:
+        frappe.throw('Salary structure belongs to another company.', frappe.PermissionError)
+    if a.pf_share_method == 'Percentage' and a.pf_share_base in ('Basic', 'Basic + HRA'):
+        if not any(g.get_doc('Salary Component', r.salary_component).is_basic for r in structure.earnings):
+            frappe.throw('Mark the Basic salary component as Basic before using this PF wage base.')
+    codes = []
+    pf_components = set()
+    for row in list(structure.earnings) + list(structure.deductions):
+        if row.rule_mode == 'Approved Payroll Rule':
+            rule = approved_rule(a.company, row.salary_component, a.from_date)
+            if rule.template_code in ('EPF_EMPLOYEE', 'EPF_EMPLOYER', 'EPS_EMPLOYER', 'EDLI_EMPLOYER'):
+                codes.append(rule.template_code)
+                pf_components.add(row.salary_component)
+                if rule.proration_method != 'Attendance':
+                    frappe.throw('Explicit PF shares require attendance-prorated PF rules.')
+    if sorted(codes) != ['EPF_EMPLOYEE', 'EPF_EMPLOYER']:
+        frappe.throw('Link exactly one approved Employee PF and one Employer PF rule before choosing PF shares. Separate EPS/EDLI rules require the existing setup.')
+    if any(r.salary_component in pf_components for r in a.get('rule_overrides') or []):
+        frappe.throw('Remove custom PF rule overrides before selecting explicit PF shares.')
+    if a.pf_cost_mode == BOTH and create_component:
+        a.pf_cost_component = ensure_cost_component(a.company)
+
+
+def ensure_cost_component(company):
+    from sr_hrms.services import employee_gateway as g
+    from sr_hrms.services.payroll import require_company_payroll_manager
+    require_company_payroll_manager(company)
+    label = 'Employer PF cost recovery'
+    names = g.get_all('Salary Component', filters={'company': company, 'component_name': label}, pluck='name')
+    if names:
+        component = g.get_doc('Salary Component', names[0])
+        if component.type != 'Deduction' or component.disabled or component.is_pf or component.is_tds:
+            frappe.throw('Employer PF cost recovery must be an active, non-statutory deduction component.')
+        return component.name
+    # Account mapping is deliberately left to payroll/accounts, never guessed.
+    component = g.get_doc(dict(doctype='Salary Component', company=company, component_name=label,
+        type='Deduction', payroll_category='Employee Deduction', abbr='PFC' + hashlib.sha256(company.encode()).hexdigest()[:6],
+        affects_net_pay=1, affects_gross=0, affects_ctc=0, is_taxable=0, is_statutory=0,
+        depends_on_payment_days=0, description='Employer PF cost borne within the employee agreed salary; separate from statutory employee PF.'))
+    component.insert()
+    return component.name
+
+
+def share_result(rule, context, a, settings):
+    if not enabled(a) or rule.template_code not in ('EPF_EMPLOYEE', 'EPF_EMPLOYER'):
+        return None
+    validate_inputs(a)
+    from sr_hrms.services.payroll_rules import _result, round_amount
+    wages = 0
+    if a.pf_share_method == 'Fixed total amount':
+        total = flt(a.pf_share_fixed_total, 2)
+        employee = flt(total / 2, 2)
+        monthly = employee if rule.template_code == 'EPF_EMPLOYEE' else flt(total - employee, 2)
+        formula = f'Fixed total PF {total}; employee {employee}; employer {flt(total - employee, 2)}'
+    else:
+        wages = (flt(context.basic) + flt(context.hra) if a.pf_share_base == 'Basic + HRA' else
+                 flt(context.basic) if a.pf_share_base == 'Basic' else flt(context.monthly_gross))
+        cap = flt(a.get('pf_share_wage_limit'))
+        if cap: wages = min(wages, cap)
+        monthly = round_amount(wages * flt(a.pf_share_rate) / 100, rule.rounding_method, settings)
+        formula = f'{a.pf_share_base} ({wages}) x {flt(a.pf_share_rate)}% per share'
+    factor = flt(context.salary_proration_factor)
+    result = _result(rule, monthly, monthly * factor, f'{formula}; attendance factor {factor}; {a.pf_cost_mode}', context, settings)
+    result.pf_wages = flt(wages * factor, 6)
+    snapshot = json.loads(result.snapshot)
+    snapshot['employee_override'] = dict(type='PF', method='Explicit shares', cost_mode=a.pf_cost_mode, pf_wages=result.pf_wages)
+    snapshot['pf_wages'] = result.pf_wages
+    result.snapshot = json.dumps(snapshot, default=str, sort_keys=True)
+    return result
+
+
+def recovery_amount(a, employer_pf):
+    return flt(employer_pf, 2) if a.get('pf_cost_mode') == BOTH else 0
+
+
+def add_recovery_line(doc, assignment, employer_pf):
+    amount = recovery_amount(assignment, employer_pf)
+    if not amount:
+        return 0
+    from sr_hrms.services import employee_gateway as g
+    component = g.get_doc('Salary Component', assignment.get('pf_cost_component'))
+    if component.company != doc.company or component.type != 'Deduction' or component.disabled:
+        frappe.throw('Configure a valid company deduction component for employer PF cost recovery.')
+    doc.append('deductions', dict(salary_component=component.name, component_name=component.component_name,
+        component_type='Deduction', payroll_category='Employee Deduction', amount=amount,
+        monthly_amount=amount, affects_net_pay=1, affects_gross=0, affects_ctc=0,
+        depends_on_payment_days=0, is_taxable=0,
+        calculation_explanation='Employer PF cost included in agreed salary. Matches actual employer PF once; not additional employee statutory PF.',
+        rule_snapshot=json.dumps(dict(pf_cost_mode=BOTH, employer_pf_cost_recovery=amount, assignment=assignment.name))))
+    return amount

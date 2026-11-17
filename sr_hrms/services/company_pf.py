@@ -158,17 +158,28 @@ def policy_summary(employee, salary_structure, on_date, method='Company Rule'):
     if structure.company != person.company:
         frappe.throw('Salary structure belongs to another company.',frappe.PermissionError)
     policies=[]
+    employee_component = False
     for row in list(structure.earnings)+list(structure.deductions):
+        if row.parentfield == 'deductions' and frappe.db.get_value('Salary Component', row.salary_component, 'is_pf'):
+            employee_component = True
         if row.rule_mode != 'Approved Payroll Rule':continue
         rule=approved_rule(person.company,row.salary_component,on_date)
         if rule.template_code not in ('EPF_EMPLOYEE','EPF_EMPLOYER','EPS_EMPLOYER'):continue
+        if rule.template_code == 'EPF_EMPLOYEE':
+            employee_component = True
         policies.append(dict(name=rule.name,side='Employee' if rule.template_code=='EPF_EMPLOYEE' else 'Employer',
             configured=bool(rule.get('pf_configurable_policy')),base=rule.get('pf_wage_base') or rule.calculation_base,
             formula=rule.formula,rate=rule.percentage,method=rule.calculation_method,
             fixed=rule.fixed_amount,proration=rule.proration_method,maximum=rule.maximum_amount,
             rounding=rule.rounding_method,effective_from=str(rule.effective_from),effective_to=str(rule.effective_to or '')))
     configured=any(r['side']=='Employee' and r['configured'] for r in policies)
-    return dict(employee_source=method if method!='Company Rule' else
+    profiles = frappe.get_all('Employee Payroll Profile', filters={'employee': employee,
+        'company': person.company, 'status': 'Active', 'effective_from': ['<=', on_date]}, fields=['effective_to'])
+    from frappe.utils import getdate
+    has_profile = any(not row.effective_to or getdate(row.effective_to) >= getdate(on_date) for row in profiles)
+    return dict(has_employee_pf_component=employee_component,
+        has_employer_pf_rule=any(r['side']=='Employer' for r in policies), has_payroll_profile=has_profile,
+        employee_source=method if method!='Company Rule' else
         'Configured Company PF Policy' if configured else 'Legacy preset: 12% of Basic + HRA',
         policies=policies,employer_source='Not Applicable (salary assignment)' if method == 'Not Applicable' else
         'Approved rules' if any(r['side']=='Employer' for r in policies) else 'Existing payroll profile/settings')

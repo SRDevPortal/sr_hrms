@@ -6,6 +6,29 @@ from frappe.utils.background_jobs import get_job_status
 from sr_hrms.services.attendance.rules import require_company_hr_manager
 
 
+def processing_health(doc):
+    """Read real queue state; never enqueue or restart work while polling."""
+    if doc.status != 'Processing':
+        return dict(state=doc.processing_state or doc.status, retryable=False, message=doc.processing_error or '')
+    try:
+        from frappe.utils.background_jobs import get_queue, get_workers
+        status = get_job_status(doc.processing_job) if doc.processing_job else None
+        if status in ('failed', 'stopped', 'canceled', 'finished') or status is None:
+            return dict(state='Interrupted', retryable=True,
+                message='The background job stopped or was not queued. Retry attendance verification; existing attendance will not be duplicated.')
+        if status == 'started':
+            return dict(state='Running', retryable=False, message='Verifying attendance one day at a time.')
+        queue = get_queue(frappe.conf.get('attendance_processing_queue') or 'long')
+        workers = [w for w in get_workers(queue) if w.get_state() in ('idle', 'busy')]
+        if not workers:
+            return dict(state='Waiting for worker', retryable=False,
+                message='Attendance is queued, but no worker is available. Ask the system administrator to start the attendance queue worker. Do not confirm again.')
+        return dict(state='Queued', retryable=False, message='Waiting for an available worker. This is the same processing run.')
+    except Exception:
+        return dict(state='Queue unavailable', retryable=False,
+            message='Unable to read the background queue. Contact the system administrator; do not start another run.')
+
+
 def _lock(name):
     frappe.db.sql('select name from `tabAttendance Period` where name=%s for update', name)
     return frappe.get_doc('Attendance Period', name)

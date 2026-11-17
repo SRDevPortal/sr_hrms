@@ -19,10 +19,7 @@
   }
   const tasks = {
     people: ["Employees & joining", "Create the employee first, then complete their work, leave and salary setup.", [
-      ["Employees", "Add a new joiner or update an employee record", "employee"],
-      ["Assign working days", "Choose weekly offs and the work schedule", "work-schedule-assignment"],
-      ["Assign shift timings", "Set the employee's daily start and end time", "shift-assignment"],
-      ["Assign leave policy", "Link the employee to the company leave rules", "leave-policy-assignment"],
+      ["Employees", "Open an employee and use Work & Leave Assignment for working days, shift and leave policy", "employee"],
       ["Set employee salary", "Set salary, payment method, PF and TDS", "salary-structure-assignment"],
       ["Review profile changes", "Review employee requests to change their details", "employee-profile-change-request"],
       ["Manage employee exits", "Complete clearance and final settlement", "employee-separation"],
@@ -285,7 +282,9 @@
       if (frappe.boot.hro_user_type === 'Admin HRO') {
         panel.find('.hr-dashboard-header h2').text(__('Your admin workspace'));
         const admin = $('<section class="hr-dashboard-section hr-admin-tools"><div class="hr-section-heading"><h3>Administration</h3><span>Access and company details</span></div><div class="hr-simple-task-grid"></div></section>');
-        admin.find('.hr-simple-task-grid').append(taskCard(['Manage users','Create HR/Admin accounts, reset passwords and manage sign-in access','manage-users-hro']));
+        admin.find('.hr-simple-task-grid').append(taskCard(frappe.boot.employee_owned_hrms_access
+          ? ['Employee access','Open an employee, then Actions > Change HRMS Access','employee']
+          : ['Manage users','Create HR/Admin accounts, reset passwords and manage sign-in access','manage-users-hro']));
         admin.find('.hr-simple-task-grid').append(taskCard(['Company settings','Manage your company profile','company/' + encodeURIComponent(frappe.boot.hro_company)]));
         panel.find('.hr-dashboard-header').after(admin);
       }

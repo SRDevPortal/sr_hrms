@@ -5,6 +5,10 @@ frappe.ui.form.on('User', {
 });
 
 function configure_hrms_invitation(frm) {
+    if (frappe.boot.employee_owned_hrms_access) {
+        frm.set_df_property('hro_role','hidden',1);
+        return; // Other applications retain their normal User invitation flow.
+    }
     const managed = Boolean(frappe.boot.hro_company &&
         (frm.doc.hro_role || (frm.doc.user_type === 'System User' && frm.doc.enabled)) &&
         !['Administrator', 'Guest'].includes(frm.doc.name));

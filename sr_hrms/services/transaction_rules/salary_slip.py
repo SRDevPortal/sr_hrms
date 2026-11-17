@@ -16,6 +16,11 @@ class Rules(Document):
         if not self.payroll_entry:
             frappe.throw(_("Generate Salary Slips from a Payroll Entry."))
         parent = employee_gateway.get_doc('Payroll Entry', self.payroll_entry)
+        if parent.get('custom_sr_attendance_coverage'):
+            from sr_hrms.services.payroll_coverage import validate, scope
+            validate(parent)
+            if self.employee not in scope(parent):
+                frappe.throw(_('Salary Slip employee is outside the selected payroll employees.'))
         if parent.get('attendance_period'):
             from sr_hrms.services.attendance.period_scope import employees, payroll_period
             selected = employees(payroll_period(parent))

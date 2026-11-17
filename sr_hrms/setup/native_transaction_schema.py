@@ -24,6 +24,12 @@ def install():
         for field in spec['fields']:
             name = field['fieldname']
             native = meta.get_field(name)
+            if dt == 'Salary Structure Assignment':
+                if 'description' in field:
+                    make_property_setter(dt, name, 'description', field['description'], 'Text')
+                if field['fieldtype'] == 'Section Break':
+                    make_property_setter(dt, name, 'collapsible', field.get('collapsible', 0), 'Check')
+                    make_property_setter(dt, name, 'collapsible_depends_on', field.get('collapsible_depends_on', ''), 'Data')
             if native.fieldtype == 'Select' and field.get('options'):
                 options = list(dict.fromkeys((native.options or '').splitlines()+field['options'].splitlines()))
                 make_property_setter(dt,name,'options','\n'.join(options),'Text')

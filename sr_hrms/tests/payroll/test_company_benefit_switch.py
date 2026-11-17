@@ -22,6 +22,21 @@ class TestCompanyBenefitSwitch(FrappeTestCase):
         company.reload()
         self.assertEqual(company.off_day_work_benefit, benefit)
 
+    def test_company_no_benefit_saves_and_generates_no_extra_pay_or_comp_off(self):
+        from sr_hrms.services.holiday_benefits import benefit_for
+        self.change_benefit('No benefit')
+        employee = self.fixture._employee_with_payroll()
+        day = self.fixture._first_weekly_off()
+        create_comp_off_attendance(employee, day, hours=8)
+        self.assertEqual(benefit_for(self.company.name, 'Weekly Off', day, employee.name), 'No benefit')
+        self.assertEqual(benefit_for(self.company.name, 'Holiday', day, employee.name), 'No benefit')
+        slips = self.fixture._payroll_entry().generate_salary_slips()
+        self.assertEqual(len(slips), 1)
+        slip = employee_gateway.get_doc('Salary Slip', slips[0])
+        self.assertEqual(slip.gross_pay, 100000)
+        self.assertFalse([row for row in slip.earnings if row.holiday_work_request])
+        self.assertEqual(get_comp_off_summary(employee.name, self.company.name).balance, 0)
+
     def request(self, benefit, days):
         self.change_benefit(benefit)
         employee = self.fixture._employee_with_payroll()

@@ -1,0 +1,13 @@
+﻿const fs = require('fs'), vm = require('vm'), assert = require('node:assert/strict');
+const context = { __: s => s, frappe: {ui:{form:{handlers:{},on(){}}}, utils:{escape_html:s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')}}};
+vm.runInNewContext(fs.readFileSync('public/js/native_salary_structure_form.js','utf8'),context);
+const row={salary_component:'PF',rule_mode:'Approved Payroll Rule',formula:''};
+const before=JSON.stringify(row);
+const render=(r,details)=>context.salary_rule_formula_cell(r.formula,{},null,r,details);
+assert(render(row,[{component:'PF',calculation:'(basic + hra) x 12%'}]).includes('(basic + hra) x 12%'));
+assert.equal(JSON.stringify(row),before);
+assert(render(row,[]).includes('Approved rule: see breakdown'));
+assert(render(row,[{component:'Other',calculation:'WRONG'}]).includes('Approved rule: see breakdown'));
+assert(!render(row,[{component:'PF',calculation:'<script>alert(1)</script>'}]).includes('<script>'));
+assert.equal(render({rule_mode:'Legacy Amount / Formula',formula:'base_salary * 0.5'},[]),'base_salary * 0.5');
+console.log('PASS: approved formula display, missing/stale rule fallback, escaping, legacy formula and no data mutation');

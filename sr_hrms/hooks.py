@@ -362,3 +362,12 @@ for _optional_type in ('HR Policy Assignment', 'Work Schedule Exception'):
 for _optional_request in ('Attendance Permission Request', 'Early Departure Request', 'Overtime Approval', 'Short Leave Request'):
     permission_query_conditions[_optional_request] = 'sr_hrms.services.policy_requests.request_query'
     has_permission[_optional_request] = 'sr_hrms.services.policy_requests.request_permission'
+
+# Opt-in employee-owned access. Other sites retain their current role workflow.
+after_install.append('sr_hrms.services.employee_access.install')
+after_migrate.append('sr_hrms.services.employee_access.install')
+before_request = ['sr_hrms.services.employee_access.before_request']
+for _event, _handler in [('validate','validate'),('on_update','sync')]:
+    _current = doc_events['Employee'].get(_event, [])
+    if isinstance(_current, str): _current = [_current]
+    doc_events['Employee'][_event] = list(_current) + ['sr_hrms.services.employee_access.' + _handler]

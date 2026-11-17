@@ -260,9 +260,26 @@ body[data-route="Workspaces/hrms"] #page-Workspaces .standard-sidebar-item.selec
 	}
 }
 
+.sr-salary-pf-summary { padding: 18px; border: 1px solid #dfe6ef; border-radius: 10px; background: #f8fafc; }
+.sr-salary-pf-summary h5 { margin: 0 0 12px; }
+.sr-pf-line { display: flex; flex-direction: column; gap: 5px; padding: 12px 0; border-bottom: 1px solid #dfe6ef; }
+.sr-pf-line span, .sr-pf-line small { color: #52637a; }
+.sr-pf-line strong { overflow-wrap: anywhere; }
+.sr-pf-notice { margin: 12px 0 0; padding: 10px; border-left: 3px solid #d19a26; background: #fff8e6; }
+.sr-salary-pf-summary details { margin-top: 14px; }
+.sr-salary-pf-summary summary { cursor: pointer; color: #34578a; }
+.sr-salary-pf-summary li { margin-top: 8px; overflow-wrap: anywhere; }
+
 @media (prefers-reduced-motion: reduce) {
 	body[data-route="Workspaces/SR HRMS"] #page-Workspaces .shortcut-widget-box,
 	body[data-route="Workspaces/hrms"] #page-Workspaces .shortcut-widget-box {
 		transition: none;
 	}
 }
+
+/* Salary illustrations retain readable spacing on both desktop and mobile. */
+.sr-full-salary-breakdown { padding: 20px; width: 100%; background: var(--card-bg, #fff); border-top: 1px solid var(--border-color, #e2e8f0); }
+.sr-full-salary-breakdown h5, .salary-breakdown h5 { margin-top: 22px; }
+.sr-full-salary-breakdown code { white-space: normal; overflow-wrap: anywhere; }
+.sr-full-salary-breakdown td:last-child { white-space: nowrap; }
+.sr-pf-override-toggle { margin-bottom: 16px; }

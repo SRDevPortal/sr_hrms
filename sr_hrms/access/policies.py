@@ -87,6 +87,9 @@ def _user(user=None):
 
 
 def _is_administrator(user):
+    from sr_hrms.services.employee_access import enabled, system_admin
+    if enabled() and system_admin(user):
+        return True
     return user == "Administrator"
 
 
@@ -533,6 +536,10 @@ def _can_delete_operational(user):
 
 def company_has_permission(doc, user=None, ptype=None, debug=False):
     user = _user(user)
+    if (not single_company() and ptype == "create"
+            and (is_admin(user) or "System Manager" in frappe.get_roles(user))
+            and not frappe.db.exists("Company")):
+        return True
     if single_company() and (is_admin(user) or 'HR HRO' in frappe.get_roles(user)):
         return (doc.name == single_company() and ptype not in {"create", "delete"}
                 and (ptype not in WRITE_PERMISSIONS or is_admin(user)))

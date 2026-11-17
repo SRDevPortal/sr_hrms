@@ -8,12 +8,16 @@
   "enabled",
   "policy_reviewed",
   "invitation_days",
+  "candidate_idle_minutes",
+  "candidate_max_minutes",
   "upload_limit_mb",
   "reminder_days",
   "retention_policy",
   "require_virus_scan"
  ],
  "fields": [
+  {"fieldname":"candidate_idle_minutes","fieldtype":"Int","label":"Candidate inactivity timeout (minutes)","default":"60","description":"Active candidates renew their session. Allowed: 5–240 minutes."},
+  {"fieldname":"candidate_max_minutes","fieldtype":"Int","label":"Maximum verified session (minutes)","default":"480","description":"After this limit, verify by OTP again. Cannot exceed invitation expiry. Allowed: inactivity timeout to 1440 minutes."},
   {
    "fieldname": "require_virus_scan",
    "fieldtype": "Check",

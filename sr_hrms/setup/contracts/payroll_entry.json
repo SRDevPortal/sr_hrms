@@ -260,6 +260,13 @@
    "label": "Attendance Period",
    "description": "Optional: use the frozen employee selection from this attendance period. Leave blank for the existing company/department payroll.",
    "read_only_depends_on": "eval:doc.status!==\"Draft\""
+  },
+  {
+   "fieldname": "custom_sr_attendance_coverage",
+   "fieldtype": "Long Text",
+   "label": "Verified attendance coverage",
+   "hidden": 1,
+   "read_only": 1
   }
  ],
  "links": [],

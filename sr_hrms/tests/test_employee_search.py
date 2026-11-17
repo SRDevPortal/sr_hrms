@@ -32,6 +32,16 @@ class EmployeeSearchTests(unittest.TestCase):
         self.assertEqual(filters['status'], 'Active')
         self.assertIn('Pending Onboarding', filters['custom_sr_status'][1])
 
+    def test_schedule_search_does_not_require_login_and_preserves_pagination(self):
+        self.search('Employee', 'BH', 'name', 20, 20)
+        args = self.query.call_args.kwargs
+        self.assertEqual(args['start'], 20)
+        self.assertEqual(args['page_length'], 20)
+        self.assertNotIn('status', args['filters'])
+        self.assertNotIn('user_id', args['filters'])
+        self.assertNotIn('custom_sr_login_email', args['filters'])
+        self.assertEqual(args['order_by'], 'employee_name asc, name asc')
+
     def test_cannot_override_company_or_request_another_doctype(self):
         with self.assertRaises(frappe.PermissionError):
             self.search('Employee', '', 'name', 0, 20, {'company':'Other'})

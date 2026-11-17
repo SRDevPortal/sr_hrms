@@ -181,9 +181,22 @@ class PFPolicyIntegration(FrappeTestCase):
         result=policy_summary(self.employee.name,self.f.structure.name,self.f.period_start)
         self.assertEqual(result['employee_source'],'Configured Company PF Policy')
         self.assertEqual(len(result['policies']),2)
+        self.assertTrue(result['has_employee_pf_component'])
+        self.assertTrue(result['has_employer_pf_rule'])
+        self.assertTrue(result['has_payroll_profile'])
         disabled=policy_summary(self.employee.name,self.f.structure.name,self.f.period_start,method='Not Applicable')
         self.assertEqual(disabled['employer_source'],'Not Applicable (salary assignment)')
         from sr_hrms.tests.shared.factories import create_user,assign_company
         user=create_user('Employee HRO');assign_company(user,self.f.company);frappe.set_user(user.name)
         with self.assertRaises(frappe.PermissionError):policy_summary(self.employee.name,self.f.structure.name,self.f.period_start)
+
+    def test_summary_reports_missing_profile_and_pf_components(self):
+        from sr_hrms.services.company_pf import policy_summary
+        self.f.structure.set('deductions', [])
+        self.f.structure.save()
+        frappe.db.set_value('Employee Payroll Profile', {'employee': self.employee.name}, 'status', 'Inactive')
+        result=policy_summary(self.employee.name,self.f.structure.name,self.f.period_start)
+        self.assertFalse(result['has_employee_pf_component'])
+        self.assertFalse(result['has_employer_pf_rule'])
+        self.assertFalse(result['has_payroll_profile'])
 

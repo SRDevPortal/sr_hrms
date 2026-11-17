@@ -15,47 +15,58 @@
   "annual_ctc",
   "monthly_gross",
   "base_salary",
-  "currency",
+  "salary_dates_column",
   "from_date",
   "to_date",
+  "currency",
   "status",
   "payroll_setup_section",
   "manage_payroll_profile",
   "payroll_payment_mode",
-  "payroll_pf_applicable",
+  "pf_section",
+  "pf_cost_mode",
+  "pf_share_method",
+  "pf_share_base",
+  "pf_share_rate",
+  "pf_share_wage_limit",
+  "pf_share_fixed_total",
+  "pf_cost_component",
   "pf_override_method",
-  "company_pf_summary",
   "pf_override_rate",
   "pf_override_wage_limit",
   "pf_override_amount",
+  "payroll_pf_applicable",
   "payroll_pf_percent",
   "payroll_pf_wage_limit_applicable",
   "payroll_pf_wage_limit",
+  "pf_summary_column",
+  "company_pf_summary",
+  "statutory_section",
   "payroll_tds_applicable",
   "payroll_tds_monthly_amount",
+  "tds_override_method",
+  "tds_override_amount",
+  "tax_column",
   "payroll_tax_regime",
   "payroll_professional_tax_applicable",
   "payroll_esi_applicable",
-  "payroll_remarks",
-  "statutory_section",
-  "tds_override_method",
-  "tds_override_amount",
   "override_section",
   "rule_overrides",
+  "monthly_basic_pay",
   "governance_section",
   "change_reason",
+  "payroll_remarks",
   "submitted_by",
   "submitted_on",
   "approved_by",
   "approved_on",
-  "rejection_reason",
-  "monthly_basic_pay"
+  "rejection_reason"
  ],
  "fields": [
   {
    "fieldname": "employee_section",
    "fieldtype": "Section Break",
-   "label": "1. Choose employee"
+   "label": "1. Employee"
   },
   {
    "fieldname": "employee",
@@ -71,7 +82,8 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Employee HRO Name",
-   "read_only": 1
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "company",
@@ -86,7 +98,7 @@
   {
    "fieldname": "salary_section",
    "fieldtype": "Section Break",
-   "label": "2. Set salary and start date"
+   "label": "2. Salary and dates"
   },
   {
    "fieldname": "salary_structure",
@@ -122,7 +134,7 @@
    "fieldtype": "Currency",
    "options": "currency",
    "in_list_view": 1,
-   "label": "Monthly Salary Before Deductions",
+   "label": "Monthly gross salary",
    "description": "Use the agreed gross salary from the offer letter, for example 30000. This is not take-home pay."
   },
   {
@@ -167,19 +179,19 @@
    "description": "HR save activates the salary. No separate approval is required."
   },
   {
-   "description": "Advanced overrides for the configurable payroll engine. These override the corresponding PF/TDS calculation; Payment & deductions above maintains the required payroll profile.",
+   "description": "",
    "fieldname": "statutory_section",
    "fieldtype": "Section Break",
-   "label": "Advanced: employee-specific PF and TDS",
-   "collapsible": 1,
-   "collapsible_depends_on": "eval:(doc.pf_override_method && doc.pf_override_method != 'Company Rule') || (doc.tds_override_method && doc.tds_override_method != 'Automatic')"
+   "label": "5. Other deductions",
+   "collapsible": 0,
+   "collapsible_depends_on": ""
   },
   {
    "default": "Company Rule",
-   "description": "Company Rule uses the effective configured PF rule linked to this salary structure. Without an opted-in approved rule, the legacy 12% Basic + HRA preset remains. Employee-specific choices take priority.",
+   "description": "Use Company Rule for the shared policy, or select an employee-specific method.",
    "fieldname": "pf_override_method",
    "fieldtype": "Select",
-   "label": "PF Calculation",
+   "label": "Employee PF calculation",
    "options": "Company Rule\nNot Applicable\nFixed Employee Contribution\nPercentage of Basic\nPercentage of Gross",
    "reqd": 1
   },
@@ -227,7 +239,7 @@
   {
    "fieldname": "override_section",
    "fieldtype": "Section Break",
-   "label": "Advanced: custom salary rules",
+   "label": "Optional: custom salary rules",
    "collapsible": 1,
    "collapsible_depends_on": "eval:doc.rule_overrides && doc.rule_overrides.length"
   },
@@ -240,7 +252,7 @@
   {
    "fieldname": "governance_section",
    "fieldtype": "Section Break",
-   "label": "3. Change history"
+   "label": "6. Change notes"
   },
   {
    "fieldname": "change_reason",
@@ -295,14 +307,14 @@
    "fieldname": "payroll_setup_section",
    "fieldtype": "Section Break",
    "label": "3. Payment & deductions",
-   "description": "Configure payroll here. Settings take effect when this salary is Active or Approved; draft settings do not change payroll."
+   "description": "Payment settings apply from the salary start date."
   },
   {
    "fieldname": "manage_payroll_profile",
    "fieldtype": "Check",
-   "label": "Manage payment & deductions with this salary",
+   "label": "Save payment and deduction settings with this salary",
    "default": "0",
-   "description": "Enable to save payment and deduction settings together with this salary. Existing profiles remain unchanged until enabled."
+   "description": "Enable to create or update this employee payroll profile when you save."
   },
   {
    "fieldname": "payroll_payment_mode",
@@ -379,7 +391,7 @@
    "default": "0",
    "fieldname": "payroll_esi_applicable",
    "fieldtype": "Check",
-   "label": "Employee HRO State Insurance (ESI) applies",
+   "label": "ESI applies",
    "depends_on": "eval:doc.manage_payroll_profile"
   },
   {
@@ -392,6 +404,80 @@
    "fieldname": "company_pf_summary",
    "fieldtype": "HTML",
    "label": "Effective Company PF Policy"
+  },
+  {
+   "fieldname": "salary_dates_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "pf_section",
+   "fieldtype": "Section Break",
+   "label": "4. Provident Fund"
+  },
+  {
+   "fieldname": "pf_summary_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "tax_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "pf_cost_mode",
+   "fieldtype": "Select",
+   "label": "Who bears the PF cost?",
+   "options": "Use existing setup\nBoth shares from salary\nEmployer share paid extra",
+   "default": "Use existing setup",
+   "description": "Choose per employee. Existing setup preserves the previous PF and salary-basis calculation. Explicit options use Monthly Gross as the amount before PF."
+  },
+  {
+   "fieldname": "pf_share_method",
+   "fieldtype": "Select",
+   "label": "PF calculation for both shares",
+   "options": "Percentage\nFixed total amount",
+   "default": "Percentage",
+   "depends_on": "eval:['Both shares from salary','Employer share paid extra'].includes(doc.pf_cost_mode)"
+  },
+  {
+   "fieldname": "pf_share_base",
+   "fieldtype": "Select",
+   "label": "PF wage base",
+   "options": "Basic + HRA\nBasic\nMonthly Gross",
+   "default": "Basic + HRA",
+   "depends_on": "eval:['Both shares from salary','Employer share paid extra'].includes(doc.pf_cost_mode) && doc.pf_share_method=='Percentage'"
+  },
+  {
+   "fieldname": "pf_share_rate",
+   "fieldtype": "Percent",
+   "label": "PF rate for each share (%)",
+   "default": "12",
+   "description": "12 means employee 12% and employer 12%. Do not enter 24 for the combined rate.",
+   "depends_on": "eval:['Both shares from salary','Employer share paid extra'].includes(doc.pf_cost_mode) && doc.pf_share_method=='Percentage'"
+  },
+  {
+   "fieldname": "pf_share_wage_limit",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "Optional PF wage ceiling",
+   "description": "Zero means no wage ceiling.",
+   "depends_on": "eval:['Both shares from salary','Employer share paid extra'].includes(doc.pf_cost_mode) && doc.pf_share_method=='Percentage'"
+  },
+  {
+   "fieldname": "pf_share_fixed_total",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "label": "Total monthly PF (both shares)",
+   "description": "Example: 3600 means employee 1800 and employer 1800. Attendance proration applies to both.",
+   "depends_on": "eval:['Both shares from salary','Employer share paid extra'].includes(doc.pf_cost_mode) && doc.pf_share_method=='Fixed total amount'"
+  },
+  {
+   "fieldname": "pf_cost_component",
+   "fieldtype": "Link",
+   "options": "Salary Component",
+   "label": "Employer PF cost recovery component",
+   "read_only": 1,
+   "description": "Created for this company on save. Map its accounting account before posting payroll.",
+   "depends_on": "eval:doc.pf_cost_mode=='Both shares from salary' && doc.pf_cost_component"
   }
  ],
  "links": [],

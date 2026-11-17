@@ -419,6 +419,9 @@ def calculate_salary_slip(doc):
     assignment = assignment_segments[-1].assignment
     structures = {segment.assignment.salary_structure for segment in assignment_segments}
     def pf_choice(revision):
+        from sr_hrms.services.pf_cost_sharing import enabled, FIELDS
+        if enabled(revision):
+            return tuple(revision.get(key) for key in FIELDS)
         mode = revision.get('pf_override_method') or 'Company Rule'
         if mode == 'Fixed Employee Contribution':
             return mode, flt(revision.get('pf_override_amount'))
@@ -426,7 +429,9 @@ def calculate_salary_slip(doc):
             return mode, flt(revision.get('pf_override_rate')), flt(revision.get('pf_override_wage_limit'))
         return (mode,)
     pf_choices = {pf_choice(segment.assignment) for segment in assignment_segments}
-    if len(structures) != 1 or len(pf_choices) != 1:
+    from sr_hrms.services.pf_cost_sharing import enabled as explicit_pf_shares, BOTH
+    all_explicit_pf_shares = all(explicit_pf_shares(s.assignment) for s in assignment_segments)
+    if len(structures) != 1 or (len(pf_choices) != 1 and not all_explicit_pf_shares):
         return calculate_structure_segments(doc, assignment_segments)
     structure = employee_gateway.get_doc("Salary Structure", assignment.salary_structure)
     profile = get_active_payroll_profile(
@@ -519,6 +524,7 @@ def calculate_salary_slip(doc):
     snapshots = []
     employer_contribution_total = reimbursement_total = net_additions = 0
     configured_employer_pf = None
+    explicit_pf_recovery = 0
     recurring_taxable = 0
     extras_added = False
     def add_period_extras():
@@ -563,6 +569,14 @@ def calculate_salary_slip(doc):
                 employer_contribution_total += amount
                 if rule.template_code in {'EPF_EMPLOYER', 'EPS_EMPLOYER'}:
                     configured_employer_pf = (configured_employer_pf or 0) + amount
+                    if all_explicit_pf_shares:
+                        evidence = json.loads(result.snapshot).get('pf_segments')
+                        if evidence:
+                            by_name = {s.assignment.name: s.assignment for s in assignment_segments}
+                            explicit_pf_recovery += sum(flt(p['amount']) for p in evidence
+                                if by_name[p['assignment']].get('pf_cost_mode') == BOTH)
+                        elif assignment.get('pf_cost_mode') == BOTH:
+                            explicit_pf_recovery += amount
             if result.category == "Reimbursement":
                 reimbursement_total += amount
                 if result.affects_net_pay:
@@ -700,8 +714,14 @@ def calculate_salary_slip(doc):
             doc.pf_employer_contribution = 0
         employer_contribution_total += flt(doc.pf_employer_contribution)
         doc.employer_contribution_total = flt(employer_contribution_total, 2)
+    from sr_hrms.services.pf_cost_sharing import add_recovery_line
+    recovery_assignment = next((s.assignment for s in assignment_segments if s.assignment.get('pf_cost_mode') == BOTH), assignment)
+    pf_cost_recovery = add_recovery_line(doc, recovery_assignment,
+        explicit_pf_recovery if all_explicit_pf_shares else doc.pf_employer_contribution)
+    total_deduction += pf_cost_recovery
+    doc.total_deduction = flt(total_deduction, 2)
     doc.taxable_income = flt(context.taxable_income, 2)
-    doc.total_ctc = flt(gross_pay + employer_contribution_total, 2)
+    doc.total_ctc = flt(gross_pay + employer_contribution_total - pf_cost_recovery, 2)
     doc.net_pay = flt(gross_pay + net_additions - total_deduction, 2)
     if doc.net_pay < 0 and not settings.allow_negative_net_pay:
         frappe.throw(_("Net Pay cannot be negative under the company payroll settings."))
@@ -737,6 +757,8 @@ def calculate_salary_slip(doc):
             "annual_projected_taxable_income": context.annual_projected_taxable_income,
             "employer_contribution_total": doc.employer_contribution_total,
             "employer_pf": doc.pf_employer_contribution,
+            "employer_pf_cost_recovery": pf_cost_recovery,
+            "pf_cost_mode": assignment.get('pf_cost_mode') or 'Use existing setup',
             "monthly_gross": doc.monthly_gross,
             "rules": snapshots,
             "gross_pay": doc.gross_pay,

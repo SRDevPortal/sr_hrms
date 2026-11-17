@@ -11,15 +11,20 @@ frappe.ui.form.on("Attendance Period", {
     if (frm.doc.processing_state === "Failed") {
       frm.set_intro(__("Processing failed. Review Processing Error and Last Processing Log, then retry."), "red");
     } else if (frm.doc.status === "Processing") {
-      frm.set_intro(__("Processing {0} of {1} days. Reload to see progress. Retry only if the background job has stopped.", [frm.doc.processed_days || 0, frm.doc.total_processing_days || 0]), "blue");
+      frm.set_intro(__("Checking background queue. {0} of {1} days verified.", [frm.doc.processed_days || 0, frm.doc.total_processing_days || 0]), "blue");
       frm.add_custom_button(__("Refresh Progress"), () => frm.reload_doc());
+      frm.call('get_processing_status').then(({message}) => {
+        if (frm.doc.status !== 'Processing' || !message) return;
+        frm.set_intro(frappe.utils.escape_html(`${message.state}: ${message.message} ${frm.doc.processed_days || 0}/${frm.doc.total_processing_days || 0} days verified.`), message.retryable ? 'orange' : 'blue');
+        if (message.retryable) frm.add_custom_button(__('Retry Attendance Verification'), () => sr_hrms.run_request_action(frm, frm.doc.close_requested ? 'close_period' : 'start_processing'));
+      });
     } else if (frm.doc.processing_state === "Completed") {
       frm.set_intro(__("Processing completed."), "green");
     }
-    if (["Open", "Reopened", "Processing"].includes(frm.doc.status)) {
+    if (["Open", "Reopened"].includes(frm.doc.status)) {
       frm.add_custom_button(__(frm.doc.status === "Processing" || frm.doc.processing_state === "Failed" ? "Retry Processing" : "Start Processing"), () => sr_hrms.run_request_action(frm, "start_processing"));
     }
-    if (["Open", "Processing", "Reopened"].includes(frm.doc.status)) {
+    if (["Open", "Reopened"].includes(frm.doc.status)) {
       frm.add_custom_button(__("Close Period"), () => sr_hrms.run_request_action(frm, "close_period"));
     }
     if (frm.doc.status === "Closed") {

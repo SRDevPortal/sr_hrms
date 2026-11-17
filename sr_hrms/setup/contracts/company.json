@@ -204,7 +204,7 @@
    "fieldname": "off_day_work_benefit",
    "fieldtype": "Select",
    "label": "Benefit for All Employees",
-   "options": "Comp-off leave\nDouble pay",
+   "options": "Comp-off leave\nDouble pay\nNo benefit",
    "default": "Comp-off leave",
    "reqd": 1,
    "description": "One company rule for all holiday and weekly-off work. Comp-off expires 3 calendar months after the work date; earliest expiry is used first. Double pay adds one daily wage to normal salary. Existing approved benefits remain unchanged."

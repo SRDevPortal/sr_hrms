@@ -1,0 +1,81 @@
+Joining candidate flow - timeout and recovery UAT
+17 November 2026 | local/ngrok site
+
+PROBLEMS FOUND AND FIXED
+1. Fixed one-hour sessions expired even while a candidate was working.
+   Active requests now renew the inactivity timeout, with an absolute session limit.
+   Activity-based heartbeat keeps an actively used form alive without extending invitation expiry.
+2. Refresh discarded the invitation token, forcing candidates to find the email again.
+   The original invitation remains in the URL fragment. Refresh can verify by OTP and restore saved progress.
+   Verified sessions and form data are not stored in localStorage/sessionStorage.
+3. Session expiry had no in-page recovery.
+   Candidate can verify a new OTP on the same page; unsaved field edits are restored for review and saving.
+4. Slow/offline requests could leave the entire form disabled indefinitely.
+   Requests have bounded timeouts, controls recover and entries remain on the page.
+5. Refresh status could silently overwrite unsaved edits.
+   An explicit discard confirmation is now required; leaving the page also warns about unsaved changes.
+6. A changed browser login could invalidate CSRF and require reopening the form.
+   A rejected CSRF request gets a fresh token and one safe retry without replacing the form.
+7. Expired/replaced invitation links offered a confusing OTP path.
+   Link status is checked first and gives explicit HR-resend/latest-email guidance.
+8. Identical save retries after lost responses were incorrectly rejected as stale.
+   Identical content is a no-op; conflicting stale changes are still rejected.
+9. Lost submit responses could leave uncertainty or repeated actions.
+   Submit is replay-safe and the UI reconciles the actual saved status after an interrupted response.
+10. An existing other-app login without active HRMS access could block public candidate APIs.
+    Public joining endpoints now use their own OTP/token authority independently of ERP roles.
+11. OTP suppression could replace the previous valid code without creating an email queue.
+    The new OTP becomes valid only after a real queue record is confirmed.
+12. Upload size messaging now reflects the configured application limit.
+
+CONFIGURATION VERIFIED
+Joining Settings > Candidate inactivity timeout (minutes): 60.
+Joining Settings > Maximum verified session (minutes): 480 (8 hours).
+Invitation Days: 7. Invitation expiry is independent and is never extended by heartbeat.
+After inactivity/absolute expiry, OTP verification is required again.
+For expired or replaced invitations HR must resend; use the latest email link.
+
+BACKEND VERIFICATION
+48 joining tests passed, including expired/revoked links, wrong/exhausted OTPs,
+single-use verification, idle renewal, absolute timeout, queue failures, save retries,
+stale conflicting edits, upload format/size/antivirus guards, private downloads,
+submission validation, HR review/corrections and conversion safeguards.
+1 additional access-boundary test passed: public candidate APIs remain available
+independently of HRMS access while protected HRMS management APIs stay blocked.
+
+BROWSER RECOVERY UAT - 9 PASSED
+- Unsaved refresh confirmation
+- Session expiry and inline OTP recovery
+- Refresh/resume with saved progress
+- Offline failure and retry
+- Request timeout and control recovery
+- CSRF refresh and safe retry
+- Declaration plus lost-submit-response reconciliation
+- No candidate data/session in browser storage
+- Expired-link message without unnecessary OTP request
+
+REAL LOCAL CANDIDATE UAT - 9 PASSED
+- Anonymous OTP verification against the real backend
+- Personal details save
+- Actual Redis session expiration and recovery with unsaved address preserved
+- Private PNG upload and confirmed status
+- Own-document download
+- Complete submission with missing-document explanations
+- Read-only submitted form
+- HR corrections displayed and editable form restored
+- Candidate correction and resubmission
+Only email dispatch was intercepted for this synthetic candidate; verify/save/upload/
+download/submit/review used real application APIs and records.
+Test records, files, notifications, queues and secret fixture were removed afterwards.
+
+ADDITIONAL CLIENT CHECKS PASSED
+Existing profile/history and upload browser suite; CSRF unit checks; upload locking,
+revision usage, success/error feedback and size validation checks. Mobile layout inspected.
+
+EXPECTED BEHAVIOUR / LIMITS
+Save progress or step navigation persists details. This does not introduce automatic
+storage of every keystroke. Closing the browser after discarding the unsaved-change
+warning still loses unsaved edits; saved progress is retained.
+Unconfirmed uploads should be checked using Refresh status before uploading again.
+This task did not resend real candidate invitations or send test emails to HR.
+Live production deployment and GitLab push were not performed.

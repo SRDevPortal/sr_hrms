@@ -82,6 +82,9 @@ class NativeEmployee(EmployeeMaster):
             _native_employee_login.reset(token)
 
     def update_user(self):
+        from sr_hrms.services.employee_access import enabled
+        if enabled():
+            return  # Shared User profile belongs to the system, not HRMS.
         if not (self.get("custom_sr_status") and frappe.conf.get("sr_native_employee_backend")):
             return super().update_user()
         # Preserve the app's existing role assignment. Upstream update_user
@@ -92,6 +95,12 @@ class NativeEmployee(EmployeeMaster):
         if self.image and not user.user_image:
             user.user_image = self.image
         user.save(ignore_permissions=True)
+
+    def update_user_permissions(self):
+        from sr_hrms.services.employee_access import enabled
+        if enabled():
+            return  # HRMS ownership is enforced by its own permission policies.
+        return super().update_user_permissions()
 
     def onload(self):
         if frappe.conf.get("sr_native_employee_backend"):

@@ -81,8 +81,7 @@ class NativeSalaryComponent(ScopedLabel, SalaryComponentRules, SalaryComponent):
         self.abbr = self.abbr or self.salary_component_abbr
 
     def validate_accounts(self):
-        if not (self.statistical_component or (self.accounts and all(row.account for row in self.accounts))):
-            label = frappe.utils.escape_html(self.component_name or self.salary_component or self.name)
-            frappe.msgprint(
-                f'Accounting account not set for Salary Component {label}. Configure its company account before posting payroll to accounting.',
-                title='Accounting setup incomplete', indicator='orange')
+        # Account mapping is optional while preparing salary components.
+        # Show readiness on the component form; native payroll posting validates
+        # the account for its company before creating accounting entries.
+        pass

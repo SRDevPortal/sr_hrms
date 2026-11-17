@@ -60,6 +60,8 @@ class Rules(Document):
         if (self.monthly_gross or 0) <= 0:
             frappe.throw(_("Monthly Gross must be greater than zero."))
         self._validate_statutory_overrides()
+        from sr_hrms.services.pf_cost_sharing import validate_assignment
+        validate_assignment(self)
         if (
             self.status in {"Draft", "Pending Approval", "Approved", "Rejected", "Retired"}
             and not (self.change_reason or "").strip()
@@ -112,7 +114,8 @@ class Rules(Document):
                 'start_date': ['<=', old.to_date or '9999-12-31'], 'end_date': ['>', self.to_date],
             }):
                 frappe.throw(_('Salary slips extend beyond this end date. Keep their salary coverage.'))
-            fields = ('salary_structure', 'salary_basis', 'annual_ctc', 'monthly_gross',
+            from sr_hrms.services.pf_cost_sharing import FIELDS
+            fields = FIELDS + ('salary_structure', 'salary_basis', 'annual_ctc', 'monthly_gross',
                       'monthly_basic_pay', 'from_date', 'pf_override_method', 'pf_override_amount',
                       'pf_override_rate', 'pf_override_wage_limit', 'tds_override_method',
                       'tds_override_amount', 'rule_overrides')

@@ -1,0 +1,25 @@
+PF cost sharing ? local/ngrok delivery, 16 November 2026
+
+Salary Assignment > Provident Fund > Who bears the PF cost?
+- Use existing setup: preserves previous behavior.
+- Both shares from salary: employee statutory PF plus separately disclosed employer PF cost recovery reduce net. Employer PF is still reported separately. Total CTC offsets the recovered employer cost once.
+- Employer share paid extra: only statutory employee PF reduces net; employer PF increases company cost.
+
+Explicit modes require Monthly Gross (amount before PF). Annual CTC cannot be combined with them, preventing a second employer cost adjustment.
+Percentage: configurable Basic + HRA, Basic, or Monthly Gross; rate per share and optional wage ceiling.
+Fixed: total monthly PF split equally; attendance proration applies. Paise remainder is assigned to the employer share after rounding employee half.
+Existing employee override must be off; the UI resets it to Company Rule when the user explicitly selects a new mode.
+Requires exactly one approved employee PF rule and one approved employer PF rule, both attendance-prorated. Separate EPS/EDLI rules stay on the existing setup.
+
+Accounting: selecting Both shares from salary creates a company-scoped Employer PF cost recovery deduction component on save. Payroll/accounts must configure its company account before accounting posting. No account is guessed. No statutory employee PF amount is relabelled as 24 percent.
+
+Verification:
+- 6 mathematical/validation tests for both modes, percentage/fixed, caps, bases, rates, zero/partial attendance, invalid inputs and legacy fallback.
+- 6 generated-payroll/history/configuration tests covering four combinations, history protection and missing PF rules.
+- 2 integration tests: mid-month cost-mode revision and company-scoped recovery component.
+- 4 existing payroll regressions: gross, Annual CTC, legacy employee override and dated salary/PF rule revisions.
+- 5 salary-preview regressions.
+- Existing JS PF and direct salary setup checks.
+- Local and ngrok browser: four combinations, dynamic breakdown, no popup while entering fixed amount, no saved assignment mutation.
+
+No real salary assignment, payroll profile or payslip was changed for this UAT. Test-site payroll fixtures were rolled back. Existing Basic component configuration from the earlier fix is unchanged.

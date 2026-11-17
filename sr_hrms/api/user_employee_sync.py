@@ -26,6 +26,9 @@ def candidate_users():
 
 
 def require_sync_admin():
+    from sr_hrms.services.employee_access import enabled
+    if enabled():
+        frappe.throw('Create and manage staff from Employees. User-to-employee sync is disabled for employee-owned access.',frappe.PermissionError)
     if frappe.session.user != 'Administrator' and not ({'HR HRO', 'Admin HRO'} & set(frappe.get_roles())):
         frappe.throw(_('Only HR HRO or Admin HRO can sync employees.'), frappe.PermissionError)
     if not company():

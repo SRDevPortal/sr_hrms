@@ -20,6 +20,9 @@ def provision_user_employee(user, method=None):
     invent employment details, or turn administrative accounts into staff.
     User and Employee HRO are saved in the same transaction.
     """
+    from sr_hrms.services.employee_access import enabled
+    if enabled():
+        return
     from sr_hrms.single_company import _native_employee_login
     if _native_employee_login.get() == user.name:
         return  # The native controller is linking this account in this transaction.
@@ -101,6 +104,11 @@ def _check_existing_login(employee):
     user = employee_gateway.get_doc('User', email)
     if not user.enabled:
         frappe.throw(_('This login is disabled. Ask Admin HRO to review it before linking.'))
+    from sr_hrms.services.employee_access import enabled, system_admin
+    if enabled() and is_admin():
+        if 'System Manager' in frappe.get_roles(user.name) and not system_admin():
+            frappe.throw('Only System Admin can link a system administrator account.',frappe.PermissionError)
+        return user
     allowed = {'Employee HRO', 'HR HRO', 'Admin HRO'} if is_admin() else {'Employee HRO'}
     if user.get('hro_role') not in allowed or ({row.role for row in user.roles} & {'Employee HRO', 'HR HRO', 'Admin HRO'}) != {user.hro_role}:
         frappe.throw(_('HR HRO can link Employee HRO accounts only. Ask Admin HRO about this login.'), frappe.PermissionError)

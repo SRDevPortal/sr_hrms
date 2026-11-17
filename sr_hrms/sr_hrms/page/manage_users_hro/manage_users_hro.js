@@ -1,4 +1,9 @@
 frappe.pages["manage-users-hro"].on_page_load = function (wrapper) {
+    if (frappe.boot.employee_owned_hrms_access) {
+        frappe.msgprint(__('HRMS access is managed from Employees > Actions > Change HRMS Access.'));
+        frappe.set_route('List','Employee');
+        return;
+    }
     const page = frappe.ui.make_app_page({parent: wrapper, title: __("Manage Users"), single_column: true});
     const body = $('<div class="p-4"></div>').appendTo(page.main);
     const escape = value => frappe.utils.escape_html(String(value || ""));

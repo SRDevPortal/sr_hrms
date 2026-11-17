@@ -45,6 +45,9 @@ class Rules(Document):
         from sr_hrms.services.attendance.period_scope import payroll_period
         payroll_period(self)
         old = self.get_doc_before_save()
+        from sr_hrms.services.payroll_coverage import validate as validate_coverage, frozen
+        validate_coverage(self)
+        frozen(self, old)
         if old and old.status != 'Draft' and (
                 any((old.get(k) or '') != (self.get(k) or '')
                     for k in ('attendance_period', 'employee', 'department'))
@@ -76,6 +79,9 @@ class Rules(Document):
         self._validate_duplicate()
         if self.replaces_payroll_entry:
             original = employee_gateway.get_doc('Payroll Entry', self.replaces_payroll_entry)
+            from sr_hrms.services.payroll_coverage import mapping
+            if mapping(original) != mapping(self):
+                frappe.throw(_('Replacement must preserve original employee attendance coverage.'))
             if any((original.get(key) or '') != (self.get(key) or '')
                    for key in ('attendance_period', 'employee', 'department')):
                 frappe.throw(_('Replacement payroll must preserve the original employee selection.'))
@@ -103,8 +109,9 @@ class Rules(Document):
             for_update=True,
         )
         from sr_hrms.services.attendance.period_scope import employees, intersects
-        selected = employees(self.attendance_period) if self.get('attendance_period') else None
-        rows = [row for row in rows if intersects(selected, employees(row.attendance_period) if row.attendance_period else None)]
+        from sr_hrms.services.payroll_coverage import scope
+        selected = scope(self)
+        rows = [row for row in rows if intersects(selected, scope(employee_gateway.get_doc('Payroll Entry', row.name)))]
         active = [row.name for row in rows if row.status not in {"Cancelled", "Reversed"}]
         if active:
             frappe.throw(
@@ -172,6 +179,11 @@ class Rules(Document):
             allowed = {row.name for row in self._employees_for_payroll()} if selected is not None else None
             if allowed is not None and any(row.employee not in allowed for row in self.employees):
                 frappe.throw(_('Payroll rows contain an employee outside the selected attendance period.'))
+        if self.get('custom_sr_attendance_coverage'):
+            from sr_hrms.services.payroll_coverage import validate, scope
+            validate(self)
+            if {row.employee for row in self.employees} != scope(self):
+                frappe.throw(_('Payroll rows must match the saved employee selection.'))
         created = []
         for row in self.employees:
             if employee_gateway.exists("Salary Slip", {"payroll_entry": self.name, "employee": row.employee}):
@@ -307,6 +319,7 @@ class Rules(Document):
                 "company": self.company,
                 "payroll_period": self.payroll_period,
                 "attendance_period": self.get('attendance_period'),
+                "custom_sr_attendance_coverage": self.get("custom_sr_attendance_coverage"),
                 "department": self.department,
                 "employee": self.employee,
                 "payroll_type": self.payroll_type,
@@ -340,7 +353,8 @@ class Rules(Document):
 
     def _validate_no_pending_requests(self):
         from sr_hrms.services.attendance.period_scope import employees, employee_filter
-        selected = employees(self.attendance_period) if self.get('attendance_period') else None
+        from sr_hrms.services.payroll_coverage import scope
+        selected = scope(self)
         if self.employee: selected = {self.employee}
         permission_filters = dict(company=self.company, status='Pending Approval',
             attendance_date=['between', [self.start_date, self.end_date]])
@@ -397,6 +411,10 @@ class Rules(Document):
                 frappe.throw(_("{0} has pending records for this payroll period.").format(doctype))
 
     def _validate_attendance_period_closed(self):
+        if self.get('custom_sr_attendance_coverage'):
+            from sr_hrms.services.payroll_coverage import validate
+            validate(self)
+            return
         from sr_hrms.services.attendance.period_scope import payroll_period, employees
         if self.get('attendance_period'):
             payroll_period(self, closed=True)
@@ -415,6 +433,10 @@ class Rules(Document):
             frappe.throw(_("Close the covering Attendance Period before calculating payroll."))
 
     def _employees_for_payroll(self):
+        if self.get('custom_sr_attendance_coverage'):
+            from sr_hrms.services.payroll_coverage import validate, scope
+            validate(self)
+            return frappe.get_all('Employee', filters={'company': self.company, 'name': ['in', sorted(scope(self))]}, fields=['name', 'employee_name as full_name'])
         if self.get('attendance_period'):
             from sr_hrms.services.attendance.period_scope import payroll_period, employees
             selected = employees(payroll_period(self, closed=True))

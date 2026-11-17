@@ -16,6 +16,7 @@
     const original = settings.onload;
     settings.onload = function (listview) {
         original?.call(this, listview);
+        if (frappe.boot.employee_owned_hrms_access) return;
         if (frappe.session.user !== 'Administrator' && !frappe.user.has_role('Admin HRO') && !frappe.user.has_role('HR HRO')) return;
         listview.page.add_inner_button(__('Sync Users'), async () => {
             const api = 'sr_hrms.api.bulk_employee_sync.';

@@ -9,6 +9,7 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+from datetime import timedelta
 from contextvars import ContextVar
 from pathlib import Path
 
@@ -107,12 +108,44 @@ def session_doc(session, edit=False):
     auth = frappe.cache().get_value('joining:session:' + digest(session), expires=True)
     if not auth:
         frappe.throw('Your session expired. Verify your invitation again.', frappe.PermissionError)
+    maximum = get_datetime(auth.get('absolute_expires_on')) if auth.get('absolute_expires_on') else now_datetime() + timedelta(minutes=session_limits()[1])
+    if maximum <= now_datetime():
+        frappe.cache().delete_value('joining:session:' + digest(session))
+        frappe.throw('Your session expired. Verify your invitation again.', frappe.PermissionError)
     doc = frappe.get_doc(APP, auth['name'], for_update=True)
     if doc.generation != auth['generation'] or doc.revoked or doc.status in TERMINAL or get_datetime(doc.expires_on) <= now_datetime():
         frappe.throw('This invitation is no longer available.', frappe.PermissionError)
     if edit and doc.status not in EDITABLE:
         frappe.throw('Your submission is locked while HR reviews it.')
+    auth['absolute_expires_on'] = str(maximum)
+    remaining = min(session_limits()[0]*60, int((maximum-now_datetime()).total_seconds()), int((get_datetime(doc.expires_on)-now_datetime()).total_seconds()))
+    frappe.cache().set_value('joining:session:' + digest(session), auth, expires_in_sec=max(1,remaining))
     return doc
+
+
+def session_limits():
+    config=settings()
+    idle=max(5,min(240,int(config.get('candidate_idle_minutes') or 60)))
+    maximum=max(idle,min(1440,int(config.get('candidate_max_minutes') or 480)))
+    return idle,maximum
+
+
+@frappe.whitelist(allow_guest=True, methods=['POST'])
+def invitation_status(token):
+    enabled()
+    limited('invitation-status:' + str(getattr(frappe.local,'request_ip','local')),60,60)
+    row=frappe.db.get_value(APP,{'token_hash':digest(token)},['revoked','status','expires_on'],as_dict=True)
+    if not row or row.revoked or row.status in TERMINAL:
+        return {'available':False,'message':'This invitation is no longer available. Ask HR for a new invitation and use the latest email.'}
+    if not row.expires_on or get_datetime(row.expires_on)<=now_datetime():
+        return {'available':False,'message':'This joining invitation has expired. Ask HR to resend it. Previously saved details remain with HR.'}
+    return {'available':True}
+
+
+@frappe.whitelist(allow_guest=True, methods=['POST'])
+def keep_alive(session):
+    session_doc(session)
+    return {'active':True}
 
 
 def view(doc, candidate=False):
@@ -123,7 +156,7 @@ def view(doc, candidate=False):
         revision=doc.revision, expires_on=doc.expires_on, revoked=doc.revoked,
         employee=doc.employee, feedback=doc.feedback,
         details=parse(doc.details, {}), documents=[i for i in parse(doc.documents, []) if i.get('code') != 'physical_photos'],
-        genders=joining_choices())
+        genders=joining_choices(), upload_limit_mb=settings().upload_limit_mb or 10)
     for item in data['documents']:
         # Never expose storage URLs, internal scan paths or other applicants' IDs.
         for version in item.get('versions', []):
@@ -185,7 +218,7 @@ def invitation_delivery(doc):
         subject=str(make_header(decode_header(message_from_string(row.message or '').get('Subject',''))))
         if subject.startswith('Welcome to ') and subject.endswith(' | Complete your joining details'):
             return {'Not Sent':'Queued','Error':'Failed'}.get(row.status,row.status)
-    return doc.delivery_status
+    return 'Queue missing' if doc.delivery_status == 'Queued' else doc.delivery_status
 
 
 
@@ -263,8 +296,6 @@ def send_invitation(name, revision):
     doc.generation = int(doc.generation or 0) + 1
     doc.revoked = 0
     doc.expires_on = add_days(now_datetime(), settings().invitation_days or 7)
-    doc.delivery_status = 'Queued'
-    save(doc, 'Invitation queued')
     # Fragment is not transmitted in HTTP GET/referrer or access logs.
     # A configured public base URL is authoritative. Frappe get_url can append
     # the bench's internal webserver_port when generating background emails.
@@ -276,9 +307,13 @@ def send_invitation(name, revision):
         message=invitation(doc, url),
         reference_doctype=APP, reference_name=doc.name, now=False)
     queue_name=getattr(queued,'name',None)
-    if isinstance(queue_name,str):
-        doc.invitation_email_queue=queue_name
-        save(doc,'Invitation delivery linked')
+    if not isinstance(queue_name,str) or not frappe.db.exists('Email Queue', {
+        'name': queue_name, 'reference_doctype': APP, 'reference_name': doc.name,
+    }):
+        frappe.throw('Invitation was not queued. Email sending may be disabled. Check the outgoing email setup and try again.')
+    doc.invitation_email_queue=queue_name
+    doc.delivery_status = 'Queued'
+    save(doc,'Invitation queued')
     return view(doc)
 
 
@@ -293,9 +328,12 @@ def request_code(token):
         if doc.expires_on and get_datetime(doc.expires_on) > now_datetime() and doc.status not in TERMINAL:
             code = str(secrets.randbelow(1000000)).zfill(6)
             from sr_hrms.services.joining_email import verification
-            frappe.sendmail(recipients=[doc.email], subject='Your joining verification code',
+            queued=frappe.sendmail(recipients=[doc.email], subject='Your joining verification code',
                 message=verification(code), now=False,
                 reference_doctype=APP, reference_name=doc.name)
+            queue_name=getattr(queued,'name',None)
+            if not isinstance(queue_name,str) or not frappe.db.exists('Email Queue',{'name':queue_name,'reference_doctype':APP,'reference_name':doc.name}):
+                frappe.throw('Verification email could not be queued. Please contact HR or try again shortly.')
             # A queue failure must not invalidate a previously delivered code.
             frappe.cache().set_value('joining:otp:' + digest(token),
                 dict(hash=digest(code), name=name, generation=doc.generation), expires_in_sec=600)
@@ -320,7 +358,7 @@ def verify_code(token, code):
     frappe.cache().delete_value(key)
     session = secrets.token_urlsafe(32)
     frappe.cache().set_value('joining:session:' + digest(session),
-        dict(name=doc.name, generation=doc.generation), expires_in_sec=3600)
+        dict(name=doc.name, generation=doc.generation, absolute_expires_on=str(now_datetime()+timedelta(minutes=session_limits()[1]))), expires_in_sec=session_limits()[0]*60)
     save(doc, 'Candidate verified access', candidate=True)
     return dict(session=session, application=view(doc, True))
 
@@ -385,12 +423,12 @@ def clean_details(values):
 @frappe.whitelist(allow_guest=True, methods=['POST'])
 def candidate_save(session, revision, details):
     doc = session_doc(session, edit=True)
-    if int(revision) != doc.revision:
-        frappe.throw('Your application changed. Reload before saving.')
     updated = clean_details(details)
     previous = parse(doc.details, {})
     if updated == previous:
         return view(doc, True)
+    if int(revision) != doc.revision:
+        frappe.throw('Your application changed. Reload before saving.')
     if updated != previous:
         items = parse(doc.documents, [])
         for item in items:
@@ -515,7 +553,11 @@ def candidate_exception(session, revision, code, reason):
 
 @frappe.whitelist(allow_guest=True, methods=['POST'])
 def submit(session, revision):
-    doc = session_doc(session, True)
+    doc = session_doc(session)
+    if doc.status in ('Submitted','Resubmitted'):
+        return view(doc,True)
+    if doc.status not in EDITABLE:
+        frappe.throw('Your submission is locked while HR reviews it.')
     if int(revision) != doc.revision:
         frappe.throw('Refresh before submitting.')
     details = clean_details(parse(doc.details, {}))

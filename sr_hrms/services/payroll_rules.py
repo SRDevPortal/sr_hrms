@@ -587,6 +587,10 @@ def assignment_override(assignment, salary_component):
 
 def calculate_rule(rule, context, assignment, employee, start_date, end_date, settings=None):
     settings = settings or company_payroll_settings(rule.company)
+    from sr_hrms.services.pf_cost_sharing import share_result
+    explicit_shares = share_result(rule, context, assignment, settings)
+    if explicit_shares is not None:
+        return explicit_shares
     local_context = frappe._dict(context.copy())
     for parameter in rule.parameters:
         local_context[parameter.parameter_name] = flt(parameter.value, 6)

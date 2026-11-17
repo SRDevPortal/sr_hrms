@@ -4,6 +4,76 @@ import frappe
 from sr_hrms.services import joining as j
 
 class JoiningTests(unittest.TestCase):
+    def test_candidate_activity_renews_idle_timeout(self):
+        session=self.login();key='joining:session:'+j.digest(session)
+        frappe.cache().expire(frappe.cache().make_key(key),2)
+        self.assertTrue(j.keep_alive(session)['active'])
+        self.assertGreater(frappe.cache().ttl(frappe.cache().make_key(key)),300)
+
+    def test_candidate_absolute_timeout_still_requires_otp(self):
+        session=self.login();key='joining:session:'+j.digest(session)
+        auth=frappe.cache().get_value(key)
+        auth['absolute_expires_on']='2000-01-01 00:00:00'
+        frappe.cache().set_value(key,auth,expires_in_sec=3600)
+        with self.assertRaises(frappe.PermissionError):j.keep_alive(session)
+
+    def test_expired_link_status_has_clear_message_without_identity(self):
+        self.app=j.send_invitation(self.app['name'],self.app['revision'])
+        token=re.search('/join#([^"<]+)',self.mail.call_args.kwargs['message']).group(1)
+        self.assertTrue(j.invitation_status(token)['available'])
+        frappe.db.set_value(j.APP,self.app['name'],'expires_on','2000-01-01')
+        result=j.invitation_status(token)
+        self.assertFalse(result['available']);self.assertIn('expired',result['message'])
+        self.assertNotIn(self.app['email'],str(result))
+
+    def test_suppressed_otp_does_not_replace_previous_code(self):
+        self.app=j.send_invitation(self.app['name'],self.app['revision'])
+        token=re.search('/join#([^"<]+)',self.mail.call_args.kwargs['message']).group(1)
+        j.request_code(token);code=re.search(r'code is (\d{6})',self.mail.call_args.kwargs['message']).group(1)
+        with patch.object(frappe,'sendmail',return_value=None):
+            with self.assertRaises(frappe.ValidationError):j.request_code(token)
+        self.assertTrue(j.verify_code(token,code)['session'])
+
+    def test_identical_save_retry_is_idempotent(self):
+        session=self.login();revision=self.app['revision']
+        result=j.candidate_save(session,revision,{'first_name':'Retry'})
+        again=j.candidate_save(session,revision,{'first_name':'Retry'})
+        self.assertEqual(result['revision'],again['revision'])
+        with self.assertRaises(frappe.ValidationError):j.candidate_save(session,revision,{'first_name':'Different'})
+
+    def test_submit_retry_does_not_duplicate_reviewer_notification(self):
+        session=self.login()
+        frappe.db.set_value(j.APP,self.app['name'],'status','Submitted')
+        with patch.object(j,'notify_reviewer') as notify:
+            self.assertEqual(j.submit(session,0)['status'],'Submitted');notify.assert_not_called()
+
+    def test_suppressed_invitation_does_not_change_token_or_status(self):
+        before=frappe.get_doc(j.APP,self.app['name'])
+        with patch.object(frappe,'sendmail',return_value=None):
+            with self.assertRaises(frappe.ValidationError):
+                j.send_invitation(before.name,before.revision)
+        after=frappe.get_doc(j.APP,before.name)
+        self.assertEqual(after.generation,before.generation)
+        self.assertEqual(after.token_hash,before.token_hash)
+        self.assertEqual(after.delivery_status,'Not Sent')
+
+    def test_missing_queue_identity_is_not_success(self):
+        with patch.object(frappe,'sendmail',return_value=frappe._dict(name='missing-queue')):
+            with self.assertRaises(frappe.ValidationError):
+                j.send_invitation(self.app['name'],self.app['revision'])
+
+    def test_legacy_queued_without_queue_displays_missing(self):
+        doc=frappe.get_doc(j.APP,self.app['name']);doc.delivery_status='Queued'
+        self.assertEqual(j.invitation_delivery(doc),'Queue missing')
+
+    def test_invitation_tracks_actual_queue_status(self):
+        result=j.send_invitation(self.app['name'],self.app['revision'])
+        doc=frappe.get_doc(j.APP,self.app['name'])
+        self.assertEqual(result['delivery_status'],'Queued')
+        for raw,expected in [('Sent','Sent'),('Error','Failed'),('Not Sent','Queued')]:
+            frappe.db.set_value('Email Queue',doc.invitation_email_queue,'status',raw)
+            self.assertEqual(j.invitation_delivery(doc),expected)
+
     def test_reviewer_notification_is_in_app_only_and_replay_safe(self):
         doc = frappe.get_doc('Joining Application', self.app['name'])
         self.mail.reset_mock()
@@ -246,6 +316,14 @@ class JoiningTests(unittest.TestCase):
         frappe.flags.in_test = True
         self.mail_patch = patch.object(frappe, 'sendmail')
         self.mail = self.mail_patch.start()
+        def queue_fixture(**kwargs):
+            # Persist queue identity without any transport or recipient delivery.
+            queue=frappe.get_doc(dict(doctype='Email Queue', status='Not Sent',
+                reference_doctype=kwargs.get('reference_doctype'),
+                reference_name=kwargs.get('reference_name'), message=kwargs.get('message')))
+            queue.db_insert()
+            return queue
+        self.mail.side_effect = queue_fixture
         from sr_hrms.tests.shared.email import outgoing_account
         outgoing_account()
         self.config = j.settings()
@@ -335,7 +413,7 @@ class JoiningTests(unittest.TestCase):
     def test_stale_revision_and_bad_details(self):
         session = self.login()
         with self.assertRaises(frappe.ValidationError):
-            j.candidate_save(session, self.app['revision'] - 1, {})
+            j.candidate_save(session, self.app['revision'] - 1, {'first_name':'Stale edit'})
         with self.assertRaises(frappe.ValidationError):
             j.candidate_save(session, self.app['revision'], {'date_of_birth': '2099-01-01'})
         with self.assertRaises(frappe.ValidationError):

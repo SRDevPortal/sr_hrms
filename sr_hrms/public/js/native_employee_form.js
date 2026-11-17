@@ -24,6 +24,27 @@ frappe.ui.form.on("Employee", {
   },
 
   refresh(frm) {
+    if (frappe.boot.employee_owned_hrms_access) {
+      frm.dashboard.add_indicator(__('HRMS Access: {0}',[frm.doc.custom_sr_hrms_access || 'Employee']),'blue');
+      frm.set_df_property('custom_sr_hrms_access','hidden',0);
+      frm.set_df_property('custom_sr_hrms_access','read_only',1);
+      if (!frm.is_new() && (frappe.boot.hrms_system_admin || frappe.boot.hro_user_type === 'Admin HRO')) {
+        frm.add_custom_button(__('Change HRMS Access'), () => {
+          const choices = frappe.boot.hrms_system_admin ? ['Employee','HR','Admin'] : ['Employee','HR'];
+          if (!frappe.boot.hrms_system_admin && frm.doc.custom_sr_hrms_access === 'Admin') {
+            return frappe.msgprint(__('Only System Admin can change an HRMS Admin.'));
+          }
+          const d = new frappe.ui.Dialog({title:__('Change HRMS Access'),fields:[
+            {fieldname:'access',fieldtype:'Select',label:__('HRMS Access'),options:choices.join('\n'),default:frm.doc.custom_sr_hrms_access || 'Employee',reqd:1},
+            {fieldtype:'HTML',options:'<p>Only HRMS access changes. Other apps and the shared login remain unchanged.</p>'}
+          ],primary_action_label:__('Apply Access'),primary_action:async values=>{
+            d.disable_primary_action();
+            try {await frappe.call({method:'sr_hrms.services.employee_access.set_access',args:{employee:frm.doc.name,access:values.access,modified:frm.doc.modified}});d.hide();await frm.reload_doc();}
+            finally {d.enable_primary_action();}
+          }});d.show();
+        },__('Actions'));
+      }
+    }
     if (frm.doc.custom_sr_status === 'Pending Onboarding' && !has_hr_profile_layout(frm)) {
       frm.dashboard.set_headline_alert(__('Complete and save personal and employment details, then choose Actions > Activate & Send Login Invite.'));
     }
@@ -174,3 +195,80 @@ frappe.ui.form.on('Employee', {
     },__('Actions'));
   }
 });
+
+// One employee, one tab, one save for the three existing assignment workflows.
+frappe.ui.form.on('Employee', {
+  refresh(frm) { render_work_leave_assignment(frm); },
+});
+
+function render_work_leave_assignment(frm) {
+  const field = frm.fields_dict.custom_sr_work_leave_panel;
+  if (!field) return;
+  const allowed = ['HR HRO', 'Admin HRO', 'HR Manager HRO'].some(role => frappe.user.has_role(role)) || frappe.session.user === 'Administrator';
+  frm.toggle_display('custom_sr_work_leave_tab', allowed);
+  if (!allowed) return;
+  const generation = (frm.__work_leave_generation || 0) + 1;
+  frm.__work_leave_generation = generation;
+  field.$wrapper.empty();
+  if (frm.is_new()) {
+    field.$wrapper.text(__('Save the employee first, then assign working days, shift and leave policy here.'));
+    return;
+  }
+  const container = $('<div class="employee-work-leave"></div>').appendTo(field.$wrapper);
+  $('<p></p>').text(__('Choose working days, shift timing and leave policy for this employee. Save all three assignments together.')).appendTo(container);
+  const inputs = $('<div></div>').appendTo(container);
+  const status = $('<p role="status" class="text-muted"></p>').appendTo(container);
+  const button = $('<button type="button" class="btn btn-primary"></button>').text(__('Save assignments')).appendTo(container);
+  let group, request = 0, loading = false;
+  const setDisabled = disabled => {
+    button.prop('disabled', disabled);
+    for (const name of ['work_schedule', 'shift_type', 'leave_policy']) {
+      if (group) group.get_field(name).$input.prop('disabled', disabled);
+    }
+  };
+  const load = async () => {
+    const day = group.get_value('effective_from');
+    const token = ++request;
+    loading = true; setDisabled(true); status.text(__('Loading assignments...'));
+    try {
+      const {message} = await frappe.call('sr_hrms.services.employee_work_assignment.current', {
+        employee: frm.doc.name, effective_from: day,
+      });
+      if (token !== request || generation !== frm.__work_leave_generation) return;
+      for (const name of ['work_schedule', 'shift_type', 'leave_policy']) {
+        if (group.get_value(name) || message[name]) await group.set_value(name, message[name] || null);
+      }
+      status.text(__('Showing assignments effective on the selected start date.'));
+    } catch (error) {
+      if (token === request) status.text(__('Could not load assignments. Re-select the start date to retry.'));
+    } finally {
+      if (token === request && generation === frm.__work_leave_generation) { loading = false; setDisabled(false); }
+    }
+  };
+  group = new frappe.ui.FieldGroup({body: inputs[0], fields: [
+    {fieldname: 'effective_from', fieldtype: 'Date', label: __('Effective from'), reqd: 1,
+      default: frappe.datetime.get_today(), onchange() { if (group) load(); }},
+    {fieldname: 'effective_to', fieldtype: 'Date', label: __('Effective until (optional)')},
+    {fieldname: 'work_schedule', fieldtype: 'Link', options: 'Work Schedule', label: __('Working days / Weekly off'), reqd: 1,
+      get_query: () => ({filters: {company: frm.doc.company, disabled: 0}})},
+    {fieldname: 'shift_type', fieldtype: 'Link', options: 'Shift Type', label: __('Shift timing'), reqd: 1,
+      get_query: () => ({filters: {company: frm.doc.company, disabled: 0}})},
+    {fieldname: 'leave_policy', fieldtype: 'Link', options: 'Leave Policy', label: __('Leave policy'), reqd: 1,
+      get_query: () => ({filters: {company: frm.doc.company, disabled: 0}})},
+  ]});
+  group.make();
+  button.on('click', async () => {
+    if (loading) return;
+    if (frm.is_dirty()) return frappe.msgprint(__('Save your employee changes before saving assignments.'));
+    const values = group.get_values();
+    if (!values) return;
+    loading = true; setDisabled(true);
+    try {
+      await frappe.call({method: 'sr_hrms.services.employee_work_assignment.save',
+        args: {employee: frm.doc.name, ...values}, freeze: true});
+      if (generation === frm.__work_leave_generation) status.text(__('Working days, shift and leave policy assignments saved.'));
+      frappe.show_alert({message: __('All three assignments saved'), indicator: 'green'});
+    } finally { loading = false; setDisabled(false); }
+  });
+  load();
+}

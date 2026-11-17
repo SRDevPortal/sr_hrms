@@ -61,6 +61,12 @@ class AttendancePeriod(Document):
         from sr_hrms.services.attendance.period_processing import queue_period
         return queue_period(self, close=False)
 
+    @frappe.whitelist()
+    def get_processing_status(self):
+        self.check_permission('read')
+        from sr_hrms.services.attendance.period_processing import processing_health
+        return processing_health(frappe.get_doc('Attendance Period', self.name))
+
     @frappe.whitelist(methods=["POST"])
     def close_period(self):
         from sr_hrms.services.attendance.period_processing import queue_period

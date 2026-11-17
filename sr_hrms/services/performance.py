@@ -137,10 +137,18 @@ def queue_email(doc, event):
 <p>Regards,<br>HR Team</p></div>'''
     queues=[]
     for recipient in sorted(set(recipients)):
-        result=frappe.sendmail(recipients=[recipient],subject=doc.company+' | '+labels[event],
-            message=message,now=False,reference_doctype=CASE,reference_name=doc.name)
+        previous = frappe.flags.performance_notification
+        try:
+            frappe.flags.performance_notification = doc.name
+            result=frappe.sendmail(recipients=[recipient],subject=doc.company+' | '+labels[event],
+                message=message,now=False,reference_doctype=CASE,reference_name=doc.name)
+        finally:
+            frappe.flags.performance_notification = previous
         queue_name=getattr(result,'name',None)
-        if isinstance(queue_name,str):queues.append(queue_name)
+        if not isinstance(queue_name, str) or not frappe.db.exists('Email Queue',
+                {'name': queue_name, 'reference_doctype': CASE, 'reference_name': doc.name}):
+            frappe.throw('Performance notification was not queued. Check outgoing email delivery and retry.')
+        queues.append(queue_name)
     return dict(event=labels[event],at=now(),status='Queued',queues=queues)
 
 
@@ -154,7 +162,12 @@ def view(doc):
     if role=='hr' and data.get('last_email',{}).get('queues'):
         states=frappe.get_all('Email Queue',filters={'name':['in',data['last_email']['queues']],
             'reference_doctype':CASE,'reference_name':doc.name},pluck='status')
-        data['last_email']['status']='Failed' if 'Error' in states else 'Sent' if states and all(s=='Sent' for s in states) else 'Queued / pending delivery'
+        if len(states) != len(set(data['last_email']['queues'])):
+            data['last_email']['status'] = 'Queue missing'
+        else:
+            data['last_email']['status']='Failed' if 'Error' in states else 'Sent' if states and all(s=='Sent' for s in states) else 'Queued / pending delivery'
+    elif role == 'hr' and data.get('last_email', {}).get('status') == 'Queued':
+        data['last_email']['status'] = 'Queue missing'
     for item in data.get('files', []):
         item.pop('file', None)
     next_review = data.get('next_review')
@@ -195,7 +208,8 @@ def overview():
     settings=frappe.get_single('Performance Settings')
     return dict(rows=rows,hr=hr(),settings=dict(default_days=settings.default_days or 30,
         review_days=settings.review_days or 7,categories=(settings.warning_categories or 'Performance\nConduct\nAttendance').splitlines(),
-        reminders=bool(settings.reminders),scheduler_paused=bool(frappe.conf.get('pause_scheduler'))))
+        reminders=bool(settings.reminders),scheduler_paused=bool(
+            frappe.conf.get('pause_scheduler') and not frappe.conf.get('performance_reminder_external_scheduler'))))
 
 
 def validate_plan(data, start, end):

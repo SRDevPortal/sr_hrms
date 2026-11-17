@@ -258,3 +258,62 @@ class ExitApprovalTests(ClearanceTests):
             d['settings_snapshot']['email_notifications']=1
             cfg['email_notifications']=0;c.save_settings(cfg,c.settings()['revision'])
             c.notify(doc,d,[self.authorities[0]],'Synthetic global opt-out check');mail.assert_not_called()
+
+    def test_create_accepts_case_reviewers_without_changing_defaults(self):
+        cfg=c.settings()
+        cfg.update(four_authority=1,final_reviewer='',settlement_approver='',departments=[cfg['departments'][0]])
+        c.save_settings(cfg,cfg['revision'])
+        result=c.create(self.employee.name,today(),'Synthetic exit',final_reviewer='Administrator',settlement_approver='Administrator')
+        snapshot=c.data(frappe.get_doc(c.CASE,result['name']))['settings_snapshot']
+        self.assertEqual(snapshot['final_reviewer'],'Administrator')
+        self.assertEqual(snapshot['settlement_approver'],'Administrator')
+        self.assertEqual(c.settings()['final_reviewer'],'')
+
+    def test_missing_approver_message_names_the_field(self):
+        with self.assertRaisesRegex(frappe.ValidationError,'Final HR reviewer'):
+            c.valid_approver('', 'Final HR reviewer')
+
+    def test_direct_hr_clearance_and_late_added_approver(self):
+        doc=c.create(self.employee.name,today(),'Synthetic direct exit',direct_hr=1)
+        self.assertFalse(doc['four_authority'])
+        self.assertEqual(len(doc['tasks']),1)
+        self.assertEqual(doc['tasks'][0]['approver'],'Administrator')
+        doc=self.act(doc,'clear','0',checks=['Handover reviewed','Company assets and dues reviewed'])
+        doc=self.act(doc,'add_approver',department='Additional review',approver=self.hr,checklist='Review handover')
+        self.assertEqual(doc['status'],'In progress')
+        self.assertEqual(len(doc['tasks']),2)
+        with self.assertRaises(frappe.ValidationError):self.act(doc,'finalize')
+        with self.assertRaises(frappe.ValidationError):self.act(doc,'add_approver',department='Additional review',approver=self.hr,checklist='Review handover')
+        frappe.set_user(self.hr)
+        doc=self.act(doc,'clear','1',checks=['Review handover'])
+        frappe.set_user('Administrator')
+        doc=self.act(doc,'finalize')
+        self.assertEqual(doc['status'],'Completed')
+        with self.assertRaises(frappe.ValidationError):self.act(doc,'add_approver',department='Too late',approver=self.hr,checklist='Check')
+
+    def test_direct_hr_can_finalize_without_extra_approver(self):
+        doc=c.create(self.employee.name,today(),'Synthetic direct exit',direct_hr=1)
+        doc=self.act(doc,'clear','0',checks=['Handover reviewed','Company assets and dues reviewed'])
+        doc=self.act(doc,'finalize')
+        self.assertEqual(doc['status'],'Completed')
+
+    def test_employee_cannot_add_approver(self):
+        doc=c.create(self.employee.name,today(),'Synthetic direct exit',direct_hr=1)
+        frappe.set_user(self.user)
+        with self.assertRaises(frappe.PermissionError):self.act(doc,'add_approver',department='Unauthorized',approver=self.hr,checklist='Check')
+
+    def test_clearance_notification_requires_real_queue(self):
+        case=c.create(self.employee.name,today(),'Synthetic notification',direct_hr=1)
+        doc=frappe.get_doc(c.CASE,case['name'])
+        details=c.data(doc)
+        details['settings_snapshot']['email_notifications']=1
+        cfg=c.settings()
+        cfg['email_notifications']=1
+        c.save_settings(cfg,cfg['revision'])
+        c.notify(doc,details,[self.hr],'Approval requested')
+        self.assertEqual(details['delivery'][-1]['status'],'Queued')
+        self.assertTrue(frappe.db.exists('Email Queue',details['delivery'][-1]['queue']))
+        with patch.object(frappe,'sendmail',return_value=None):
+            c.notify(doc,details,[self.hr],'Approval requested')
+        self.assertIn('Email failed',details['delivery'][-1]['status'])
+        self.assertFalse(frappe.flags.clearance_notification)

@@ -54,5 +54,5 @@ Non-compliance with company policies may result in appropriate action as per com
 
 Remuneration and acceptance
 Your remuneration will be as per the details provided in Annexure A, which will be issued along with the official Appointment Letter after joining.
-You are required to confirm your joining and acceptance of this Letter of Intent by email within 24 hours of receiving this letter.
+You are required to confirm your joining and acceptance of this Letter of Intent through the employee portal within 24 hours of issue, before the exact deadline shown in the portal.
 We look forward to welcoming you to {{company}} and wish you a successful association with the organization.'''

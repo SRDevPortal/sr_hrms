@@ -5,6 +5,49 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
   const esc = v => frappe.utils.escape_html(String(v ?? ''));
   const api = async (method,args={}) => (await frappe.call({method:'sr_hrms.services.appointments.'+method,args})).message;
   let overview, current, sequence=0, pdfDoc, pdfPage=1, pdfZoom=1;
+  let deadlineTimer, deadlineRefreshing=false, responseDialog;
+  function closeResponseDialog(){
+    const d=responseDialog;responseDialog=null;if(!d)return;
+    d.get_primary_btn().prop('disabled',true);
+    d.$wrapper.one('shown.bs.modal',()=>d.hide());d.hide();
+  }
+  function clearDeadline(){clearTimeout(deadlineTimer);deadlineTimer=null;}
+  function watchDeadline(){
+    clearDeadline();
+    if(!current||current.status!=='Awaiting Employee'||!current.expires_at||current.expired)return;
+    const seconds=Number(current.deadline_remaining_seconds);
+    deadlineTimer=setTimeout(()=>refreshDeadline(),Math.max(100,Math.min(60000,Number.isFinite(seconds)?seconds*1000:60000)));
+  }
+  async function refreshDeadline(){
+    if(deadlineRefreshing||!current||current.status!=='Awaiting Employee'||!root.is(':visible'))return;
+    const name=current.name;deadlineRefreshing=true;
+    try {
+      const fresh=await api('get',{name});
+      if(current?.name!==name)return;
+      if(fresh.expired||fresh.status!=='Awaiting Employee'){
+        closeResponseDialog();
+        await open(name);
+      }else{current=fresh;root.find('[data-action="acknowledge"],[data-action="decline"]').prop('disabled',false);watchDeadline();}
+    }catch(error){
+      // Recheck after connectivity recovers; server authorization is always final.
+      closeResponseDialog();
+      root.find('[data-action="acknowledge"],[data-action="decline"]').prop('disabled',true);
+      deadlineTimer=setTimeout(()=>refreshDeadline(),10000);
+    }finally{deadlineRefreshing=false;}
+  }
+  window.addEventListener('focus',()=>refreshDeadline());
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshDeadline();});
+  async function respond(kind,values){
+    const name=current.name;
+    try {
+      const fresh=await api('get',{name});
+      if(fresh.expired||fresh.status!=='Awaiting Employee'){
+        closeResponseDialog();await open(name);
+        frappe.msgprint('This invitation is no longer available for acceptance. Contact HR for a new letter.');return;
+      }
+      await api('act',{name,revision:current.revision,action:kind,...values});await open(name);
+    }catch(error){await refreshDeadline();if(!current||current.expired||current.status!=='Awaiting Employee')return;throw error;}
+  }
   const btn = (label,action,primary=false) => `<button class="btn ${primary?'btn-primary':'btn-default'}" data-action="${action}">${esc(label)}</button>`;
   const badge = s => `<span class="al-badge ${s==='Completed'?'complete':''}">${esc(s)}</span>`;
   const salaryDefaults=()=>({currency:'INR',notes:'',rows:[{group:'Earnings',label:'Basic',monthly:0},{group:'Earnings',label:'House Rent Allowance',monthly:0},{group:'Earnings',label:'Other allowance',monthly:0}]});
@@ -31,15 +74,16 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     }}); d.show(); return d;
   }
   async function home() {
+    clearDeadline();closeResponseDialog();current=null;
     const token=++sequence; overview=await api('overview'); if(token!==sequence)return;
     current=null;
     root.html(`<div class="al-intro"><div><span class="al-eyebrow">PEOPLE · DOCUMENTS</span><h1>Appointment letters & LOIs</h1><p>Clear terms. One place to review, approve and acknowledge.</p></div><div class="al-actions">${overview.is_hr?btn('Templates & settings','templates')+btn('Create letter','new',true):''}</div></div>
-      <div class="al-stats">${[['All letters',overview.letters.length],['Awaiting approval',overview.letters.filter(x=>x.status==='Pending Approval').length],['Awaiting employee',overview.letters.filter(x=>x.status==='Awaiting Employee').length],['Completed',overview.letters.filter(x=>x.status==='Completed').length]].map(([l,n])=>`<div><span>${l}</span><strong>${n}</strong></div>`).join('')}</div>
-      <section class="al-panel"><div class="al-toolbar"><h2>Letter register</h2><input class="form-control al-search" aria-label="Search letters" placeholder="Search employee or reference"><select class="form-control al-filter" aria-label="Filter status"><option value="">All statuses</option>${['Draft','Pending Approval','Awaiting Employee','Completed','Declined','Cancelled'].map(s=>`<option>${s}</option>`).join('')}</select></div><div class="al-register"></div></section>`);
+      <div class="al-stats">${[['All letters',overview.letters.length],['Awaiting approval',overview.letters.filter(x=>x.status==='Pending Approval').length],['Awaiting employee',overview.letters.filter(x=>x.status==='Awaiting Employee'&&!x.expired).length],['Completed',overview.letters.filter(x=>x.status==='Completed').length]].map(([l,n])=>`<div><span>${l}</span><strong>${n}</strong></div>`).join('')}</div>
+      <section class="al-panel"><div class="al-toolbar"><h2>Letter register</h2><input class="form-control al-search" aria-label="Search letters" placeholder="Search employee or reference"><select class="form-control al-filter" aria-label="Filter status"><option value="">All statuses</option>${['Draft','Pending Approval','Awaiting Employee','Expired','Completed','Declined','Cancelled'].map(s=>`<option>${s}</option>`).join('')}</select></div><div class="al-register"></div></section>`);
     function rows() {
       const q=root.find('.al-search').val().toLowerCase(), s=root.find('.al-filter').val();
-      const items=overview.letters.filter(x=>(!s||s===x.status)&&`${x.employee_name} ${x.employee} ${x.name}`.toLowerCase().includes(q));
-      root.find('.al-register').html(items.length?`<table><thead><tr><th>Employee</th><th>Reference</th><th>Status</th><th>Last activity</th><th></th></tr></thead><tbody>${items.map(x=>`<tr><td><b>${esc(x.employee_name)}</b><small>${esc(x.employee)}</small></td><td>${esc(x.name)}</td><td>${badge(x.status)}</td><td>${esc(x.modified||'')}</td><td><button class="btn btn-default" data-letter="${esc(x.name)}">Open letter</button></td></tr>`).join('')}</tbody></table>`:`<div class="al-empty"><h3>No letters to show</h3><p>${overview.is_hr?'Set up your company template, then create an employee letter.':'Your letters will appear here when HR issues them.'}</p></div>`);
+      const items=overview.letters.filter(x=>(!s||s===(x.expired?'Expired':x.status))&&`${x.employee_name} ${x.employee} ${x.name}`.toLowerCase().includes(q));
+      root.find('.al-register').html(items.length?`<table><thead><tr><th>Employee</th><th>Reference</th><th>Status</th><th>Last activity</th><th></th></tr></thead><tbody>${items.map(x=>`<tr><td><b>${esc(x.employee_name)}</b><small>${esc(x.employee)}</small></td><td>${esc(x.name)}</td><td>${badge(x.expired?'Expired':x.status)}</td><td>${esc(x.modified||'')}</td><td><button class="btn btn-default" data-letter="${esc(x.name)}">Open letter</button></td></tr>`).join('')}</tbody></table>`:`<div class="al-empty"><h3>No letters to show</h3><p>${overview.is_hr?'Set up your company template, then create an employee letter.':'Your letters will appear here when HR issues them.'}</p></div>`);
     }
     root.find('.al-search,.al-filter').on('input change',rows);rows();
   }
@@ -72,7 +116,8 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       {fieldtype:'Section Break',label:'Approval & delivery'},
       {fieldname:'signatory',fieldtype:'Link',options:'User',label:'Authorized HR / Admin signatory',reqd:1},
       {fieldname:'signatory_title',fieldtype:'Data',label:'Signatory designation',reqd:1},
-      {fieldname:'expiry_days',fieldtype:'Int',label:'Employee signing window (days)',reqd:1},
+      {fieldname:'expiry_days',fieldtype:'Int',label:'Employee signing window (days)',reqd:1,depends_on:'eval:doc.letter_kind!=="Letter of Intent"'},
+      {fieldtype:'HTML',options:'<p>Letters of Intent expire exactly 24 hours after issue. Resending does not extend this deadline.</p>',depends_on:'eval:doc.letter_kind==="Letter of Intent"'},
       {fieldname:'email_notifications',fieldtype:'Check',label:'Email employee when letter is issued'},
       {fieldname:'approved_wording',fieldtype:'Check',label:'I confirm this wording is approved for use'},
       {fieldtype:'HTML',options:'<small>Signing method: authenticated login, explicit consent and typed electronic acknowledgement. No external e-sign provider is used.</small>'}];
@@ -91,7 +136,8 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       const choices=[...new Set([...(masterOptions[key]||[]),...(current?[current]:[])])];
       return ['',...choices];
     }
-    const fields=[{fieldname:'employee',fieldtype:'Link',options:'Employee',label:'Employee',reqd:1,default:letter?.employee,get_query:()=>({query:'sr_hrms.api.employee_search.search'})},
+    const fields=[{fieldname:'employee',fieldtype:'Data',label:'Employee',hidden:1,reqd:1,default:letter?.employee},
+      {fieldname:'employee_picker',fieldtype:'HTML',options:'<label>Employee <span class="text-danger">*</span></label><input class="form-control al-employee-search" aria-label="Search employee by name or email" placeholder="Search by name or email" autocomplete="off"><div class="al-employee-results" role="listbox" aria-label="Employee search results"></div><small class="al-employee-help">Choose an employee from the search results.</small>'},
       {fieldname:'template',fieldtype:'Select',label:'Company template',reqd:1,options:overview.templates.map(t=>({value:t.name,label:t.title})),default:letter?.template||overview.templates[0].name},
       {fieldname:'letter_head',fieldtype:'Select',label:'Letterhead',default:letter?.letterhead_snapshot?.name||'',options:[{value:'',label:'Template / company default'},...headOptions.items.filter(h=>h.company===headOptions.company&&!h.disabled).map(h=>({value:h.name,label:h.brand}))]},
       {fieldtype:'Section Break',label:'Appointment details'}];
@@ -128,8 +174,33 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     if(letter)refreshPreview();
     let pending=0;
     d.fields_dict.employee.df.onchange=async()=>{const id=d.get_value('employee'),n=++pending;if(!id){refreshPreview();return;}const v=await api('employee_defaults',{employee:id});if(n===pending&&id===d.get_value('employee')){for(const [k,val] of Object.entries(v)){if(n!==pending||id!==d.get_value('employee'))return;if(d.fields_dict[k]){if(Object.prototype.hasOwnProperty.call(masterOptions,k))d.set_df_property(k,'options',masterChoices(k,val));await d.set_value(k,val);}}refreshPreview();}};
+    const searchInput=d.$wrapper.find('.al-employee-search'), results=d.$wrapper.find('.al-employee-results');
+    let searchSequence=0, searchTimer;
+    const employeeLabel=row=>row.employee_name+' ? '+(row.email||'No email configured');
+    async function searchEmployees(){
+      const sequence=++searchSequence, text=searchInput.val();
+      results.empty();
+      try{
+        const rows=await api('search_employees',{text});
+        if(sequence!==searchSequence)return;
+        if(!rows.length){results.text('No matching employees. Try another name or email.');return;}
+        rows.forEach(row=>{
+          const option=$('<button type="button" class="btn btn-default btn-block text-left" role="option"></button>').text(employeeLabel(row));
+          option.on('click',async()=>{++searchSequence;clearTimeout(searchTimer);searchInput.val(employeeLabel(row));results.empty();await d.set_value('employee',row.value);});
+          results.append(option);
+        });
+      }catch(error){if(sequence===searchSequence)results.text('Employee search unavailable. Try again.');}
+    }
+    searchInput.on('input',()=>{++searchSequence;clearTimeout(searchTimer);d.set_value('employee','');results.empty();searchTimer=setTimeout(searchEmployees,250);});
+    searchInput.on('focus',()=>{if(!d.get_value('employee'))searchEmployees();});
+    searchInput.on('keydown',event=>{if(event.key==='ArrowDown'){event.preventDefault();results.find('button').first().trigger('focus');}if(event.key==='Escape'){++searchSequence;results.empty();}});
+    results.on('keydown','button',function(event){if(event.key==='ArrowDown'){event.preventDefault();$(this).next('button').trigger('focus');}if(event.key==='ArrowUp'){event.preventDefault();$(this).prev('button').trigger('focus');}});
+    d.$wrapper.on('hidden.bs.modal',()=>{++searchSequence;clearTimeout(searchTimer);});
+    if(letter?.employee){const rows=await api('search_employees',{employee:letter.employee});if(rows.length)searchInput.val(employeeLabel(rows[0]));else{await d.set_value('employee','');results.text('This employee is no longer accessible. Select another employee.');}}
+
   }
   async function open(name) {
+    clearDeadline();current=null;
     if(pdfDoc){pdfDoc.destroy();pdfDoc=null;}pdfPage=1;pdfZoom=1;
     const token=++sequence; const [c,markup]=await Promise.all([api('get',{name}),api('preview',{name})]);if(token!==sequence)return;current=c;
     let actions='';
@@ -139,16 +210,16 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       if(!['Completed','Cancelled','Declined'].includes(c.status))actions+=btn('Cancel letter','cancel');
     }
     if(c.status==='Awaiting Employee'&&c.recipient===frappe.session.user&&!c.expired)actions+=btn('Decline','decline')+btn('Review & acknowledge','acknowledge',true);
-    root.html(`<div class="al-intro"><div><button class="al-back" data-action="home">← All letters</button><h1>${esc(c.values.employee_name)}</h1><p>Appointment letter · ${esc(c.employee)} · ${esc(c.name)}</p></div>${badge(c.status)}</div>
+    root.html(`<div class="al-intro"><div><button class="al-back" data-action="home">← All letters</button><h1>${esc(c.values.employee_name)}</h1><p>Appointment letter · ${esc(c.employee)} · ${esc(c.name)}</p></div>${badge(c.expired?'Expired':c.status)}</div>
       <div class="al-steps">${['Draft','Pending Approval','Awaiting Employee','Completed'].map((s,i)=>`<span class="${s===c.status?'active':''}"><b>${i+1}</b>${esc(s)}</span>`).join('')}</div>
       <div class="al-layout"><section class="al-preview"><div class="al-toolbar"><div><h2>Document preview</h2><small>${c.status==='Draft'?'Save your changes to update this preview.':'Terms are frozen for this version.'}</small></div><div class="al-actions">${btn('Letter','html')}${btn('PDF','pdf')}${btn('Download PDF','download')}${btn('Without letterhead','plain-pdf')}${c.status==='Completed'?btn('Download acknowledgement','evidence'):''}</div></div><iframe title="Appointment letter preview" sandbox="" class="al-frame"></iframe></section>
       <aside><section class="al-panel al-summary"><span class="al-eyebrow">NEXT STEP</span><h2>${esc(c.expired?'Invitation expired':({'Draft':'Review the details','Pending Approval':'Authorized signatory review','Awaiting Employee':'Employee acknowledgement','Completed':'Signed and complete','Cancelled':'Letter cancelled','Declined':'Employee declined'}[c.status]))}</h2>
-      ${c.missing.length?`<div class="al-warning">Complete: ${c.missing.map(esc).join(', ')}</div>`:''}${c.template_approval_state==='unapproved'?`<div class="al-warning">This template is not approved. ${btn('Review template','review-template')}</div>`:c.template_approval_state==='changed'?'<div class="al-warning">Template details changed. Edit and save this draft, then review the updated preview.</div>':''}
-      <dl><dt>Template</dt><dd>${esc(c.template_snapshot.title)}</dd><dt>Authorized signatory</dt><dd>${esc(c.template_snapshot.signatory)}<small>${esc(c.template_snapshot.signatory_title)}</small></dd><dt>Employee login</dt><dd>${esc(c.recipient||c.recipient_preview||'No linked employee login')}</dd>${c.expires?`<dt>Respond by</dt><dd>${esc(c.expires)}</dd>`:''}</dl>${c.email_status?`<p class="al-muted">Email delivery: ${esc(c.email_status)}</p>`:''}<div class="al-flow-actions">${actions}</div><dl><dt>Company acknowledgement</dt><dd>${c.company_signature?esc(c.company_signature.name)+' / '+esc(c.company_signature.at):'Awaiting authorized signatory'}</dd><dt>Employee acknowledgement</dt><dd>${c.employee_signature?esc(c.employee_signature.name)+' / '+esc(c.employee_signature.at):'Not acknowledged'}</dd></dl><p class="al-muted">Signing uses a logged-in account, consent and a typed acknowledgement.</p></section>
+      ${(c.wording_warnings||[]).map(w=>`<div class="al-warning">${esc(w)}</div>`).join('')}${c.missing.length?`<div class="al-warning">Complete: ${c.missing.map(esc).join(', ')}</div>`:''}${c.template_approval_state==='unapproved'?`<div class="al-warning">This template is not approved. ${btn('Review template','review-template')}</div>`:c.template_approval_state==='changed'?'<div class="al-warning">Template details changed. Edit and save this draft, then review the updated preview.</div>':''}
+      <dl><dt>Template</dt><dd>${esc(c.template_snapshot.title)}</dd><dt>Authorized signatory</dt><dd>${esc(c.template_snapshot.signatory)}<small>${esc(c.template_snapshot.signatory_title)}</small></dd><dt>Employee login</dt><dd>${esc(c.recipient||c.recipient_preview||'No linked employee login')}</dd>${c.expires?`<dt>Respond by</dt><dd>${esc(c.expires)} ${esc(c.deadline_timezone||'')}</dd>`:''}</dl>${c.email_status?`<p class="al-muted">Email delivery: ${esc(c.email_status)}</p>`:''}<div class="al-flow-actions">${actions}</div><dl><dt>Company acknowledgement</dt><dd>${c.company_signature?esc(c.company_signature.name)+' / '+esc(c.company_signature.at):'Awaiting authorized signatory'}</dd><dt>Employee acknowledgement</dt><dd>${c.employee_signature?esc(c.employee_signature.name)+' / '+esc(c.employee_signature.at):'Not acknowledged'}</dd></dl><p class="al-muted">Signing uses a logged-in account, consent and a typed acknowledgement.</p></section>
       <section class="al-panel al-summary"><h2>Activity</h2><ol class="al-history">${[...c.history].reverse().map(h=>`<li><b>${esc(h.action)}</b><small>${esc(h.actor)}<br>${esc(h.at)}</small></li>`).join('')}</ol>${['return_reason','decline_reason','cancel_reason'].filter(k=>c[k]).map(k=>`<p><b>${esc(frappe.model.unscrub(k))}</b><br>${esc(c[k])}</p>`).join('')}</section></aside></div>`);
     root.find('iframe')[0].srcdoc=markup;
     root.find('.al-preview').append(`<div class="al-pdf" hidden><div class="al-toolbar">${btn('Previous page','pdf-prev')}<span class="al-page-count" aria-live="polite"></span>${btn('Next page','pdf-next')}<label>Zoom <select class="al-pdf-zoom" aria-label="PDF zoom"><option value="0.75">75%</option><option value="1" selected>Fit width</option><option value="1.25">125%</option><option value="1.5">150%</option></select></label></div><div class="al-pdf-canvas"><canvas role="img" aria-label="Rendered appointment letter PDF page"></canvas></div></div>`);
-    root.data('markup',markup);
+    root.data('markup',markup);watchDeadline();
   }
   async function action(kind) {
     if(kind==='evidence'){window.open('/api/method/sr_hrms.services.appointments.acknowledgement_evidence?name='+encodeURIComponent(current.name),'_blank','noopener');return;}
@@ -166,11 +237,11 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       }catch(e){root.find('.al-page-count').text('PDF preview unavailable. Use Download PDF or Letter preview.');throw e;}
       return;
     }
-    if(['approve','acknowledge'].includes(kind))return dialog((kind==='approve'?'Approve and issue ':'Acknowledge ')+(current.template_snapshot.letter_kind||'Appointment Letter'),[
-      {fieldtype:'HTML',options:`<p>${kind==='approve'?`This signs and issues the letter to ${esc(current.recipient_preview||'the linked employee')}. ${(current.template_snapshot.letter_kind||'Appointment Letter')==='Appointment Letter'?'Department, designation, joining date, employment type and work location from this letter will be saved to the existing Employee profile. Blank optional fields will keep their current values. ':''}${current.template_snapshot.email_notifications?'An invitation email will be queued.':'Email notifications are disabled for this template.'}`:'Please read the full preview before accepting. Your acknowledgement applies to this exact version.'}</p>`},
+    if(['approve','acknowledge'].includes(kind))return responseDialog=dialog((kind==='approve'?'Approve and issue ':'Acknowledge ')+(current.template_snapshot.letter_kind||'Appointment Letter'),[
+      {fieldtype:'HTML',options:`<p>${kind==='approve'?`This signs and issues the letter to ${esc(current.recipient_preview||'the linked employee')}. ${(current.template_snapshot.letter_kind||'Appointment Letter')==='Appointment Letter'?'Department, designation, joining date, employment type and work location from this letter will be saved to the existing Employee profile. Blank optional fields will keep their current values. ':''}${current.template_snapshot.letter_kind==='Letter of Intent'?'Acceptance closes exactly 24 hours after issue. ':''}${current.template_snapshot.email_notifications?'An invitation email will be queued.':'Email notifications are disabled for this template.'}`:'Please read the full preview before accepting. Your acknowledgement applies to this exact version.'}</p>`},
       {fieldname:'signature',fieldtype:'Data',label:'Type your full name',reqd:1},
-      {fieldname:'consent',fieldtype:'Check',label:kind==='approve'?`I approve these terms and authorize issuing this ${(current.template_snapshot.letter_kind||'Appointment Letter').toLowerCase()}.`:`I have read and accept this ${(current.template_snapshot.letter_kind||'Appointment Letter').toLowerCase()} using my typed electronic acknowledgement.`,reqd:1}],async v=>{await api('act',{name:current.name,revision:current.revision,action:kind,...v});await open(current.name);},kind==='approve'?'Approve, sign & issue':'Accept & acknowledge');
-    if(['return','cancel','decline'].includes(kind))return dialog(frappe.model.unscrub(kind)+' letter',[{fieldname:'reason',fieldtype:'Small Text',label:'Reason',reqd:1}],async v=>{await api('act',{name:current.name,revision:current.revision,action:kind,...v});await open(current.name);},'Confirm');
+      {fieldname:'consent',fieldtype:'Check',label:kind==='approve'?`I approve these terms and authorize issuing this ${(current.template_snapshot.letter_kind||'Appointment Letter').toLowerCase()}.`:`I have read and accept this ${(current.template_snapshot.letter_kind||'Appointment Letter').toLowerCase()} using my typed electronic acknowledgement.`,reqd:1}],async v=>{if(kind==='acknowledge')return respond(kind,v);await api('act',{name:current.name,revision:current.revision,action:kind,...v});await open(current.name);},kind==='approve'?'Approve, sign & issue':'Accept & acknowledge');
+    if(['return','cancel','decline'].includes(kind))return responseDialog=dialog(frappe.model.unscrub(kind)+' letter',[{fieldname:'reason',fieldtype:'Small Text',label:'Reason',reqd:1}],async v=>{if(kind==='decline')return respond(kind,v);await api('act',{name:current.name,revision:current.revision,action:kind,...v});await open(current.name);},'Confirm');
     if(kind==='submit'){await api('act',{name:current.name,revision:current.revision,action:kind});return open(current.name);}
   }
   async function renderPDF(){

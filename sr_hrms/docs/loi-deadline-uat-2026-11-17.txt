@@ -1,0 +1,56 @@
+﻿LOI EXACT ACCEPTANCE DEADLINE - LOCAL UAT - 17 NOVEMBER 2026
+
+IMPLEMENTATION
+New Letters of Intent expire exactly 24 hours after authorized issue, measured
+with the server/site clock. issued_at, expires_at, acceptance_window_hours and
+site timezone are frozen with the issued letter. Deadline is exclusive: at the
+exact deadline and later, both acknowledgement and decline are rejected.
+Resend uses the original recipient/deadline and does not extend acceptance.
+Expired invitations cannot be resent; HR can cancel and issue a new letter using
+the existing audited workflow. No in-place deadline extension was added.
+New LOI templates use a fixed one-day window; the appointment-days input is hidden
+for LOIs, with explicit 24-hour help text. Normal appointment day settings remain.
+HR/employee screens display the timestamp/timezone and computed Expired status.
+The register has an Expired filter. Completed letters do not appear expired.
+No scheduled job is required to enforce expiry; checks run on every response.
+
+COMPATIBILITY
+Existing issued letters without expires_at retain their original date-based
+expiry. Their original promise was not silently shortened.
+Normal appointment letter expiry_days, consent, signatory checks, document hashes,
+profile update behavior, email queue protections and permissions remain in place.
+Timer starts at issue, not inbox delivery or employee opening the email.
+Previously approved template prose is not rewritten by this change; HR should
+ensure custom wording agrees with the issue-time deadline shown by the portal.
+
+TEST RESULTS
+37 backend/unit/integration tests PASS (170.460 seconds).
+Final focused 6-test rerun PASS (18.358 seconds) after register expiry projection
+and hidden LOI template field handling were finalized.
+Coverage includes:
+- Issue at 15:30 -> next day 15:30 exact deadline.
+- Accept one second before the deadline.
+- Reject acceptance/decline/resend exactly at the deadline.
+- Resend preserves issue/deadline/document hash/recipient.
+- Completed state stays completed after the deadline.
+- Date-only legacy invitations retain expiry-day behavior.
+- Normal appointment 30-day signing window unchanged.
+- Month/year/leap-day timestamp boundary comparisons.
+- Existing authorization, identity, stale revision, consent, immutable terms,
+  template validation, PDF, email queue rollback and employee update regressions.
+
+BROWSER UI UAT - PASS
+Real local application page with synthetic intercepted letter API responses:
+exact deadline and timezone, valid acceptance button, expired filter, no expired
+accept/decline buttons, completed screen, LOI-specific template help and preserved
+normal appointment-days control. No page JavaScript errors.
+This isolates screen states; it is not a new live employee-login permission test.
+Backend actions/permissions were tested by the database-backed suite above.
+Screenshot: tmp/loi-deadline-ui-uat.png
+
+SAFETY / DEPLOYMENT
+Test employees, users, letters and email queues cleaned by transaction rollback;
+before/after record sets verified equal. No real employee invitation sent.
+Source and local/ngrok runtime updated; backend reloaded and page cache cleared.
+Not pushed to GitLab or deployed to dev-sr/production in this turn.
+No guarantee is made about external inbox delivery timing.

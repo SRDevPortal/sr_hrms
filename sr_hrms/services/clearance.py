@@ -12,7 +12,7 @@ from sr_hrms.services import assets, employee_gateway
 CASE = 'HR Clearance Case'
 SETTINGS = 'HR Clearance Settings'
 WRITE = ContextVar('clearance_write', default=False)
-DEFAULTS = dict(four_authority=1,final_reviewer='',settlement_approver='',letter_after='Payment',letter_signatory='',letter_designation='',letter_wording='This is to certify that {{employee_name}} was employed with {{company}} as {{designation}}{{department_clause}} from {{joining_date}} to {{last_working_date}} and has been relieved of their duties with effect from {{last_working_date}}.\n\nThey have been relieved from service as per the rules of the company.\n\nDuring their employment, we found them to be hardworking, dedicated and professional in their approach.\n\nWe wish them every success in their future endeavours.',email_notifications=1, reminders=1, due_days=7, departments=[
+DEFAULTS = dict(direct_hr=0,four_authority=1,final_reviewer='',settlement_approver='',letter_after='Payment',letter_signatory='',letter_designation='',letter_wording='This is to certify that {{employee_name}} was employed with {{company}} as {{designation}}{{department_clause}} from {{joining_date}} to {{last_working_date}} and has been relieved of their duties with effect from {{last_working_date}}.\n\nThey have been relieved from service as per the rules of the company.\n\nDuring their employment, we found them to be hardworking, dedicated and professional in their approach.\n\nWe wish them every success in their future endeavours.',email_notifications=1, reminders=1, due_days=7, departments=[
     dict(department='Reporting Manager',kind='General',mandatory=1,approver='',checklist='Work handover\nDocuments and responsibilities transferred'),
     dict(department='IT',kind='General',mandatory=1,approver='',checklist='Equipment and accessories returned\nAccess revocation scheduled'),
     dict(department='Finance',kind='Finance',mandatory=1,approver='',checklist='Advances and manual dues reviewed\nRecovery evidence verified'),
@@ -45,9 +45,9 @@ def settings():
     return dict(DEFAULTS,**dict(data(doc),revision=doc.revision))
 
 
-def valid_approver(user):
+def valid_approver(user, label="Approver"):
     if not user or not frappe.db.exists('User',{'name':user,'enabled':1,'user_type':'System User'}):
-        frappe.throw('Choose an enabled system user as approver.')
+        frappe.throw(f'{label}: choose a person with an enabled employee login.')
     if user!='Administrator' and not assets.hr(user) and not frappe.db.exists('Employee',{'user_id':user,'company':company()}):
         frappe.throw('Approver must belong to this company.')
 
@@ -88,6 +88,7 @@ def save_settings(values,revision):
     for key in ('letter_signatory','letter_designation','letter_wording'):
         extra[key]=assets.text(extra[key],key,key=='letter_wording',10000 if key=='letter_wording' else 150)
     extra['four_authority']=strict
+    extra['direct_hr']=cint(bool(cint(v.get('direct_hr'))))
     doc.company=company();doc.revision=cint(doc.revision)+1
     doc.details=json.dumps(dict(**extra,departments=rows,due_days=days,email_notifications=cint(bool(cint(v.get('email_notifications')))),reminders=cint(bool(cint(v.get('reminders'))))))
     save(doc);return settings()
@@ -181,10 +182,19 @@ def notify(doc,d,users,event):
             try:
                 from sr_hrms.services.exit_completion import approval_email
                 if not frappe.db.exists('Email Account',{'enable_outgoing':1,'default_outgoing':1}):raise ValueError()
-                queue=frappe.sendmail(recipients=[frappe.db.get_value('User',user,'email') or user],
-                    subject='Exit clearance: '+event,message=approval_email(doc,d,user,event),
-                    reference_doctype=CASE,reference_name=doc.name,now=False)
-                results.append(dict(user=user,status='Queued',queue=queue.name if queue and isinstance(queue.name,str) else None))
+                previous = frappe.flags.clearance_notification
+                try:
+                    frappe.flags.clearance_notification = doc.name
+                    queue=frappe.sendmail(recipients=[frappe.db.get_value('User',user,'email') or user],
+                        subject='Exit clearance: '+event,message=approval_email(doc,d,user,event),
+                        reference_doctype=CASE,reference_name=doc.name,now=False)
+                finally:
+                    frappe.flags.clearance_notification = previous
+                queue_name = getattr(queue, 'name', None)
+                if not isinstance(queue_name, str) or not frappe.db.exists('Email Queue',
+                        {'name': queue_name, 'reference_doctype': CASE, 'reference_name': doc.name}):
+                    raise ValueError('Clearance email was not queued')
+                results.append(dict(user=user,status='Queued',queue=queue_name))
             except Exception:
                 frappe.db.rollback(save_point='clearance_email');results.append(dict(user=user,status='Email failed; in-app notification available'))
     d['delivery']=(d.get('delivery',[])+[dict(r,event=event,at=now()) for r in (results or [dict(status='In-app notification sent; email disabled')])])[-100:]
@@ -211,25 +221,38 @@ def get(name):return view(load(name))
 
 
 @frappe.whitelist(methods=['POST'])
-def create(employee,last_working_date,reason,approvers=None):
+def create(employee,last_working_date,reason,approvers=None,final_reviewer=None,settlement_approver=None,direct_hr=None):
     assets.require_hr();lock()
     emp=frappe.get_doc('Employee',employee,for_update=True)
     if emp.company!=company() or emp.status!='Active' or emp.get('custom_sr_status') in ('Pending','Pending Onboarding','Inactive'):frappe.throw('Choose an active employee from this company.')
     if not last_working_date or getdate(last_working_date)<getdate(emp.date_of_joining):frappe.throw('Last working date must be on or after joining.')
     if frappe.db.exists(CASE,{'employee':employee,'status':['!=','Cancelled']}):frappe.throw('An active clearance already exists for this employee.')
     cfg=settings();mapping=frappe.parse_json(approvers) or {};tasks=[]
+    if final_reviewer is not None:
+        cfg['final_reviewer'] = final_reviewer
+    if settlement_approver is not None:
+        cfg['settlement_approver'] = settlement_approver
+    cfg['direct_hr'] = cint(bool(cint(cfg.get('direct_hr') if direct_hr is None else direct_hr)))
+    if cfg['direct_hr']:
+        if emp.user_id == frappe.session.user:
+            frappe.throw('Another HR employee must manage your clearance.', frappe.PermissionError)
+        cfg.update(four_authority=0, final_reviewer=frappe.session.user,
+            departments=[dict(department='HR clearance', kind='General', mandatory=1,
+                approver=frappe.session.user, checklist='Handover reviewed\nCompany assets and dues reviewed')])
+        mapping = {}
     employee_before=employee_gateway.get_doc('Employee HRO',employee)
     original_last_working_date=str(employee_before.last_working_date) if employee_before.last_working_date else None
     for i,row in enumerate(cfg['departments']):
-        user=mapping.get(row['department']) or row['approver'];valid_approver(user)
+        user=mapping.get(row['department']) or row['approver'];valid_approver(user, row['department'] + ' approver')
         if user==emp.user_id:frappe.throw('Employee cannot approve their own clearance.')
         tasks.append(dict(row,id=str(i),approver=user,status='Pending',due_date=add_days(today(),cfg['due_days']),
             checks=[],responses=[],files=[]))
     if cfg.get('four_authority'):
         if not 1<=len(tasks)<=20 or len({t['approver'] for t in tasks})!=len(tasks) or not all(t['mandatory'] for t in tasks):frappe.throw('Configure 1–20 distinct mandatory authority users.')
-        valid_approver(cfg.get('final_reviewer'))
+        valid_approver(cfg.get('final_reviewer'), 'Final HR reviewer')
         if not assets.hr(cfg['final_reviewer']) or cfg['final_reviewer'] in {t['approver'] for t in tasks}|{emp.user_id}:frappe.throw('Select a separate HR final reviewer.')
-        valid_approver(cfg.get('settlement_approver'))
+        valid_approver(cfg.get('settlement_approver'), 'Settlement approver')
+        if not assets.hr(cfg['settlement_approver']):frappe.throw('Settlement approver must have HR/payroll access.')
         if cfg['settlement_approver']==emp.user_id:frappe.throw('Employee cannot approve their own settlement.')
     # Reuse a draft native separation if HR already created it.
     existing=frappe.db.get_value('Employee Separation',{'employee':employee,'status':['!=','Cancelled']},'name')
@@ -259,7 +282,7 @@ def act(name,revision,action,task_id=None,values=None):
     lock();doc=load(name,revision);d=data(doc);v=frappe.parse_json(values) or {}
     note=assets.text(v.get('note'),'Remarks',True)
     task=next((t for t in d['tasks'] if t['id']==str(task_id)),None)
-    if action in ('routing','finalize','reopen','cancel','replace','resend'):
+    if action in ('add_approver','routing','finalize','reopen','cancel','replace','resend'):
         assets.require_hr()
     if action not in ('reopen','routing') and doc.status in ('Completed','Cancelled'):frappe.throw('This clearance is locked.')
     if action=='routing':
@@ -273,6 +296,38 @@ def act(name,revision,action,task_id=None,values=None):
         d['settings_snapshot'].update(final_reviewer=v['final_reviewer'],settlement_approver=v['settlement_approver'])
         d['hr_notified']=False
         if ready(d):notify(doc,d,[v['final_reviewer']],'Final review reassigned')
+    elif action=='add_approver':
+        if len(d['tasks']) >= 20:
+            frappe.throw('A clearance can have up to 20 approval tasks.')
+        label = assets.text(v.get('department'), 'Approval name', True, 80)
+        if any(t['department'].casefold() == label.casefold() for t in d['tasks']):
+            frappe.throw('Use a different approval name.')
+        approver = v.get('approver')
+        valid_approver(approver)
+        if approver == employee_user(doc):
+            frappe.throw('Employee cannot approve their own clearance.')
+        cfg = d['settings_snapshot']
+        if cfg.get('four_authority') and approver in {t['approver'] for t in d['tasks']} | {cfg.get('final_reviewer')}:
+            frappe.throw('Use a distinct authority, separate from final HR.')
+        checklist = assets.lines(v.get('checklist'))
+        if not checklist:
+            frappe.throw('Enter the checks this approver must complete.')
+        task = dict(id=str(max(int(t['id']) for t in d['tasks']) + 1),
+            department=label, kind='General', mandatory=1, approver=approver,
+            checklist='\n'.join(checklist), status='Pending',
+            due_date=add_days(today(), cfg['due_days']), checks=[], responses=[], files=[])
+        d['tasks'].append(task)
+        d['hr_notified'] = False
+        doc.status = 'In progress'
+        separation = frappe.get_doc('Employee Separation', doc.separation, for_update=True)
+        token = WRITE.set(True)
+        try:
+            separation.append('clearance_tasks', dict(task=label, responsible_team=label, completed=0))
+            separation.save(ignore_permissions=True)
+        finally:
+            WRITE.reset(token)
+        if not cfg.get('four_authority') or d.get('handover'):
+            notify(doc, d, [approver], 'Approval requested')
     elif action=='handover':
         if not assets.hr() and employee_user(doc)!=frappe.session.user:frappe.throw('Only HR or the employee can submit handover.',frappe.PermissionError)
         if d.get('handover'):frappe.throw('Handover is already submitted.')

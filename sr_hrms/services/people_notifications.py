@@ -52,7 +52,9 @@ def queue_email(row):
         frappe.db.set_value('HR Message', row.name, {
             'email_status': 'Skipped', 'email_error': 'Joining-date notices are in-app only.'})
         return
-    if row.email_status=='Queued': return
+    if row.email_status == 'Queued' and frappe.db.exists('Email Queue',
+            {'reference_doctype': 'HR Message', 'reference_name': row.name}):
+        return
     from sr_hrms.services.request_notifications import REQUEST_TYPES, settings, relevant, email_enabled, recipients
     if row.reference_doctype in REQUEST_TYPES and row.reference_name and relevant(settings()):
         request = employee_gateway.get_doc(row.reference_doctype, row.reference_name)
@@ -81,8 +83,17 @@ def queue_email(row):
         frappe.db.savepoint('hr_email_queue')
         try:
             from sr_hrms.services.email_template import notification_html
-            frappe.sendmail(recipients=[account.email],subject=row.subject,message=notification_html(row),
-                reference_doctype='HR Message',reference_name=row.name,delayed=True)
+            previous = frappe.flags.hr_message_notification
+            try:
+                frappe.flags.hr_message_notification = row.name
+                queued = frappe.sendmail(recipients=[account.email],subject=row.subject,message=notification_html(row),
+                    reference_doctype='HR Message',reference_name=row.name,delayed=True)
+            finally:
+                frappe.flags.hr_message_notification = previous
+            queue_name = getattr(queued, 'name', None)
+            if not isinstance(queue_name, str) or not frappe.db.exists('Email Queue',
+                    {'name': queue_name, 'reference_doctype': 'HR Message', 'reference_name': row.name}):
+                raise ValueError('Notification email was not queued. Check outgoing email delivery.')
             row.email_status='Queued';row.email_error=None
         except Exception as error:
             frappe.db.rollback(save_point='hr_email_queue')

@@ -12,9 +12,13 @@ from sr_hrms.services import employee_activation as activation
 class ActivationTests(unittest.TestCase):
     def setUp(self):
         frappe.set_user('Administrator')
+        # Legacy User-created fixtures; employee-owned mode has separate UAT.
+        self.access_mode = patch.dict(frappe.conf, {'employee_owned_hrms_access': 0})
+        self.access_mode.start()
+        self.addCleanup(self.access_mode.stop)
         self.old_test = frappe.flags.in_test
         frappe.flags.in_test = True
-        self.mail_patch = patch.object(frappe, 'sendmail', return_value=None)
+        self.mail_patch = patch.object(frappe, 'sendmail', wraps=frappe.sendmail)
         self.mail = self.mail_patch.start()
         from sr_hrms.tests.shared.email import outgoing_account
         outgoing_account()
@@ -46,6 +50,19 @@ class ActivationTests(unittest.TestCase):
 
     def activate(self, **kwargs):
         return activation.activate(self.employee.name, self.email, str(self.employee.modified), **kwargs)
+
+    def test_suppressed_transport_does_not_record_invitation(self):
+        self.mail.side_effect = lambda *args, **kwargs: None
+        with self.assertRaises(frappe.ValidationError):
+            self.activate()
+        self.employee.reload()
+        self.assertFalse(self.employee.custom_sr_login_invited_on)
+        self.assertFalse(self.employee.custom_sr_login_invite_queue)
+        self.assertFalse(frappe.flags.employee_login_invitation)
+
+    def test_missing_queue_is_not_reported_as_queued(self):
+        self.employee.custom_sr_login_invited_on = frappe.utils.now_datetime()
+        self.assertEqual(activation.delivery(self.employee)['delivery'], 'Queue missing')
 
     def test_manual_user_creation_does_not_send_welcome_email(self):
         from frappe.core.doctype.user.user import User
@@ -126,8 +143,12 @@ class ActivationTests(unittest.TestCase):
         self.assertNotEqual(frappe.db.get_value('User',self.email,'reset_password_key'),old)
 
     def test_privileged_existing_account_cannot_be_linked(self):
+        email = 'privileged-' + frappe.generate_hash(length=10) + '@example.invalid'
+        frappe.get_doc(dict(doctype='User', email=email, first_name='Privileged Test',
+            enabled=1, user_type='System User', hro_role='Admin HRO',
+            roles=[dict(role='Admin HRO')], send_welcome_email=0)).insert(ignore_permissions=True)
         with self.assertRaises(frappe.ValidationError):
-            activation.activate(self.employee.name,'harsh@gmail.com',str(self.employee.modified))
+            activation.activate(self.employee.name,email,str(self.employee.modified))
         self.mail.assert_not_called()
 
     def test_hr_can_activate_without_admin_privileges(self):

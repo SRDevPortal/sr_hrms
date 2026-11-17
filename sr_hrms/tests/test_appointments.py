@@ -211,7 +211,7 @@ class AppointmentTests(unittest.TestCase):
 
     def test_email_correct_linked_recipient_only_and_no_duplicate(self):
         t=dict(self.template,email_notifications=1);a.save_template(t,t['name'],t['revision'])
-        with patch.object(frappe,'sendmail') as mail, patch.dict(frappe.conf,{'host_name':'https://portal.example.invalid','webserver_port':8021}):
+        with patch.object(frappe,'sendmail',wraps=frappe.sendmail) as mail, patch.dict(frappe.conf,{'host_name':'https://portal.example.invalid','webserver_port':8021}):
             c=self.issued();self.assertEqual(mail.call_count,1)
             self.assertEqual(mail.call_args.kwargs['recipients'],[self.user])
             self.assertFalse(mail.call_args.kwargs['now'])
@@ -337,7 +337,7 @@ class AppointmentTests(unittest.TestCase):
 
     def test_resend_uses_original_recipient_and_preserves_signed_terms(self):
         c=self.issued()
-        with patch.object(frappe,'sendmail') as mail:
+        with patch.object(frappe,'sendmail',wraps=frappe.sendmail) as mail:
             result=a.resend_invitation(c['name'],c['revision'])
             self.assertEqual(mail.call_args.kwargs['recipients'],[self.user])
             self.assertIn('What to do next',mail.call_args.kwargs['message'])

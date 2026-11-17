@@ -91,7 +91,8 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       const choices=[...new Set([...(masterOptions[key]||[]),...(current?[current]:[])])];
       return ['',...choices];
     }
-    const fields=[{fieldname:'employee',fieldtype:'Link',options:'Employee',label:'Employee',reqd:1,default:letter?.employee,get_query:()=>({query:'sr_hrms.api.employee_search.search'})},
+    const fields=[{fieldname:'employee',fieldtype:'Data',label:'Employee',hidden:1,reqd:1,default:letter?.employee},
+      {fieldname:'employee_picker',fieldtype:'HTML',options:'<label>Employee <span class="text-danger">*</span></label><input class="form-control al-employee-search" aria-label="Search employee by name or email" placeholder="Search by name or email" autocomplete="off"><div class="al-employee-results" role="listbox" aria-label="Employee search results"></div><small class="al-employee-help">Choose an employee from the search results.</small>'},
       {fieldname:'template',fieldtype:'Select',label:'Company template',reqd:1,options:overview.templates.map(t=>({value:t.name,label:t.title})),default:letter?.template||overview.templates[0].name},
       {fieldname:'letter_head',fieldtype:'Select',label:'Letterhead',default:letter?.letterhead_snapshot?.name||'',options:[{value:'',label:'Template / company default'},...headOptions.items.filter(h=>h.company===headOptions.company&&!h.disabled).map(h=>({value:h.name,label:h.brand}))]},
       {fieldtype:'Section Break',label:'Appointment details'}];
@@ -128,6 +129,30 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     if(letter)refreshPreview();
     let pending=0;
     d.fields_dict.employee.df.onchange=async()=>{const id=d.get_value('employee'),n=++pending;if(!id){refreshPreview();return;}const v=await api('employee_defaults',{employee:id});if(n===pending&&id===d.get_value('employee')){for(const [k,val] of Object.entries(v)){if(n!==pending||id!==d.get_value('employee'))return;if(d.fields_dict[k]){if(Object.prototype.hasOwnProperty.call(masterOptions,k))d.set_df_property(k,'options',masterChoices(k,val));await d.set_value(k,val);}}refreshPreview();}};
+    const searchInput=d.$wrapper.find('.al-employee-search'), results=d.$wrapper.find('.al-employee-results');
+    let searchSequence=0, searchTimer;
+    const employeeLabel=row=>row.employee_name+' ? '+(row.email||'No email configured');
+    async function searchEmployees(){
+      const sequence=++searchSequence, text=searchInput.val();
+      results.empty();
+      try{
+        const rows=await api('search_employees',{text});
+        if(sequence!==searchSequence)return;
+        if(!rows.length){results.text('No matching employees. Try another name or email.');return;}
+        rows.forEach(row=>{
+          const option=$('<button type="button" class="btn btn-default btn-block text-left" role="option"></button>').text(employeeLabel(row));
+          option.on('click',async()=>{++searchSequence;clearTimeout(searchTimer);searchInput.val(employeeLabel(row));results.empty();await d.set_value('employee',row.value);});
+          results.append(option);
+        });
+      }catch(error){if(sequence===searchSequence)results.text('Employee search unavailable. Try again.');}
+    }
+    searchInput.on('input',()=>{++searchSequence;clearTimeout(searchTimer);d.set_value('employee','');results.empty();searchTimer=setTimeout(searchEmployees,250);});
+    searchInput.on('focus',()=>{if(!d.get_value('employee'))searchEmployees();});
+    searchInput.on('keydown',event=>{if(event.key==='ArrowDown'){event.preventDefault();results.find('button').first().trigger('focus');}if(event.key==='Escape'){++searchSequence;results.empty();}});
+    results.on('keydown','button',function(event){if(event.key==='ArrowDown'){event.preventDefault();$(this).next('button').trigger('focus');}if(event.key==='ArrowUp'){event.preventDefault();$(this).prev('button').trigger('focus');}});
+    d.$wrapper.on('hidden.bs.modal',()=>{++searchSequence;clearTimeout(searchTimer);});
+    if(letter?.employee){const rows=await api('search_employees',{employee:letter.employee});if(rows.length)searchInput.val(employeeLabel(rows[0]));else{await d.set_value('employee','');results.text('This employee is no longer accessible. Select another employee.');}}
+
   }
   async function open(name) {
     if(pdfDoc){pdfDoc.destroy();pdfDoc=null;}pdfPage=1;pdfZoom=1;

@@ -293,6 +293,21 @@ def editor_options():
 
 
 @frappe.whitelist()
+def search_employees(text='', employee=None):
+    require_hr()
+    filters = {'company': company(), 'docstatus': ['<', 2]}
+    if employee:
+        filters['name'] = employee
+    rows = frappe.get_list('Employee', filters=filters,
+        or_filters=None if employee else {field: ['like', '%' + str(text or '')[:150] + '%']
+            for field in ('employee_name', 'personal_email', 'company_email', 'custom_sr_login_email', 'name')},
+        fields=['name', 'employee_name', 'personal_email', 'company_email', 'custom_sr_login_email'],
+        order_by='employee_name asc, name asc', page_length=25)
+    return [dict(value=r.name, employee_name=r.employee_name,
+        email=r.custom_sr_login_email or r.company_email or r.personal_email or '') for r in rows]
+
+
+@frappe.whitelist()
 def employee_defaults(employee):
     require_hr()
     e = frappe.get_doc('Employee',employee)
@@ -422,10 +437,18 @@ def queue_invitation(doc,d):
     if not frappe.db.exists('Email Account',{'enable_outgoing':1,'default_outgoing':1}):
         frappe.throw('Configure a default outgoing email account before sending invitations.')
     subject,message=invitation_email(doc,d)
-    queued=frappe.sendmail(recipients=[frappe.db.get_value('User',recipient,'email')],subject=subject,message=message,now=False,reference_doctype=LETTER,reference_name=doc.name)
-    if isinstance(getattr(queued,'name',None),str):
-        d['email_queue']=queued.name
-        d.setdefault('email_history',[]).append(dict(queue=queued.name,recipient=recipient,at=now()))
+    previous = frappe.flags.appointment_invitation
+    try:
+        frappe.flags.appointment_invitation = doc.name
+        queued=frappe.sendmail(recipients=[frappe.db.get_value('User',recipient,'email')],subject=subject,message=message,now=False,reference_doctype=LETTER,reference_name=doc.name)
+    finally:
+        frappe.flags.appointment_invitation = previous
+    queue_name = getattr(queued, 'name', None)
+    if not isinstance(queue_name, str) or not frappe.db.exists('Email Queue',
+            {'name': queue_name, 'reference_doctype': LETTER, 'reference_name': doc.name}):
+        frappe.throw('Appointment invitation was not queued. Check outgoing email delivery and retry.')
+    d['email_queue']=queue_name
+    d.setdefault('email_history',[]).append(dict(queue=queue_name,recipient=recipient,at=now()))
 
 
 @frappe.whitelist()

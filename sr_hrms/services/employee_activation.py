@@ -24,7 +24,7 @@ def delivery(doc):
     rows = frappe.get_all('Email Queue', filters={'reference_doctype':'Employee',
         'reference_name':doc.name, 'name':doc.get('custom_sr_login_invite_queue') or ''},
         fields=['status'], limit=1)
-    status = rows[0].status if rows else ('Queued' if doc.get('custom_sr_login_invited_on') else 'Not Sent')
+    status = rows[0].status if rows else ('Queue missing' if doc.get('custom_sr_login_invited_on') else 'Not Sent')
     if rows:
         status = {'Not Sent':'Queued', 'Error':'Failed'}.get(status, status)
     return dict(email=doc.user_id or doc.get('custom_sr_login_email') or doc.personal_email or doc.company_email,
@@ -119,15 +119,19 @@ def queue_invitation(doc, email):
     <p><a href="{escape(link, quote=True)}" style="background:#147d73;color:white;padding:12px 20px;display:inline-block;text-decoration:none">{label}</a></p>
     <p>Do not forward this personal invitation. HR will never ask you to share your password.</p>
     <p>Regards,<br>HR Team</p></div>'''
-    queue = frappe.sendmail(recipients=[email], subject=f'{company_label} | Employee portal access',
-        message=message, now=False, reference_doctype='Employee', reference_name=doc.name)
-    # Frappe versions may return the queue document or None. Query only this transaction's invitation.
+    previous = frappe.flags.employee_login_invitation
+    try:
+        frappe.flags.employee_login_invitation = doc.name
+        queue = frappe.sendmail(recipients=[email], subject=f'{company_label} | Employee portal access',
+            message=message, now=False, reference_doctype='Employee', reference_name=doc.name)
+    finally:
+        frappe.flags.employee_login_invitation = previous
     queue_name = getattr(queue, 'name', None)
     if not isinstance(queue_name, str):
         queue_name = None
-    if not queue_name:
-        queue_name = frappe.db.get_value('Email Queue', {'reference_doctype':'Employee',
-            'reference_name':doc.name}, 'name', order_by='creation desc')
+    if not queue_name or not frappe.db.exists('Email Queue', {'name': queue_name,
+            'reference_doctype': 'Employee', 'reference_name': doc.name}):
+        frappe.throw('Login invitation was not queued. Check outgoing email delivery and retry. No invitation has been recorded.')
     doc.db_set({'custom_sr_login_invited_on':now_datetime(),
         'custom_sr_login_invited_by':frappe.session.user,'custom_sr_login_invite_queue':queue_name})
     doc.add_comment('Info', 'Employee login invitation queued by ' + frappe.session.user)

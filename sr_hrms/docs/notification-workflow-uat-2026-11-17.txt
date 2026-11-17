@@ -1,0 +1,24 @@
+Notification and appointment search fixes - 17 November 2026
+
+Verified on the local/ngrok sr-fix-20261115.local site.
+
+Changes
+- Login, appointment and performance invitations require an actual linked Email Queue before recording success. Suppressed transport produces an actionable error.
+- Historical missing login/performance queues display Queue missing.
+- Appointment employee picker searches name/email and stores the selected canonical Employee ID. Typing partial names does not call preview/default APIs. Search is company-scoped and permission-aware.
+- Daily performance reminder readiness recognizes an explicitly configured external scheduler.
+
+Validation
+- 20 employee activation tests passed, including suppression rollback and missing-queue status.
+- 22 performance workflow tests passed, including warning acknowledgement/response/closure, PIP approval/review/extension/completion/not-met, role and company isolation, private evidence, reminder deduplication and suppression failure.
+- 10 browser workflow/navigation checks passed using isolated HR/Employee accounts. Temporary cases and identities were cleaned up.
+- 9 final regression tests passed, covering appointment email recipients/duplicate protection/resend/failure, employee search permissions and external reminder readiness.
+- Appointment picker browser checks passed for name/email search, label display, keyboard selection, canonical ID, cleared selection and no-match handling.
+- Actual HR permission integration verified performance queue creation and after-commit worker dispatch with SMTP mocked.
+- Authorized Amandeep warning notification reached Sent in queue 0n0936oda8. Prior appointment notification reached Sent in queue jsjnki0ueb. Sent confirms SMTP acceptance, not inbox reading.
+
+Runtime deployment
+Standard deployments use the existing daily sr_hrms.services.performance.reminders scheduler hook and normal Frappe email workers.
+The local demo keeps its global scheduler paused and uses sr-performance-reminders.timer daily at 09:00 Asia/Kolkata, with a successful manual service run. Local site config performance_reminder_external_scheduler=1 reflects this installed timer. Set that flag only where an external reminder scheduler is actually installed.
+The demo's transport allow-list and timer are local infrastructure. They are not deployed to another server by pulling this application commit. A target server needs its normal outgoing account, public URL, scheduler and workers configured.
+SRIAAS appointment template/signatory/letterhead configuration is site data.

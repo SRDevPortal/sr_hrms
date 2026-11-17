@@ -13,6 +13,7 @@ class PerformanceTests(unittest.TestCase):
     def setUp(self):
         self.fixture=ActivationTests()
         self.fixture.setUp()
+        self.addCleanup(self.fixture.doCleanups)
         self.addCleanup(self.fixture.tearDown)
         frappe.db.set_single_value('Performance Settings','email_notifications',0)
         frappe.db.set_single_value('Performance Settings','reminders',1)
@@ -193,7 +194,7 @@ class PerformanceTests(unittest.TestCase):
         self.assertNotIn('attachments',args)
         with self.assertRaises(frappe.ValidationError):self.act(c,'issue')
         self.assertEqual(self.fixture.mail.call_count,1)
-        self.assertEqual(issued['details']['last_email']['status'],'Queued')
+        self.assertEqual(issued['details']['last_email']['status'],'Queued / pending delivery')
         c=self.act(self.plan(),'submit');self.fixture.mail.reset_mock()
         self.act(c,'approve')
         recipients={c.kwargs['recipients'][0] for c in self.fixture.mail.call_args_list}
@@ -217,3 +218,17 @@ class PerformanceTests(unittest.TestCase):
         c=self.warning();self.fixture.mail.side_effect=RuntimeError('Queue unavailable')
         with self.assertRaises(RuntimeError):self.act(c,'issue')
         self.assertEqual(p.get(c['name'])['status'],'Draft')
+
+    def test_suppressed_email_does_not_issue_warning(self):
+        frappe.db.set_single_value('Performance Settings','email_notifications',1)
+        case=self.warning()
+        self.fixture.mail.side_effect=lambda *args, **kwargs: None
+        with self.assertRaises(frappe.ValidationError): self.act(case,'issue')
+        self.assertEqual(p.get(case['name'])['status'],'Draft')
+        self.assertFalse(frappe.flags.performance_notification)
+
+    def test_external_reminder_schedule_status(self):
+        with patch.dict(frappe.conf, {'pause_scheduler': 1, 'performance_reminder_external_scheduler': 0}):
+            self.assertTrue(p.overview()['settings']['scheduler_paused'])
+        with patch.dict(frappe.conf, {'pause_scheduler': 1, 'performance_reminder_external_scheduler': 1}):
+            self.assertFalse(p.overview()['settings']['scheduler_paused'])

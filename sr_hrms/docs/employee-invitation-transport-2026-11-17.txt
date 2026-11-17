@@ -1,0 +1,7 @@
+Employee login invitation transport fix - 17 November 2026
+Scope: local/ngrok demo runtime and source guard.
+Finding: Employee login invitation transport returned None, yet invitation timestamp was saved; delivery() then falsely reported Queued. Manual Communication and login invitation are separate flows.
+Fix: Invitation queuing marks a scoped internal context and requires a real Email Queue matching the Employee before recording success. The old fallback to any previous employee queue has been removed. Missing historical queues report Queue missing.
+Local transport: permits login invitation only inside the invitation context; worker verifies the queue equals the persisted employee invitation queue. Existing manual Employee communications and Joining mail remain supported. Other demo notifications remain suppressed.
+Checks: affected Employee HR-EMP-00009 resend under actual HRMS Admin permissions created a real linked queue in a rolled-back transaction. Worker dispatch tested with SMTP mocked. Browser Actions > Resend Login Invite opens without JS errors. Configured SMTP TLS and authentication passed without sending mail. No old invitations were resent, no test mail sent.
+Deployment: source files changed locally; demo transport is local infrastructure, not app deployment. Source guard and regression tests are included with the notification workflow fixes.

@@ -4,10 +4,14 @@ ROLES = ("Employee HRO", "HR HRO", "Admin HRO", "HR Manager HRO", "HR User HRO",
 
 
 def before_install():
+    from sr_hrms.setup.install_schema import prepare_schema_sync
+    prepare_schema_sync()
     create_roles()
 
 
 def after_install():
+    from sr_hrms.setup.install_schema import verify_schema_sync
+    verify_schema_sync()
     from sr_hrms.setup.standard_master_prerequisites import ensure_standard_masters
     ensure_standard_masters()
     create_roles()
@@ -31,6 +35,8 @@ def after_install():
 
 
 def after_migrate():
+    from sr_hrms.setup.install_schema import verify_schema_sync
+    verify_schema_sync()
     from sr_hrms.setup.standard_master_prerequisites import ensure_standard_masters
     ensure_standard_masters()
     create_roles()

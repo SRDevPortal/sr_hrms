@@ -1,0 +1,77 @@
+HRMS schema installation fix and recovery
+========================================
+
+Observed failure
+----------------
+bhomeo.buopso.net failed in after_install while creating
+Shift Type.attendance_policy: its target Attendance Policy DocType was absent.
+GitLab dev ac76c47 has the required schema and the same tree as bbd8e5b.
+
+Reproduced failure mechanism
+---------------------------
+Frappe sync_for reads local.app_modules. A missing sr_hrms entry causes zero
+schema files to be imported without an error. A regression exercises the real
+Frappe sync discovery with its importer/commit mocked: zero import calls before
+repair; Attendance Policy and the other release files discovered after repair.
+This proves the mechanism, not the exact state of the inaccessible target server.
+
+Change
+------
+Before install/migrate: validate loaded modules.txt, module/controller files and
+required schemas. Check imported module path and reject foreign module ownership.
+Repair only this app's in-process discovery; preserve other app entries and
+invalidate the persistent module caches.
+After normal Frappe schema sync, before native form mutations: verify all release
+DocTypes and non-singleton/non-virtual tables. An incomplete sync fails with an
+explicit recovery message. No placeholder DocType, validation bypass, data deletion
+or manual database schema alteration is used.
+Exclude generated sr_hrms/outputs artifacts from source distributions.
+
+Validation
+----------
+Local Frappe/MariaDB regression suite: 56 tests, 52 passed, 4 skipped.
+Modules: test_install_schema, test_standard_backend, test_deployment_migration,
+test_child_migration_recovery, test_migration_conflicts, test_migration_masters.
+Four skipped tests require an explicitly configured isolated contention-test DB.
+All 61 checked-in app schemas and their tables verified against the local site.
+Clean-checkout wheel build passed: 61 schemas, exact current installer source,
+and no generated outputs/tmp files (including explicit exclusion probes).
+The first build from the dirty local build directory retained old output files;
+do not ship that artifact. Use a clean build directory for releases.
+Python compilation and git diff whitespace checks passed.
+Real discovery regression mocks imports/commits; it is NOT a complete fresh-site
+installation. Existing-site checks are not an executed full bench migration.
+No real employee business data or email was created by the test runner.
+
+Production recovery sequence for the bench operator
+--------------------------------------------------
+1. Use the existing maintenance/deployment process; take a database/files backup.
+2. Check out the fixed dev commit in the actual bench app checkout.
+3. Confirm the runtime imports that checkout:
+   bench --site bhomeo.buopso.net execute frappe.get_app_path --args '["sr_hrms"]'
+4. Inspect installation state:
+   bench --site bhomeo.buopso.net list-apps
+5. If sr_hrms is already listed (failure may occur after app registration):
+   bench --site bhomeo.buopso.net migrate
+   If it is not listed:
+   bench --site bhomeo.buopso.net install-app sr_hrms
+   bench --site bhomeo.buopso.net migrate
+6. Verify:
+   bench --site bhomeo.buopso.net execute sr_hrms.setup.install_schema.verify_schema_sync
+   bench --site bhomeo.buopso.net execute sr_hrms.setup.deployment_migration.verify
+7. Build assets, clear site cache and restart backend/workers through the existing
+   deployment procedure. Restore the previous scheduler/maintenance state only
+   after all commands succeed.
+8. Check Employee, Shift Type, Attendance Policy, salary setup and an HR-only
+   account on the actual site. Verify company mapping and existing app access.
+
+Do not use --skip-failing, force-uninstall HRMS, delete metadata, or create dummy
+DocTypes. If the new error names a missing file/wrong path, correct deployment
+contents first; do not proceed with partial code.
+
+Remaining production gates
+--------------------------
+Full isolated new-site install, full migration and the actual production smoke
+test remain mandatory before claiming production acceptance. This session has
+GitLab access but no administrative connection to bhomeo.buopso.net. A Git push
+does not execute the target migration or prove payroll/email/device readiness.

@@ -4,6 +4,7 @@ recursive-include sr_hrms/public/vendor LICENSE
 recursive-exclude sr_hrms *.pyc
 
 prune sr_hrms/output
+prune sr_hrms/outputs
 prune sr_hrms/plans
 prune sr_hrms/build
 prune sr_hrms/migration_reports

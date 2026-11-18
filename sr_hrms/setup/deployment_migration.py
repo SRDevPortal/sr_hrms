@@ -3,6 +3,8 @@ import frappe
 
 
 def before_migrate():
+    from sr_hrms.setup.install_schema import prepare_schema_sync
+    prepare_schema_sync()
     acquire_migration_lock()
     if not frappe.db.exists("DocType", "Company HRO"):
         return

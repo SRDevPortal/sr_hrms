@@ -80,6 +80,15 @@ class DeployScriptTests(unittest.TestCase):
         self.assertTrue(any('build' in c for c in self.calls()))
         self.assertFalse(any('migrate' in c for c in self.calls()))
 
+    def test_asset_verification_failure_blocks_success_baseline(self):
+        self.verified_baseline()
+        before = (self.state / 'success.json').read_bytes()
+        self.revision('sr_hrms/public/js/example.js')
+        self.env['FAIL_STEP'] = 'sr_hrms.setup.ui_release.verify'
+        self.assertEqual(self.run_deploy().returncode, 7)
+        self.assertEqual((self.state / 'success.json').read_bytes(), before)
+        self.assertTrue((self.state / 'pending.json').exists())
+
     def test_schema_hooks_unknown_and_dependency_changes_force_full(self):
         self.verified_baseline()
         for path in ('sr_hrms/sr_hrms/doctype/example/example.json', 'sr_hrms/hooks.py', 'requirements.txt', 'unknown.txt', 'sr_hrms/services/letterheads.py'):
@@ -185,6 +194,7 @@ class DeployScriptTests(unittest.TestCase):
             ["--site", "example.test", "backup", "--with-files"],
             ["--site", "example.test", "migrate"],
             ["build", "--app", "sr_hrms"],
+            ["--site", "example.test", "execute", "sr_hrms.setup.ui_release.verify"],
             ["--site", "example.test", "clear-cache"],
             ["--site", "example.test", "execute", "sr_hrms.setup.deployment_migration.verify"],
         ])

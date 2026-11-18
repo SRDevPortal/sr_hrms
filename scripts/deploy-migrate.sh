@@ -73,12 +73,14 @@ run_step backup "$bench_executable" --site "$site" backup --with-files
 echo "Applying required migration/build steps for $site..."
 if [[ "$mode" == full ]]; then run_step migrate "$bench_executable" --site "$site" migrate; fi
 if [[ "$mode" != runtime ]]; then run_step build "$bench_executable" build --app sr_hrms; fi
+run_step assets "$bench_executable" --site "$site" execute sr_hrms.setup.ui_release.verify
 run_step cache "$bench_executable" --site "$site" clear-cache
 run_step verify "$bench_executable" --site "$site" execute sr_hrms.setup.deployment_migration.verify
 
 if [[ -n "${HRMS_ROLLOUT_VERIFY:-}" ]]; then
     run_step rollout "$HRMS_ROLLOUT_VERIFY" "$bench_directory" "$site"
     run_step post_rollout "$bench_executable" --site "$site" execute sr_hrms.setup.deployment_migration.verify
+    run_step post_rollout_assets "$bench_executable" --site "$site" execute sr_hrms.setup.ui_release.verify
     "$bench_directory/env/bin/python" "$script_directory/deployment-plan.py" complete "$bench_directory" "$site"
     echo "Verified release baseline recorded."
 else

@@ -12,7 +12,10 @@ APPLICATION_WORKSPACES = (
 
 def initialize_single_company():
     """Resolve one native accounting company; never guess among multiple companies."""
-    configured = company() or frappe.conf.get("sr_hrms_company")
+    current, requested = company(), frappe.conf.get("sr_hrms_company")
+    if current and requested and current != requested:
+        frappe.throw("hro_company and sr_hrms_company disagree; reconcile the company mapping before setup.")
+    configured = current or requested
     if configured:
         configured = employee_gateway.exists("Company", configured)
         if not configured:
@@ -27,6 +30,9 @@ def initialize_single_company():
         # Leave a new installation unbound until that form has been saved.
         return
     from frappe.installer import update_site_config
+    # Persist before binding: an interrupted starter setup must resume on migrate.
+    update_site_config("sr_hrms_setup_pending", True)
+    frappe.conf.sr_hrms_setup_pending = True
     for key in ("hro_company", "sr_hrms_company"):
         update_site_config(key, configured)
         frappe.conf[key] = configured
@@ -34,6 +40,25 @@ def initialize_single_company():
     bind_setup_salary_components(configured)
     from sr_hrms.setup.starter_policies import ensure_starter_templates
     ensure_starter_templates(configured)
+    # Do not commit the caller's transaction. If it rolls back, leave the marker
+    # pending so the next migrate resumes the idempotent initializer.
+    def mark_complete():
+        update_site_config("sr_hrms_setup_pending", False)
+        frappe.conf.sr_hrms_setup_pending = False
+    frappe.db.after_commit.add(mark_complete)
+
+
+def recover_company_setup():
+    """Resume failed installation without reseeding an established deployment."""
+    if not company() or frappe.conf.get("sr_hrms_setup_pending"):
+        initialize_single_company()
+        return
+    requested = frappe.conf.get("sr_hrms_company")
+    if requested and requested != company():
+        frappe.throw("hro_company and sr_hrms_company disagree; reconcile the company mapping before setup.")
+    if not employee_gateway.exists("Company", company()):
+        frappe.throw("The configured HRMS Company does not exist; correct the company mapping before migration.")
+    configure_single_company()
 
 
 def bind_setup_salary_components(configured):

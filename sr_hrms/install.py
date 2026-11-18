@@ -55,8 +55,8 @@ def after_migrate():
     backfill_payroll_entry_currency()
     backfill_payroll_form_currency()
     ensure_payslip_print_format()
-    from sr_hrms.setup.single_company import configure_single_company
-    configure_single_company()
+    from sr_hrms.setup.single_company import recover_company_setup
+    recover_company_setup()
     ensure_app_branding()
     from sr_hrms.services.native_leave_scheduler import configure
     configure()

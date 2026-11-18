@@ -1,0 +1,61 @@
+Company setup recovery and stale UI deployment checks
+====================================================
+
+Changes
+-------
+Migration now resumes company initialization when the site is unbound or a
+previous initializer left sr_hrms_setup_pending true. A single existing company
+may be selected; multiple companies still require explicit sr_hrms_company.
+Conflicting configured identities stop setup. Established bound sites do not
+reseed starter policies on routine migration.
+
+The initializer marks setup pending before binding. Completion is cleared only
+after the database transaction commits; failures/rollbacks leave retry enabled.
+It does not commit the caller's transaction.
+
+Missing company binding prevents the company-scoped HRMS UI from activating.
+Recovering that binding addresses this code-backed cause of the old/default UI.
+Three direct JavaScript includes previously used unversioned/fixed v=1 URLs.
+They now use content hashes, while compiled sr_hrms.bundle.js continues to use
+Frappe's content-hashed build pipeline.
+
+deploy-migrate.sh now verifies the static-asset checkout, asset manifest and
+nonempty compiled bundle after build and after an optional verified rollout.
+An asset verification failure cannot advance the successful deployment baseline.
+This checks paths/build presence, not the contents of a remote CDN cache or the
+running backend's loaded code. Restart/HTTP verification remain mandatory.
+
+Validation
+----------
+90 tests run: 86 passed, 4 isolated database contention tests skipped.
+Includes installation schema regressions, migration preservation, failed setup
+retry, pending marker commit behavior, established-site preservation, conflicting
+companies, content hash changes, asset mismatch/missing bundle, and shell
+deployment failure/order/baseline behavior. Shell tests use a fake bench command;
+they are not a real target-server rollout. Python compilation, shell syntax and
+git diff checks passed.
+Clean-checkout wheel build passed with 61 schemas, current asset/recovery helpers,
+and no generated outputs/tmp artifacts.
+
+Deployment
+----------
+Deploy the complete fixed checkout, run migration, build sr_hrms assets, clear
+site cache, and restart backend/workers from the same release. Prefer the existing
+scripts/deploy-migrate.sh workflow; its maintenance/scheduler state must be restored
+by the deployment operator only after successful rollout checks.
+
+After rollout, run:
+bench --site bhomeo.buopso.net execute sr_hrms.setup.ui_release.verify
+bench --site bhomeo.buopso.net execute sr_hrms.setup.install_schema.verify_schema_sync
+bench --site bhomeo.buopso.net execute sr_hrms.setup.deployment_migration.verify
+
+Save pending work, then reload an already-open browser tab to get the new boot
+settings and scripts. This patch does not forcibly refresh tabs or discard forms.
+ERPNext/other-app workspaces and data are not removed as a UI workaround.
+
+Limits
+------
+No administrative access to bhomeo.buopso.net was available in this session.
+No live browser visual verification, real target migration or complete new-site
+installation was performed. A Git push alone does not load new Python workers,
+build assets, purge an external proxy/CDN, or prove the target UI is updated.

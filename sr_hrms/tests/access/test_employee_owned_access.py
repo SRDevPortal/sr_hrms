@@ -51,11 +51,18 @@ class EmployeeOwnedAccessTests(unittest.TestCase):
         self.change('Employee','HR','Admin');self.change('Employee','Employee','Admin')
         self.assertIn('Employee HRO',frappe.get_roles(self.people['Employee'].user_id))
 
-    def test_admin_cannot_promote_admin(self):
-        with self.assertRaises(frappe.PermissionError):self.change('Employee','Admin','Admin')
+    def test_admin_can_appoint_hrms_admin_without_site_admin_rights(self):
+        self.change('Employee','Admin','Admin')
+        roles = set(frappe.get_roles(self.people['Employee'].user_id))
+        self.assertIn('Admin HRO', roles)
+        self.assertIn('Sales User', roles)
+        self.assertNotIn('System Manager', roles)
 
-    def test_admin_cannot_demote_admin(self):
-        with self.assertRaises(frappe.PermissionError):self.change('Admin2','HR','Admin')
+    def test_admin_can_demote_another_hrms_admin(self):
+        self.change('Admin2','HR','Admin')
+        roles = set(frappe.get_roles(self.people['Admin2'].user_id))
+        self.assertIn('HR HRO', roles)
+        self.assertNotIn('Admin HRO', roles)
 
     def test_hr_cannot_change_access(self):
         with self.assertRaises(frappe.PermissionError):self.change('Employee','HR','HR')

@@ -30,10 +30,7 @@ frappe.ui.form.on("Employee", {
       frm.set_df_property('custom_sr_hrms_access','read_only',1);
       if (!frm.is_new() && (frappe.boot.hrms_system_admin || frappe.boot.hro_user_type === 'Admin HRO')) {
         frm.add_custom_button(__('Change HRMS Access'), () => {
-          const choices = frappe.boot.hrms_system_admin ? ['Employee','HR','Admin'] : ['Employee','HR'];
-          if (!frappe.boot.hrms_system_admin && frm.doc.custom_sr_hrms_access === 'Admin') {
-            return frappe.msgprint(__('Only System Admin can change an HRMS Admin.'));
-          }
+          const choices = ['Employee','HR','Admin'];
           const d = new frappe.ui.Dialog({title:__('Change HRMS Access'),fields:[
             {fieldname:'access',fieldtype:'Select',label:__('HRMS Access'),options:choices.join('\n'),default:frm.doc.custom_sr_hrms_access || 'Employee',reqd:1},
             {fieldtype:'HTML',options:'<p>Only HRMS access changes. Other apps and the shared login remain unchanged.</p>'}

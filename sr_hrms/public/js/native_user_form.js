@@ -10,7 +10,8 @@ function configure_hrms_invitation(frm) {
         return; // Other applications retain their normal User invitation flow.
     }
     const managed = Boolean(frappe.boot.hro_company &&
-        (frm.doc.hro_role || (frm.doc.user_type === 'System User' && frm.doc.enabled)) &&
+        (frm.doc.hro_role || (frm.doc.roles || []).some(row =>
+            ['Employee HRO', 'HR HRO', 'Admin HRO'].includes(row.role))) &&
         !['Administrator', 'Guest'].includes(frm.doc.name));
     frm.set_df_property('send_welcome_email', 'read_only', managed ? 1 : 0);
     frm.set_df_property('send_welcome_email', 'description', managed

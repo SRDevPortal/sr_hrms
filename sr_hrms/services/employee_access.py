@@ -47,8 +47,8 @@ def validate(doc, method=None):
         frappe.throw('This login already belongs to another employee. Each login must have one HRMS employee record.')
     changed = value != (before or 'Employee')
     if changed:
-        if not system_admin() and (not is_admin() or value == 'Admin' or before == 'Admin'):
-            frappe.throw('Only System Admin can appoint or remove an HRMS Admin. HRMS Admin can assign HR or Employee access.', frappe.PermissionError)
+        if not is_admin():
+            frappe.throw('Only System Admin or HRMS Admin can change HRMS access.', frappe.PermissionError)
     if value != 'Employee' and (not doc.user_id or not frappe.db.get_value('User',doc.user_id,'enabled')):
         frappe.throw('Save the employee with an enabled login before assigning HR or Admin access. System Admin manages disabled shared logins.')
     # Prevent reassignment of an identity that owns app access.
@@ -59,8 +59,8 @@ def validate(doc, method=None):
         others = frappe.get_all('Employee', filters={'company': doc.company, FIELD: 'Admin', 'name': ['!=', doc.name]}, fields=['user_id','custom_sr_status','status'])
         if not any(r.user_id and not inactive(r) and frappe.db.get_value('User',r.user_id,'enabled') for r in others):
             frappe.throw('Appoint another active HRMS Admin before removing the last Admin access.')
-    if old and before == 'Admin' and inactive(doc) and not inactive(old) and not system_admin():
-        frappe.throw('Only System Admin can suspend an HRMS Admin.', frappe.PermissionError)
+    if old and before == 'Admin' and inactive(doc) and not inactive(old) and not is_admin():
+        frappe.throw('Only System Admin or HRMS Admin can suspend an HRMS Admin.', frappe.PermissionError)
     if old and before == 'HR' and inactive(doc) != inactive(old) and not (system_admin() or is_admin()):
         frappe.throw('Only HRMS Admin can change an HR employee access status.', frappe.PermissionError)
     if old and before in ('HR','Admin') and (value == 'Employee' or inactive(doc)):
@@ -143,7 +143,7 @@ def set_access(employee, access, modified):
 
 def install():
     from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
-    create_custom_fields({'Employee':[dict(fieldname=FIELD,label='HRMS Access',fieldtype='Select',options='Employee\nHR\nAdmin',default='Employee',read_only=1,hidden=1,insert_after='employee_name',description='System Admin appoints Admins. HRMS Admin assigns HR or Employee access.') ]},update=True)
+    create_custom_fields({'Employee':[dict(fieldname=FIELD,label='HRMS Access',fieldtype='Select',options='Employee\nHR\nAdmin',default='Employee',read_only=1,hidden=1,insert_after='employee_name',description='System Admin or HRMS Admin assigns Employee, HR or Admin access within HRMS only.') ]},update=True)
     if enabled():
         from frappe.permissions import update_permission_property
         from sr_hrms.setup.native_master_schema import _permission

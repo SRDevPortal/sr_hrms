@@ -45,9 +45,12 @@ def start():
                  'created': 0, 'linked': 0, 'skipped': 0, 'failed': 0, 'errors': []}
         store(state)
         try:
-            frappe.enqueue('sr_hrms.api.bulk_employee_sync.run', queue='long',
+            job = frappe.enqueue('sr_hrms.api.bulk_employee_sync.run',
+                           queue=frappe.conf.get('employee_sync_queue') or 'long',
                            timeout=14400, job_id=JOB_ID, deduplicate=True,
                            users=users, state=state)
+            if job is None:
+                frappe.throw(_('Employee sync could not be queued. Ask the system administrator to check background workers.'))
         except Exception:
             store(dict(state, status='interrupted'))
             raise

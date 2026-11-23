@@ -16,14 +16,16 @@
     const original = settings.onload;
     settings.onload = function (listview) {
         original?.call(this, listview);
-        if (frappe.boot.employee_owned_hrms_access) return;
-        if (frappe.session.user !== 'Administrator' && !frappe.user.has_role('Admin HRO') && !frappe.user.has_role('HR HRO')) return;
+        const ownedAccess = Boolean(frappe.boot.employee_owned_hrms_access);
+        const canSync = frappe.session.user === 'Administrator' || frappe.user.has_role('Admin HRO') ||
+            (ownedAccess ? frappe.boot.hrms_system_admin : frappe.user.has_role('HR HRO'));
+        if (!canSync) return;
         listview.page.add_inner_button(__('Sync Users'), async () => {
             const api = 'sr_hrms.api.bulk_employee_sync.';
             const summary = (await frappe.call({method: api + 'preview', type: 'GET'})).message;
             let timer;
             const dialog = new frappe.ui.Dialog({
-                title: __('Sync Users to Employee HRO'),
+                title: __('Sync Users to Employees'),
                 fields: [{fieldtype: 'HTML', fieldname: 'progress'}],
                 primary_action_label: __('Sync All Users'),
                 primary_action: async () => {
@@ -40,7 +42,9 @@
                 const active = ['queued', 'running'].includes(state.status);
                 dialog.get_primary_btn().prop('disabled', active);
                 let html = `<p>${__('Total eligible users')}: <b>${summary.total}</b> · ${__('Already linked')}: <b>${summary.already_linked}</b> · ${__('Pending mapping')}: <b>${summary.pending}</b></p>
-                    <p>${__('Sync runs in the background. Existing profiles are reused. New profiles are Pending Onboarding. HR/Admin HRO, disabled and website accounts are excluded.')}</p>`;
+                    <p>${ownedAccess
+                        ? __('Sync includes system users, including disabled accounts. Administrator, Guest and website accounts are excluded. Existing employees and access are preserved; new employees are Pending Onboarding. Other app roles, passwords and login status remain unchanged.')
+                        : __('Sync runs in the background. Existing profiles are reused. New profiles are Pending Onboarding. HR/Admin HRO, disabled and website accounts are excluded.')}</p>`;
                 if (state.status !== 'idle') {
                     html += `<p><b>${esc(__(state.status))}</b> — ${Number(state.processed || 0)} / ${Number(state.total || 0)}</p>
                         <p>${__('Created')}: ${Number(state.created || 0)} · ${__('Linked')}: ${Number(state.linked || 0)} · ${__('Skipped')}: ${Number(state.skipped || 0)} · ${__('Failed')}: ${Number(state.failed || 0)}</p>`;

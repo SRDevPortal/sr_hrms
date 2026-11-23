@@ -92,7 +92,7 @@ def protect_delete(doc, method=None):
 
 
 def validate_user(doc, method=None):
-    """Default staff accounts to Employee HRO; preserve other application roles."""
+    """Protect explicit HRMS membership without taking ownership of shared Users."""
     if not company() or doc.name in {"Administrator", "Guest"}:
         return
     from sr_hrms.services.employee_access import enabled, guard_user
@@ -100,15 +100,11 @@ def validate_user(doc, method=None):
         guard_user(doc)
         return
     previous = doc.get_doc_before_save()
-    old_role = previous.get("hro_role") if previous else None
+    old_role = (previous.get("hro_role") or "") if previous else ""
     role = doc.get("hro_role") or ""
     supplied = {row.role for row in doc.roles} & set(USER_TYPES)
     previous_supplied = {row.role for row in previous.roles} & set(USER_TYPES) if previous else set()
-    default_employee = (not role and not old_role and not supplied
-                        and doc.user_type == "System User" and doc.enabled)
-    if default_employee:
-        role = "Employee HRO"
-    elif not role and not old_role and not supplied:
+    if not role and not old_role and not supplied and not previous_supplied:
         return
     if role and role not in USER_TYPES:
         frappe.throw(_("Choose Employee HRO, HR HRO or Admin HRO."))
@@ -117,14 +113,15 @@ def validate_user(doc, method=None):
     if native_roles != previous_native and frappe.session.user != "Administrator" and "System Manager" not in frappe.get_roles():
         frappe.throw(_("Only a site System Manager can change other application roles."), frappe.PermissionError)
     membership_changed = role != old_role or supplied != previous_supplied
-    if membership_changed or (previous and doc.enabled != previous.enabled):
+    # Profile edits and login enable/disable use Frappe's User permissions.
+    # Only an actual HRMS membership change needs HRMS authority here.
+    if membership_changed:
         onboarding = (_employee_onboarding_user.get() is doc and doc.is_new()
                       and role == "Employee HRO" and bool({"HR HRO", "Admin HRO"} & set(frappe.get_roles())))
-        site_admin_default = default_employee and "System Manager" in frappe.get_roles()
         hr_employee_sync = (_employee_sync_user.get() is doc and role == 'Employee HRO'
                             and not old_role and native_roles == previous_native
                             and 'HR HRO' in frappe.get_roles())
-        if not onboarding and not site_admin_default and not hr_employee_sync:
+        if not onboarding and not hr_employee_sync:
             require_admin()
     if old_role == "Admin HRO" and doc.name == frappe.session.user and (role != old_role or not doc.enabled):
         frappe.throw(_("You cannot remove your own HRO Admin access."))

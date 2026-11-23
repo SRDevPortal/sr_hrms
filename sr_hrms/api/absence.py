@@ -12,9 +12,18 @@ def options():
     manager = frappe.session.user == 'Administrator' or 'HR Manager HRO' in effective_roles()
     config = frappe.get_single('Absence Settings')
     employee = employee_for_user()
+    # Include standard active employees as well as managed Employee HRO records.
+    # The managed status is blank on native/demo employees; it is not inactivity.
+    employees = []
+    if manager:
+        employees = [dict(name=e.name, full_name=e.employee_name, employee_code=e.employee_number)
+            for e in frappe.get_list('Employee', filters={'company':company,'status':'Active'},
+                fields=['name','employee_name','employee_number','custom_sr_status'],
+                order_by='employee_name asc', limit_page_length=0)
+            if e.custom_sr_status in (None, '', 'Active', 'On Leave')]
     return dict(company=company, employee=employee, employee_name=employee_gateway.get_value('Employee HRO', employee, 'full_name') if employee else None, manager=manager,
         comp_off_leave_type=config.comp_off_leave_type,
-        employees=employee_gateway.get_list("Employee HRO", filters={"company":company,"status":["in",["Active","On Leave"]]}, fields=["name","full_name","employee_code"], limit_page_length=0) if manager else [],
+        employees=employees,
         categories=[dict(name=r.name, label=r.label, behavior=r.behavior, half_day=r.allow_half_day)
                     for r in config.categories if r.enabled and r.behavior not in ('NH','DH')],
         leave_types=employee_gateway.get_all('Leave Type', filters={'company':company,'disabled':0,

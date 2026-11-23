@@ -7,7 +7,7 @@ for(const role of ['Admin HRO','HR HRO','Employee HRO']){
  const frm={doc:{status:'Draft'},is_new:()=>false,is_dirty:()=>false,add_custom_button:label=>buttons.push(label),toggle_display(){}};
  handlers.refresh(frm);
  assert.equal(buttons.includes('Activate Policy'),role!=='Employee HRO');
- assert.equal(buttons.includes('Starter policy setup'),role!=='Employee HRO');
+ assert.equal(buttons.includes('Company Setup & Policies'),role!=='Employee HRO');
  assert.equal(buttons.includes('Activate with flexible date'),role!=='Employee HRO');
  buttons=[];frm.is_dirty=()=>true;handlers.refresh(frm);
  assert.equal(buttons.includes('Activate with flexible date'),false);

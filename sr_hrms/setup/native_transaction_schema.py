@@ -9,7 +9,11 @@ def install():
     from sr_hrms.setup.native_master_schema import install as install_layout, contract
     had_active_checkbox = frappe.db.has_column('Salary Structure','custom_sr_is_active')
     create_custom_fields({'Holiday List':[dict(fieldname='custom_sr_leave_application',
-        label='Leave Calculation Snapshot',fieldtype='Link',options='Leave Application',hidden=1,read_only=1)]},update=True)
+        label='Leave Calculation Snapshot',fieldtype='Link',options='Leave Application',hidden=1,read_only=1),
+        dict(fieldname='custom_sr_leave_calculation_snapshot',label='Internal Leave Calendar',
+            fieldtype='Check',hidden=1,read_only=1,default='0')]},update=True)
+    frappe.db.set_value('Holiday List', {'custom_sr_leave_application':['is','set']},
+        'custom_sr_leave_calculation_snapshot', 1, update_modified=False)
     for dt in CONFIG:
         create_custom_fields({dt:[dict(fieldname='custom_sr_managed', label='Application Workflow',
             fieldtype='Check', hidden=1, read_only=1, default='0')]}, update=True)

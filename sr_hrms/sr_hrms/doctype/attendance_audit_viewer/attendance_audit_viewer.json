@@ -1,0 +1,25 @@
+{
+  "doctype": "DocType",
+  "name": "Attendance Audit Viewer",
+  "module": "SR HRMS",
+  "engine": "InnoDB",
+  "autoname": "hash",
+  "istable": 1,
+  "fields": [
+    {
+      "fieldname": "user",
+      "fieldtype": "Link",
+      "label": "HR User",
+      "options": "User",
+      "reqd": 1,
+      "in_list_view": 1
+    }
+  ],
+  "field_order": [
+    "user"
+  ],
+  "permissions": [],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "track_changes": 0
+}

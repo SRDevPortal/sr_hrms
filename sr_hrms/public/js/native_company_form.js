@@ -18,3 +18,11 @@ frappe.ui.form.on('Company', {
     $('.bp-sidebar .bp-brand-mark').text(frm.doc.company_name.slice(0, 1));
   }
 });
+
+frappe.ui.form.on('Company', {refresh(frm) {
+  frappe.call('sr_hrms.services.attendance_audit.access').then(({message:a})=>{
+    frm.toggle_display('custom_sr_attendance_audit_section',a.admin);
+    frm.toggle_display('custom_sr_attendance_audit_viewers',a.admin);
+  });
+  frm.set_query('user','custom_sr_attendance_audit_viewers',()=>({query:'sr_hrms.services.attendance_audit.viewer_candidates'}));
+}});

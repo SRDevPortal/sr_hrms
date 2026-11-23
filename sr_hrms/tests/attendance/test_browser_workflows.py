@@ -43,7 +43,13 @@ class TestBrowserWorkflows(FrappeTestCase):
         return self.browser_doc(doc)
 
     def test_json_approval_dates_and_datetimes(self):
-        create_comp_off_schedule(self.employee, add_days(today(), -1))
+        # The comp-off request is for today; yesterday is only the regularization
+        # date. Deriving the off-day from yesterday makes this fail on Mondays.
+        create_comp_off_schedule(self.employee, today())
+        assignment = employee_gateway.get_value("Work Schedule Assignment",
+            {"employee": self.employee.name, "status": "Active"}, "name")
+        employee_gateway.set_value("Work Schedule Assignment", assignment,
+            "from_date", add_days(today(), -1))
         attendance = create_comp_off_attendance(self.employee)
         schedule = employee_gateway.get_value("Work Schedule Assignment",
             {"employee": self.employee.name, "status": "Active"}, "work_schedule")

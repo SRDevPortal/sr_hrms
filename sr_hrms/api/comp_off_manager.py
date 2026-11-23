@@ -4,7 +4,7 @@ from sr_hrms.services import employee_gateway
 from frappe.utils import getdate, today, flt
 from sr_hrms.api.daily_overview import allowed_company
 from sr_hrms.services.attendance.rules import require_company_hr_manager
-from sr_hrms.services.holiday_benefits import benefit_for, resolved_benefit
+from sr_hrms.services.holiday_benefits import benefit_for, resolved_benefit, eligible_off_day
 
 
 def scope():
@@ -26,13 +26,17 @@ def get_rows(date=None):
         fields=["name", "employee", "employee_name", "status", "comp_off_days", "reason", "expiry_date", "benefit_type", "credit_source"], order_by="creation desc")
     rows = []
     attendance_by_employee = {a.employee: a for a in attendance}
-    employees = employee_gateway.get_all("Employee HRO", filters={"company": company,
-        "current_company_joining_date": ["<=", day]},
-        fields=["name", "full_name", "employee_code", "last_working_date", "status"], order_by="full_name asc")
+    employees = frappe.get_all("Employee", filters={"company": company,
+        "date_of_joining": ["<=", day]},
+        fields=["name", "employee_name as full_name", "employee_number as employee_code",
+                "custom_sr_last_working_date", "relieving_date", "status", "custom_sr_status"],
+        order_by="employee_name asc")
     for person in employees:
-        if person.status not in ("Active", "On Leave", "Exited"):
+        status = person.custom_sr_status or person.status
+        if status not in ("Active", "On Leave", "Exited", "Left"):
             continue
-        if person.last_working_date and getdate(person.last_working_date) < day:
+        last_working_date = person.custom_sr_last_working_date or person.relieving_date
+        if last_working_date and getdate(last_working_date) < day:
             continue
         att = attendance_by_employee.get(person.name) or dict(employee=person.name,
             attendance_status="No off-day attendance", working_hours=0, processing_status="Not recorded")
@@ -42,6 +46,7 @@ def get_rows(date=None):
         rows.append(dict(att, employee_name=person.full_name, employee_code=person.employee_code,
             benefit=rule.benefit, total_pay_multiplier=rule.multiplier,
             allow_hr_direct=bool(employee_policy.allow_hr_direct) if employee_policy else True,
+            eligible_work_date=day <= getdate(today()) and eligible_off_day(person.name, company, day, employee_policy),
             policy_version=employee_policy.name if employee_policy else None,
             comp_off_expiry=comp_expiry(company, day, person.name),
             assigned_policy=bool(employee_policy and employee_policy.get('assignment_only')),

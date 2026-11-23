@@ -39,7 +39,6 @@
       ["Leave allocations", "Review each employee's allocated leave", "leave-allocation"],
       ["Monthly leave credits", "Review leave earned through monthly accrual", "leave-accrual"],
       ["Monthly leave closing", "Review encashment, carry forward and monthly balances", "monthly-leave-closing"],
-      ["Comp-off & holiday work", "Mark extra work and approve employee benefits", "comp-off-manager-hro"],
       ["Adjust leave balance", "Record a correction with a clear reason", "leave-balance-adjustment"],
     ]],
     payroll: ["Monthly salary", "Set up salary and deductions first. Review attendance before calculating monthly payslips.", [
@@ -49,17 +48,13 @@
       ["View salary slips", "Review earnings, deductions and take-home pay", "salary-slip"],
       ["Final settlement", "Complete employee clearance and exit settlement", "employee-separation"],
     ]],
-    setup: ["Company rules & setup", "These are shared company settings. For a new employee, use Employees & joining instead.", [
-      ["Starter policy setup", "Review default attendance, schedules, leave and automatic comp-off", "hr-policy-setup"],
-      ["Departments", "Maintain the teams employees belong to", "department"],
-      ["Job titles", "Maintain employee designations", "designation"],
-      ["Working days & weekly offs", "Maintain work schedule templates", "work-schedule"],
-      ["Shift timings", "Maintain daily working hours", "shift-type"],
-      ["Holiday lists", "Maintain the holidays used by schedules", "holiday-list"],
-      ["HR Policy Settings", "Versioned leave, encashment and comp-off rules", "hr-policy-settings"],
-      ["Leave policies", "Maintain leave entitlement and monthly credit rules", "leave-policy"],
-      ["Salary templates", "Maintain earnings and deductions in salary structures", "salary-structure"],
-      ["Payroll settings", "Review company payroll calculation settings", "company-payroll-settings"],
+    setup: ["Company Setup & Policies", "Configure company rules and apply them through dated employee assignments.", [
+      ["Company & Teams", "Company details, departments and job titles", "hr-policy-setup?section=company"],
+      ["Work Schedule & Attendance", "Working days, shifts, holidays and attendance rules", "hr-policy-setup?section=attendance"],
+      ["Leave Rules", "Leave entitlement, monthly credits and leave types", "hr-policy-setup?section=leave"],
+      ["HR Policy & Approvals", "Dated calculation, approval and benefit rules", "hr-policy-setup?section=approvals"],
+      ["Salary & Payroll Rules", "Salary templates and payroll calculation settings", "hr-policy-setup?section=payroll"],
+      ["Assignments & Preview", "Employee and department assignments", "hr-policy-setup?section=assignments"],
     ]],
     reports: ["HR reports", "Choose the report you need below. Set the date range, then review or export the results.", []],
     home: ["What would you like to do?", "Choose a daily task below, or use the HR Menu to open a section.", [
@@ -70,7 +65,7 @@
       ["Prepare monthly salary", "Salary setup, payroll and payslips", "payroll-operations-hro"],
       ["View company holidays", "Check the holiday calendar", "holiday-calendar-hro"],
       ["Open HR reports", "Review attendance, leave and payroll reports", "hr-reports-hro"],
-      ["Company rules & setup", "Departments, schedules, leave and salary rules", "hr-setup-hro"],
+      ["Company Setup & Policies", "Departments, schedules, leave and salary rules", "hr-setup-hro"],
     ]],
   };
   const workspaceKeys = {"hrms": "home", "people-operations-hro": "people", "attendance-operations-hro": "attendance", "leave-operations-hro": "leave", "payroll-operations-hro": "payroll", "hr-setup-hro": "setup", "hr-reports-hro": "reports"};
@@ -78,6 +73,12 @@
   const workspaceSections = {
     attendance: [
       ['Today & requests', 'Mark attendance and review the requests that need your attention.', [0,1,2,3]],
+      ['Permissions & extra work', 'Review requests and roster changes using the existing approval workflows.', [
+        ['Short leave','Review short leave requests','short-leave-request'],
+        ['Early departure','Review early departure requests','early-departure-request'],
+        ['Attendance permissions','Review late arrival and early departure allowances','attendance-permission-request'],
+        ['Overtime approvals','Review recorded overtime','overtime-approval'],
+        ['Roster exceptions','Review dated working-day changes','work-schedule-exception']]],
       ['Records & period closing', 'Check punches and daily records before closing attendance.', [4,5,6, ['Processing history','Review attendance processing results and errors','attendance-processing-log']]],
       ['Attendance devices', 'Manage devices, employee IDs and synchronisation.', [
         ['Attendance devices','Review connected biometric devices','attendance-device'],
@@ -85,8 +86,8 @@
         ['Device sync history','Investigate missing punches and sync errors','device-sync-log']]],
     ],
     leave: [
-      ['Requests & holidays', 'Review time off and holiday work benefits.', [0,1,5]],
-      ['Balances & monthly closing', 'Review credits, available leave and month-end adjustments.', [2,3,4,6,
+      ['Requests & holidays', 'Review leave requests and company holidays.', [0,1]],
+      ['Balances & monthly closing', 'Review credits, available leave and month-end adjustments.', [2,3,4,5,
         ['Employee leave balance','Compare employee leave balances in one report','query-report/Employee%20Leave%20Balance%20HRO']]],
       ['Comp-off records', 'Track employee requests and the history of earned or used credits.', [
         ['Comp-off requests','View submitted requests and their approval status','holiday-work-request'],
@@ -103,29 +104,7 @@
         ['Payroll rules','Maintain effective calculation rules','payroll-rule'],
         ['Tax declarations','Review employee tax declarations','payroll-tax-declaration']]],
     ],
-    setup: [
-      ['Organization', 'Maintain the shared details used in employee records.', [0,1,
-        ['Work locations','Maintain offices and work locations','branch'],
-        ['Employment types','Maintain employment categories','employment-type'],
-        ['Employee grades','Maintain employee grades and levels','employee-grade']]],
-      ['Attendance & holidays', 'Define when and where employees work.', [2,3,4,
-        ['Attendance rules','Maintain working-hour and attendance policies','attendance-policy'],
-        ['Attendance devices','Set up biometric attendance devices','attendance-device']]],
-      ['Leave & benefits', 'Review company policy, leave types and entitlement periods.', [5,6,
-        ['Leave types','Maintain Sick, Casual and other leave categories','leave-type'],
-        ['Leave periods','Maintain the dates of each leave year','leave-period']]],
-      ['Salary rules', 'Maintain the templates and periods used for payroll.', [7,8,
-        ['Salary components','Maintain earning and deduction components','salary-component'],
-        ['Payroll periods','Maintain monthly salary calculation periods','payroll-cycle'],
-        ['Check salary setup readiness','Review missing employee payroll setup','query-report/Payroll%20Readiness%20HRO']]],
-      ['Employee assignments', 'Apply company settings to individual employees.', [
-        ['Employees','Review employee records','employee'],
-        ['Working day assignments','Assign a work schedule to employees','work-schedule-assignment'],
-        ['Shift assignments','Assign daily work timings','shift-assignment'],
-        ['Leave policy assignments','Assign employee leave entitlement','leave-policy-assignment'],
-        ['Leave allocations','Review allocated employee leave','leave-allocation'],
-        ['Salary & payment setup','Set salary, payment method and deductions','salary-structure-assignment']]],
-    ],
+    setup: [['Company Setup & Policies', 'Choose a configuration area.', [0,1,2,3,4,5]]],
     reports: [
       ['Operational reports', 'Review balances and payroll readiness, then export the results.', [
         ['Employee joining & exits','Count joiners and completed exits by date and department','query-report/Employee%20Joining%20and%20Exits%20HRO'],
@@ -264,6 +243,7 @@
     if (route[0] !== 'Workspaces') return;
     const key = String(route[1] || '').toLowerCase().replace(/ /g, '-');
     document.body.classList.toggle('hr-simple-home', key === 'hrms');
+    if (key === 'hr-setup-hro') { frappe.set_route('hr-policy-setup'); return; }
     const group = tasks[workspaceKeys[key]];
     if (!group) return;
     const main = $('.page-container:visible .layout-main-section').first();
@@ -419,7 +399,7 @@
       }
       const group = manager() && guide ? guide[2] : 'home';
       const destination = Object.keys(workspaceKeys).find(key => workspaceKeys[key] === group) || 'hrms';
-      const labels = {home:frappe.boot?.hro_user_type==='Employee HRO'?'My Dashboard':'HR Home',people:'Employees',attendance:'Attendance',leave:'Leave & Holidays',payroll:'Salary & Payroll',setup:'Company Setup',reports:'Reports'};
+      const labels = {home:frappe.boot?.hro_user_type==='Employee HRO'?'My Dashboard':'HR Home',people:'Employees',attendance:'Attendance',leave:'Leave & Holidays',payroll:'Salary & Payroll',setup:'Company Setup & Policies',reports:'Reports'};
       this.append_breadcrumb_element('/app/' + sr_hrms.hro_route(destination), __(labels[group] || 'HR Home'));
     };
     frappe.breadcrumbs.__buopso_navigation = true;

@@ -1,0 +1,22 @@
+Release: attendance operations, setup navigation and audit access
+
+Behavior
+- Mark Attendance supports direct IN/OUT/status editing and saving one employee row.
+- Authorized HR may enter today's scheduled checkout; future attendance dates, invalid intervals, locks and employment-date checks remain enforced.
+- Company administrators select enabled HR users who can view attendance authors/history. Empty grants mean administrators only. Audit recording does not depend on viewer access.
+- Attendance author expressions/aliases and unauthorized metadata access are blocked/redacted.
+- Company Setup & Policies groups existing configuration screens. Internal leave-calculation calendars remain stored but are hidden from business holiday lists.
+- Clearance settlement approval accepts Administrator or the configured approver after preparation. Payroll PDFs retain document read/print checks and require submitted slips.
+
+Deployment
+- Back up the target site and drain traffic/workers using the existing deployment process.
+- Use scripts/deploy-migrate.sh against the concrete bench/site with the platform rollout verifier configured. This release requires schema migration, asset build and backend/worker restart.
+- Verify both Attendance Audit DocTypes, Company Attendance History Access fields, holiday snapshot marker, asset release and authenticated permission checks after rollout.
+- Existing records are not backfilled into attendance history. New document changes are recorded after installation.
+- Company viewer grants default to empty. Grant access deliberately in Company settings.
+- Company/employee policies, calendars, assignments and demo transaction data are database configuration; this source release does not copy the local demo company's database into another site.
+
+Validation
+- Prior full policy UAT: 662 backend scenarios, 17 security/company-boundary cases, 13 frontend scripts and 15 browser checks passed.
+- Additional release validation covers deployment/install hooks, asset version verification, clearance/exit integration, audit-query hardening, wheel contents and bundle build. Detailed release evidence remains local and contains no production credentials in this commit.
+- Email tests queue synthetic messages only in rollback transactions; no outbound email is sent.

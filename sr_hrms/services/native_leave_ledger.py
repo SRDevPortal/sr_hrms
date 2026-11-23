@@ -19,15 +19,18 @@ def calculation_calendar(application):
                 for day in iter_dates(application.from_date,application.to_date) if str(day) not in charged]
     doc = frappe.get_doc(dict(doctype='Holiday List',company=application.company,
         holiday_list_name='Leave calculation '+application.name,from_date=application.from_date,
-        to_date=application.to_date,custom_sr_leave_application=application.name,holidays=holidays))
+        to_date=application.to_date,custom_sr_leave_application=application.name,
+        custom_sr_leave_calculation_snapshot=1,holidays=holidays))
     doc.flags.leave_calculation_snapshot = True
     return doc.insert(ignore_permissions=True).name
 
 
 def validate_calendar(doc, method=None):
+    if doc.name and frappe.db.get_value('Holiday List',doc.name,'custom_sr_leave_calculation_snapshot'):
+        frappe.throw('An approved leave calculation calendar is immutable.')
     if doc.name and frappe.db.get_value('Holiday List',doc.name,'custom_sr_leave_application'):
         frappe.throw('An approved leave calculation calendar is immutable.')
-    if not doc.get('custom_sr_leave_application'):return
+    if not doc.get('custom_sr_leave_application') and not doc.get('custom_sr_leave_calculation_snapshot'):return
     if not doc.is_new() or not doc.flags.leave_calculation_snapshot:
         frappe.throw('An approved leave calculation calendar is immutable.')
 

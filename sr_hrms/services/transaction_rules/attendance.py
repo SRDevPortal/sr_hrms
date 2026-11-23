@@ -3,7 +3,7 @@ import frappe
 import math
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import get_datetime, getdate, flt
+from frappe.utils import get_datetime, getdate, flt, today
 
 from sr_hrms.services.attendance.rules import (
     ensure_period_is_open,
@@ -72,7 +72,11 @@ class Rules(Document):
                 frappe.throw(_("Cancel or reverse the approved holiday-work benefit before changing its attendance."))
         if self.processing_status in ('Processed', 'Manual Override', 'Locked'):
             from sr_hrms.services.holiday_benefits import has_future_work_times
-            if has_future_work_times(self):
+            hr_manual_entry = (self.source == 'Manual'
+                and getdate(self.attendance_date) <= getdate(today())
+                and self.manual_in_time and self.manual_out_time
+                and can_manage_operational_document(self))
+            if has_future_work_times(self) and not hr_manual_entry:
                 frappe.throw(_('Future work cannot be finalised. Enter completed work times only.'))
         if any(not math.isfinite(flt(self.get(f))) or flt(self.get(f)) < 0
                for f in ('working_hours', 'overtime_minutes', 'manual_break_minutes')):

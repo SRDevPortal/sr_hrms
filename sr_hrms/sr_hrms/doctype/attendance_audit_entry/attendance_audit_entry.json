@@ -1,0 +1,111 @@
+{
+  "doctype": "DocType",
+  "name": "Attendance Audit Entry",
+  "module": "SR HRMS",
+  "engine": "InnoDB",
+  "autoname": "hash",
+  "istable": 0,
+  "fields": [
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "label": "Company",
+      "options": "Company",
+      "reqd": 1
+    },
+    {
+      "fieldname": "attendance",
+      "fieldtype": "Data",
+      "label": "Attendance Record",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "employee",
+      "fieldtype": "Link",
+      "label": "Employee",
+      "options": "Employee",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "attendance_date",
+      "fieldtype": "Date",
+      "label": "Attendance Date",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "actor",
+      "fieldtype": "Link",
+      "label": "Changed By",
+      "options": "User",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "changed_at",
+      "fieldtype": "Datetime",
+      "label": "Changed At",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "action",
+      "fieldtype": "Data",
+      "label": "Action",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "source",
+      "fieldtype": "Data",
+      "label": "Source"
+    },
+    {
+      "fieldname": "reason",
+      "fieldtype": "Small Text",
+      "label": "Reason"
+    },
+    {
+      "fieldname": "before_values",
+      "fieldtype": "Code",
+      "label": "Before",
+      "options": "JSON"
+    },
+    {
+      "fieldname": "after_values",
+      "fieldtype": "Code",
+      "label": "After",
+      "options": "JSON"
+    }
+  ],
+  "field_order": [
+    "company",
+    "attendance",
+    "employee",
+    "attendance_date",
+    "actor",
+    "changed_at",
+    "action",
+    "source",
+    "reason",
+    "before_values",
+    "after_values"
+  ],
+  "permissions": [
+    {
+      "role": "Admin HRO",
+      "read": 1
+    },
+    {
+      "role": "HR HRO",
+      "read": 1
+    },
+    {
+      "role": "HR Manager HRO",
+      "read": 1
+    }
+  ],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "track_changes": 0
+}

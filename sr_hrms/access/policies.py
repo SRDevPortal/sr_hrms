@@ -209,6 +209,17 @@ def company_scoped_query(user=None, doctype=None):
     return _company_condition(doctype, "company", user)
 
 
+def holiday_list_query(user=None, doctype=None):
+    """Only business calendars belong in lists and calendar selectors.
+
+    Leave-calculation snapshots remain stored for native ledger calculations.
+    """
+    scope = _company_condition("Holiday List", "company", user) or "1=1"
+    return (scope
+            + " AND COALESCE(`tabHoliday List`.`custom_sr_leave_application`, '') = ''"
+            + " AND COALESCE(`tabHoliday List`.`custom_sr_leave_calculation_snapshot`, 0) = 0")
+
+
 def shift_type_query(user=None, doctype=None):
     user = _user(user)
     if _is_administrator(user) or _is_hr(user):

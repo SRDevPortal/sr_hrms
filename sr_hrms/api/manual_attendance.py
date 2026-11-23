@@ -4,7 +4,7 @@ import math
 import frappe
 from sr_hrms.services import employee_gateway
 from frappe import _
-from frappe.utils import getdate, get_datetime, now_datetime, today, flt, escape_html
+from frappe.utils import getdate, get_datetime, today, flt, escape_html
 from sr_hrms.api.daily_overview import allowed_company, display_status, effective_times, historical_day_complete
 from sr_hrms.services.attendance.rules import require_company_hr_manager, ensure_period_is_open, validate_attendance_date
 from sr_hrms.services.attendance.processor import _effective_assignment, _schedule_day, _is_holiday, _approved_leave, _approved_attendance_request, _approved_regularization
@@ -22,11 +22,12 @@ def scope(date):
 
 
 def attendance_employment(values):
-    """Use native lifecycle fields only for employees outside the managed flow."""
+    """Respect an exit date even before a native employee enters managed lifecycle."""
+    last_day = values.get('custom_sr_last_working_date') or values.get('relieving_date')
     if values.get('custom_sr_status'):
-        return values.get('custom_sr_status'), values.get('custom_sr_last_working_date')
+        return values.get('custom_sr_status'), last_day
     status = values.get('status')
-    return ('Exited' if status == 'Left' else status), values.get('relieving_date')
+    return ('Exited' if status == 'Left' else status), last_day
 
 
 def context(employee, company, day):
@@ -133,6 +134,17 @@ def get_rows(date):
     return dict(date=day, rows=rows, closed=bool(closed))
 
 
+def _validate_manual_times(first, last, day):
+    if first.date() != day:
+        frappe.throw(_("IN date {0} must match the selected attendance date {1}.").format(first.date(), day))
+    if last <= first:
+        frappe.throw(_("OUT must be after IN. Use 20:40 for 8:40 PM; 08:40 is morning. For overnight work, select next-day checkout."))
+    if (last - first).total_seconds() > 86400:
+        frappe.throw(_("The IN-to-OUT interval cannot exceed 24 hours. Check the dates and next-day checkout option."))
+    # HR may record the full scheduled day before checkout has occurred.
+    # Attendance-date eligibility is checked separately by review_changes.
+
+
 def prepare(company, day, change):
     person, schedule, pattern, shift, blocked = context(change.get('employee'), company, day)
     if blocked: frappe.throw(_(blocked))
@@ -174,8 +186,7 @@ def prepare(company, day, change):
     if breaks<0 or (breaks and not first): frappe.throw(_("Break minutes require manual times and cannot be negative."))
     if first:
         first, last = get_datetime(first), get_datetime(last)
-        if first.date()!=day or last<=first or (last-first).total_seconds()>86400 or last>now_datetime():
-            frappe.throw(_("Times must start on this date, end after the start, stay within 24 hours and not be in the future."))
+        _validate_manual_times(first, last, day)
         hours = (last-first).total_seconds()/3600
         if breaks>=hours*60: frappe.throw(_("Break minutes must be less than the work interval."))
         hours-=breaks/60

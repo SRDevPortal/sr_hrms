@@ -12,3 +12,9 @@
 @media(max-width:1100px){.hp-hero{align-items:flex-start;flex-direction:column}.hp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.hp-setup{padding:20px 12px}.hp-hero h1{font-size:25px}.hp-hero{gap:16px}.hp-actions{width:100%}.hp-actions .btn{flex:1}.hp-grid,.hp-request-grid,.hp-steps{grid-template-columns:minmax(0,1fr)}.hp-steps li+li{border-left:0;border-top:1px solid var(--hp-border)}.hp-steps li{padding:13px 16px}.hp-card{padding:18px}.hp-caption{display:none}.hp-template-label{display:none}.hp-notice{padding:12px}.hp-requests{margin-top:24px}}
 [data-theme="dark"] .hp-setup{--hp-accent:#81c8ba}[data-theme="dark"] .hp-setup .btn-primary{background:#166b65;color:#fff}[data-theme="dark"] .hp-notice{background:#173b32;border-color:#295347;color:#c4e5da}[data-theme="dark"] .hp-notice-mark{background:#295347}
+
+/* Setup navigation only; form values and workflows remain on their existing routes. */
+.hp-section-filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 24px}
+.hp-section-filters button{border:1px solid var(--hp-border);border-radius:20px;background:var(--hp-surface);color:var(--hp-ink);padding:8px 13px;font-size:12px;cursor:pointer}
+.hp-section-filters button[aria-pressed="true"]{background:var(--hp-accent);border-color:var(--hp-accent);color:#fff}
+.hp-setup [hidden]{display:none!important}.hp-administration .hp-card-links{border-top:0;gap:12px 20px}

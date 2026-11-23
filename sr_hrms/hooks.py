@@ -36,6 +36,7 @@ _route_compat_version = sha256((Path(__file__).parent / "public/js/attendance_ro
 app_include_js = ["sr_hrms.bundle.js", asset_url("js/single_company.js"),
                   f"/assets/sr_hrms/js/attendance_route_compat.js?v={_route_compat_version}"]
 doctype_list_js = {"User": "public/js/user_list.js", "Employee": "public/js/native_employee_list.js",
+    "Holiday List": "public/js/native_holiday_list.js",
     "Attendance": "public/js/native_attendance_list.js",
     "Leave Allocation": "public/js/native_leave_allocation_list.js",
     "Leave Application": "public/js/native_leave_application_list.js",
@@ -95,7 +96,7 @@ permission_query_conditions = {
     "Work Schedule Assignment": "sr_hrms.access.policies.work_schedule_assignment_query",
     "Shift Type": "sr_hrms.access.policies.shift_type_query",
     "Shift Assignment": "sr_hrms.access.policies.shift_assignment_query",
-    "Holiday List": "sr_hrms.access.policies.company_scoped_query",
+    "Holiday List": "sr_hrms.access.policies.holiday_list_query",
     "Leave Accrual": "sr_hrms.access.policies.company_scoped_query",
     "Employee Separation": "sr_hrms.access.policies.employee_exit_query",
     "Employee Checkin": "sr_hrms.access.policies.employee_checkin_query",
@@ -372,3 +373,27 @@ for _event, _handler in [('validate','validate'),('on_update','sync')]:
     _current = doc_events['Employee'].get(_event, [])
     if isinstance(_current, str): _current = [_current]
     doc_events['Employee'][_event] = list(_current) + ['sr_hrms.services.employee_access.' + _handler]
+
+
+# Attendance audit records are always captured; company grants control visibility.
+after_install.append('sr_hrms.setup.attendance_audit.install')
+after_migrate.append('sr_hrms.setup.attendance_audit.install')
+for _event in ('after_insert', 'on_update', 'on_cancel', 'on_update_after_submit', 'on_change'):
+    _existing = doc_events.setdefault('Attendance', {}).get(_event, [])
+    if isinstance(_existing, str): _existing = [_existing]
+    doc_events['Attendance'][_event] = [*_existing, 'sr_hrms.services.attendance_audit.record']
+_existing = doc_events.setdefault('Company', {}).get('validate', [])
+if isinstance(_existing, str): _existing = [_existing]
+doc_events['Company']['validate'] = [*_existing, 'sr_hrms.services.attendance_audit.validate_company']
+doc_events['Attendance Audit Entry'] = {event:'sr_hrms.services.attendance_audit.protect' for event in ('before_insert','validate','on_trash')}
+has_permission['Attendance Audit Entry'] = 'sr_hrms.services.attendance_audit.permission'
+permission_query_conditions['Attendance Audit Entry'] = 'sr_hrms.services.attendance_audit.query'
+for _type, _query in (('Version','version_query'),('Comment','comment_query')):
+    has_permission[_type] = 'sr_hrms.services.attendance_audit.history_permission'
+    permission_query_conditions[_type] = 'sr_hrms.services.attendance_audit.' + _query
+before_request.append('sr_hrms.services.attendance_audit.guard_read_request')
+after_request.append('sr_hrms.services.attendance_audit.redact_response')
+
+_existing = doc_events['Attendance'].get('before_validate', [])
+if isinstance(_existing, str): _existing = [_existing]
+doc_events['Attendance']['before_validate'] = [*_existing, 'sr_hrms.services.attendance_audit.preserve_owner']

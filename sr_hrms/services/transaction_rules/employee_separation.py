@@ -149,8 +149,15 @@ class Rules(Document):
             frappe.throw(_("Approve settlement after the last working day is complete."))
         if not self.salary_slip:
             frappe.throw(_("Link the submitted final salary slip before approval."))
-        if self.owner == frappe.session.user and frappe.session.user != "Administrator":
-            frappe.throw(_("A different HR HRO or Accounts Manager HRO must approve the settlement."))
+        case_name = frappe.db.get_value("HR Clearance Case", {"separation": self.name}, "name")
+        if case_name:
+            from sr_hrms.services import clearance
+            details = clearance.data(clearance.load(case_name))
+            if frappe.session.user != "Administrator" and details.get("settings_snapshot", {}).get("settlement_approver") != frappe.session.user:
+                frappe.throw(_("Only the configured settlement approver or Administrator can approve."), frappe.PermissionError)
+            prepared_by = details.get("settlement_prepared_by")
+            if not prepared_by:
+                frappe.throw(_("Prepare the settlement before approving."))
         self._calculate_settlement()
         self.approved_by, self.approved_on = frappe.session.user, now_datetime()
         self.status = "Settlement Approved"

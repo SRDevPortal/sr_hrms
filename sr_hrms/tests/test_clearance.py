@@ -232,7 +232,12 @@ class ExitApprovalTests(ClearanceTests):
         from sr_hrms.services import exit_completion as e
         doc=self.cleared();doc=self.act(doc,'finalize')
         with self.assertRaises(frappe.ValidationError):e.act(doc['name'],doc['revision'],'issue_letter',dict(note='Test',signature='Synthetic HR',consent=1))
-        with self.assertRaises(frappe.PermissionError):e.act(doc['name'],doc['revision'],'approve_settlement',dict(note='Test'))
+        # Administrator may approve, but a settlement must first be prepared.
+        with self.assertRaisesRegex(frappe.ValidationError, 'Prepare the settlement'):
+            e.act(doc['name'],doc['revision'],'approve_settlement',dict(note='Test'))
+        frappe.set_user(self.hr)
+        with self.assertRaises(frappe.PermissionError):
+            e.act(doc['name'],doc['revision'],'approve_settlement',dict(note='Test'))
         frappe.set_user(self.user)
         with self.assertRaises(frappe.PermissionError):e.act(doc['name'],doc['revision'],'save_settlement',dict(note='Test'))
 

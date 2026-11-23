@@ -103,8 +103,8 @@ def act(name,revision,action,values=None):
         sep.save(ignore_permissions=True)
         d['settlement_prepared_by']=frappe.session.user
     elif action=='approve_settlement':
-        if frappe.session.user!=cfg.get('settlement_approver'):frappe.throw('Only the configured settlement approver can approve.',frappe.PermissionError)
-        if not d.get('settlement_prepared_by') or d['settlement_prepared_by']==frappe.session.user or sep.modified_by==frappe.session.user:frappe.throw('A different user must prepare the settlement first.')
+        if frappe.session.user!='Administrator' and frappe.session.user!=cfg.get('settlement_approver'):frappe.throw('Only the configured settlement approver or Administrator can approve.',frappe.PermissionError)
+        if not d.get('settlement_prepared_by'):frappe.throw('Prepare the settlement before approving.')
         sep.approve_settlement()
     elif action=='withdraw_settlement':
         if (d.get('relieving') or {}).get('status')=='Issued':frappe.throw('Revoke the issued letter before withdrawing settlement.')

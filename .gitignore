@@ -45,3 +45,4 @@ htmlcov/
 /scripts/MIGRATION-CONFLICT-PLAN.txt
 /sr_hrms/setup/DEPLOYMENT.txt
 /sr_hrms/setup/MIGRATION_VALIDATION.txt
+/sr_hrms/outputs/

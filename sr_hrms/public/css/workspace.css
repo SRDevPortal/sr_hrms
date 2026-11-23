@@ -339,8 +339,92 @@
 .absence-queue-filters .section-body { display: flex; flex-wrap: wrap; gap: 12px; }
 .absence-queue-filters .form-column { min-width: 180px; flex: 1; }
 .absence-queue-paging { display: flex; gap: 8px; margin-top: 12px; }
+
+/* Absence workspace: separate review and compose, with shared visual rhythm. */
+.absence-hro-workspace{max-width:1380px;margin:22px auto;padding:0 24px 36px;color:#20324d}
+.absence-hro-workspace [hidden]{display:none!important}
+.absence-hro-heading{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:8px 0 22px;margin:0}
+.absence-hro-heading h2{font-size:28px;letter-spacing:-.6px;font-weight:700;margin:7px 0}
+.absence-hro-heading p{font-size:14px;max-width:680px}
+.absence-hro-heading .absence-new-button{display:flex;align-items:center;gap:9px;white-space:nowrap;border-radius:9px;padding:11px 17px;font-weight:600}
+.absence-new-button>span{font-size:21px;line-height:16px;font-weight:400}
+.absence-hro-tabs{display:flex;gap:26px;border-bottom:1px solid #dfe6ef;margin-bottom:24px}
+.absence-hro-tabs>button{appearance:none;border:0;border-bottom:3px solid transparent;background:transparent;padding:13px 2px;color:#68788e;font-size:14px;font-weight:600;margin-bottom:-1px;display:flex;align-items:center;gap:8px}
+.absence-hro-tabs>button.is-active{border-bottom-color:#2455ce;color:#2455ce}
+.absence-hro-tabs>button:focus-visible,.absence-hro-workspace .btn:focus-visible{outline:2px solid #2455ce;outline-offset:3px}
+.absence-tab-count{font-size:11px;border-radius:6px;background:#eaf0fb;padding:2px 7px;color:#365d9e}
+.absence-hro-workspace .absence-hro-card{border-radius:12px;box-shadow:0 3px 14px #142b4804;border-color:#e0e7ef;padding:24px}
+.absence-hro-eyebrow{display:block;font-size:10px;font-weight:700;letter-spacing:1px;color:#73849b;margin-bottom:8px}
+.absence-hro-history-heading h3{font-size:19px;letter-spacing:-.2px;margin-bottom:7px}
+.absence-hro-history-heading p{font-size:13px;line-height:1.5}
+.absence-hro-count{font-variant-numeric:tabular-nums;border:1px solid #e4eaf2;background:#f8fafc}
+.absence-filter-bar{display:flex;align-items:flex-end;gap:16px;background:#f7f9fc;border:1px solid #e8edf4;border-radius:9px;padding:15px;margin-bottom:20px}
+.absence-queue-filters{flex:1;min-width:0}
+.absence-queue-filters .form-section,.absence-queue-filters .section-body{margin:0!important;padding:0!important;border:0!important}
+.absence-queue-filters .section-body{display:flex!important;flex-wrap:wrap;gap:12px}
+.absence-queue-filters .form-column{flex:1 1 135px;min-width:125px;padding:0!important}
+.absence-queue-filters .frappe-control{margin-bottom:0!important}
+.absence-queue-filters .control-label{font-size:11px;font-weight:600;color:#566981;margin-bottom:6px}
+.absence-queue-filters .form-control{height:36px;border:1px solid #dce4ee;background:white;border-radius:7px;font-size:12px}
+.absence-filter-actions{display:flex;gap:7px;flex-shrink:0;padding-bottom:1px}
+.absence-filter-actions .btn{min-height:36px;border-radius:7px;font-size:12px}
+.absence-table-scroll{overflow-x:auto;border:1px solid #e6ebf2;border-radius:9px}
+.absence-hro-history .table{width:100%;min-width:850px;margin:0}
+.absence-hro-history .table th{background:#f7f9fc;text-transform:uppercase;letter-spacing:.65px;font-size:10px;font-weight:700;color:#708198;border-top:0;padding:12px 14px!important;white-space:nowrap}
+.absence-hro-history .table td{padding:16px 14px!important;border-top:1px solid #edf1f6;font-size:12px}
+.absence-employee{display:flex;align-items:center;gap:10px;min-width:170px}
+.absence-avatar{display:flex;align-items:center;justify-content:center;width:33px;height:33px;flex-shrink:0;border-radius:10px;background:#edf2fb;color:#496b9d;font-weight:700;font-size:13px}
+.absence-employee strong{display:block;font-size:12px;line-height:1.5;max-width:200px}
+.absence-employee small,.absence-dates small{display:block;color:#8592a5;font-size:10px;line-height:1.7;margin-top:2px}
+.absence-category{font-weight:600;font-size:12px}
+.absence-reason{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#7c8ba0;margin:4px 0 0!important}
+.absence-dates{white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums}
+.absence-hro-status{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:600;border-radius:6px;padding:5px 8px}
+.absence-hro-status:before{content:'';height:5px;width:5px;border-radius:50%;background:currentColor;flex-shrink:0}
+.absence-hro-status.is-approved{background:#eaf7ef;color:#247348}.absence-hro-status.is-pending{background:#fff5df;color:#916411}.absence-hro-status.is-rejected{background:#fdeeed;color:#b64e4e}.absence-hro-status.is-other{background:#eff2f6;color:#6b7a90}
+.absence-age{white-space:nowrap;color:#8290a3}
+.absence-row-actions{display:flex;justify-content:flex-end;gap:6px;align-items:center;white-space:nowrap}
+.absence-row-actions .btn{border-radius:6px;font-size:11px;padding:5px 9px;font-weight:500}
+.absence-row-actions .absence-reject{color:#a54a4a;background:white;border:1px solid #e8dede}
+.absence-action-heading{text-align:right}
+.absence-queue-paging{display:flex;align-items:center;justify-content:space-between;margin-top:18px;color:#8a96a8;font-size:11px}
+.absence-queue-paging>div{display:flex;gap:7px}
+.absence-hro-empty{height:auto;padding:32px 16px;text-align:center}.absence-hro-empty h4{font-size:16px;color:#40526c;margin:12px 0 6px}.absence-hro-empty p{font-size:12px;margin-bottom:16px}.absence-empty-symbol{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;background:#edf3fb;color:#6583b3;font-size:20px}
+.absence-hro-compose{grid-template-columns:minmax(0,1fr) 280px;gap:24px;align-items:start}
+.absence-hro-form-heading{padding-bottom:20px;border-bottom:1px solid #edf0f5;margin-bottom:24px}
+.absence-hro-form-heading h3{font-size:19px}.absence-hro-form-heading p{font-size:13px;line-height:1.5}
+.absence-hro-form .form-section .section-body{margin:0 -10px}
+.absence-hro-form .form-column{padding:0 10px}
+.absence-hro-form .form-control{background:#fff;border-color:#dce4ee;border-radius:7px;box-shadow:none}
+.absence-hro-form .form-control:focus{border-color:#7499e7;box-shadow:0 0 0 3px #2455ce10}
+.absence-hro-form .help-box{font-size:11px;line-height:1.6;color:#8a96a8}
+.absence-hro-actions{flex-wrap:wrap;gap:10px;margin-top:6px}.absence-form-footnote{font-size:11px;line-height:1.6;color:#8491a4;margin:12px 0 0}
+.absence-hro-help{display:block;background:#f4f7fc;border:1px solid #e4eaf3;border-radius:12px;padding:22px}
+.absence-hro-help h3{line-height:1.45;font-size:16px;color:#344963;margin:0 0 20px}
+.absence-hro-help>div{margin-top:18px}.absence-hro-help details{margin-top:20px;font-size:12px;color:#566e8e}.absence-hro-help summary{cursor:pointer;font-weight:600}.absence-hro-help .absence-hro-help-note{font-size:11px}
+.absence-hro-submit-help{font-size:12px;color:#7b642c;padding:10px 12px;background:#fff9ec;border:1px solid #f3e9cf;border-radius:7px}
+.absence-loading{padding:40px;text-align:center;color:#7b8ba0;font-size:13px}
+@media(max-width:1100px){.absence-filter-bar{flex-wrap:wrap}.absence-queue-filters{flex-basis:100%}.absence-filter-actions{margin-left:auto}.absence-hro-compose{grid-template-columns:minmax(0,1fr)}.absence-hro-help{display:block}}
+@media(max-width:650px){.absence-hro-workspace{padding:0 12px 24px;margin-top:12px}.absence-hro-heading{align-items:flex-start;gap:12px;flex-direction:column}.absence-hro-heading h2{font-size:24px}.absence-hro-heading p{font-size:12px}.absence-hro-workspace .absence-hro-card{padding:16px}.absence-hro-history-heading{gap:10px}.absence-hro-history-heading h3{font-size:17px}.absence-hro-history-heading p{font-size:12px}.absence-queue-filters .form-column{flex-basis:calc(50% - 12px);min-width:110px}.absence-queue-paging>span{max-width:130px}.absence-hro-actions .btn{flex:1}.absence-hro-tabs{gap:24px;margin-bottom:18px}.absence-hro-help{padding:18px}}
 .ma-table th:nth-child(2), .ma-table td:nth-child(2) { position: sticky; left: 0; background: var(--card-bg, white); z-index: 1; }
 .ma-summary { margin: 8px 0; }
 .ma-summary > div { padding: 8px 12px; }
 .hr-simple-list-help { padding: 10px 16px; }
 .hr-simple-list-help summary { cursor: pointer; font-weight: 600; }
+
+/* Attendance overview: corrections live in the Edit dialog. */
+.ma-compact .ma-table { min-width: 760px; }
+.ma-compact .ma-table [hidden] { display: none !important; }
+.ma-compact .ma-table td:nth-child(6), .ma-compact .ma-table td:nth-child(7) { min-width: 0; }
+.ma-compact .ma-table .ma-actions { min-width: 165px; }
+.ma-compact .ma-actions button { margin: 0 6px 6px 0; }
+.ma-compact .ma-hours { white-space: nowrap; }
+.ma-compact .ma-pending { color: #875a00; font-weight: 600; }
+.ma-compact .ma-bulk-panel .ma-status-buttons { display: none; }
+.ma-compact .ma-toolbar > label { max-width: 320px; }
+
+.ma-inline .ma-table { min-width: 1450px; }
+.ma-inline .ma-next-day-label { display: block; margin-top: 8px; font-weight: normal; white-space: nowrap; }
+.ma-inline .ma-pending { color: #875a00; font-weight: 600; }
+.ma-inline .ma-actions button { margin-bottom: 6px; }
+.ma-inline [hidden] { display: none !important; }

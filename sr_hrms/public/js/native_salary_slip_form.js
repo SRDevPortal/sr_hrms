@@ -32,9 +32,8 @@ async function download_hrms_payslip(frm) {
 	if (frm.__pdf_download_pending) return;
 	frm.__pdf_download_pending = true;
 	try {
-		const params = new URLSearchParams({ doctype: "Salary Slip", name: frm.doc.name,
-			format: "HRMS Payslip HRO", no_letterhead: "1" });
-		const response = await fetch(`/api/method/frappe.utils.print_format.download_pdf?${params}`, {
+		const params = new URLSearchParams({ name: frm.doc.name });
+		const response = await fetch(`/api/method/sr_hrms.api.payroll.download_payslip?${params}`, {
 			credentials: "same-origin",
 		});
 		if (!response.ok || !response.headers.get("content-type")?.includes("application/pdf")) {

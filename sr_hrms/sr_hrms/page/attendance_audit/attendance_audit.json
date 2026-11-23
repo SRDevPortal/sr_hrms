@@ -1,0 +1,19 @@
+{
+  "doctype": "Page",
+  "name": "attendance-audit",
+  "page_name": "attendance-audit",
+  "title": "Attendance History",
+  "module": "SR HRMS",
+  "standard": "Yes",
+  "roles": [
+    {
+      "role": "Admin HRO"
+    },
+    {
+      "role": "HR HRO"
+    },
+    {
+      "role": "HR Manager HRO"
+    }
+  ]
+}

@@ -168,6 +168,11 @@ def resolved_benefit(company, attendance_status, work_date=None, employee=None):
     employment = employee_gateway.get_value('Employee HRO', employee, 'employment_type') if employee else None
     fallback = (employee_gateway.get_value('Company', company, 'off_day_work_benefit') or BENEFITS[0]) if not policy else BENEFITS[0]
     result = compensation_rule(policy, event, employment, fallback)
+    from sr_hrms.services.premium_week import required, eligible
+    if required(policy, work_date or today()) and not eligible(employee, company, work_date or today()):
+        # Do not bypass the Sunday condition through the overlapping off-day rule.
+        result.update(benefit='No benefit', event=event, employment_type=employment)
+        return result
     from sr_hrms.services.optional_work_policies import premium_day
     if premium_day(policy, work_date or today()):
         # Resolve a single benefit, without changing the day's roster identity.
@@ -235,6 +240,8 @@ def add_double_pay(doc):
             continue
         if active_slip(request.name, doc.name):
             continue
+        from sr_hrms.services.premium_week import assert_payable
+        assert_payable(doc.employee, doc.company, request.work_date)
         component_name = "Holiday HRO / Weekly-off Extra Pay"
         component = employee_gateway.get_value("Salary Component", {
             "company": doc.company, "component_name": component_name,

@@ -60,18 +60,19 @@ class SharedUserSyncTests(unittest.TestCase):
         self.assertEqual(before, frappe.get_doc('Employee', doc.name).as_dict())
         self.assertEqual(frappe.db.count('Employee', {'user_id': email}), 1)
 
-    def test_disabled_login_is_synced_without_enabling_it(self):
+    def test_disabled_login_is_excluded_without_enabling_it(self):
         email = self.identity(enabled=0)
-        self.assertIn(email, api.candidate_users())
-        self.sync_one(email)
+        self.assertNotIn(email, api.candidate_users())
+        self.assertEqual(self.sync_one(email)['status'], 'skipped')
+        self.assertFalse(frappe.db.exists('Employee', {'user_id': email}))
         self.assertEqual(frappe.db.get_value('User', email, 'enabled'), 0)
 
-    def test_existing_hr_and_admin_roles_are_preserved(self):
+    def test_new_links_do_not_inherit_hr_and_admin_access(self):
         for role, level in [('HR HRO', 'HR'), ('Admin HRO', 'Admin')]:
             email = self.identity(roles=('Sales User', role))
             self.assertIn(email, api.candidate_users())
             row = self.sync_one(email)
-            self.assertEqual(frappe.db.get_value('Employee', row['employee'], access.FIELD), level)
+            self.assertEqual(frappe.db.get_value('Employee', row['employee'], access.FIELD), 'Employee')
             self.assertIn('Sales User', frappe.get_roles(email))
 
     def test_hrms_admin_can_sync_normal_users_but_hr_cannot(self):

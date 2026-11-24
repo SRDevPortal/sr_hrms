@@ -1,4 +1,7 @@
 const has_hr_profile_layout = frm => (frm.meta?.fields || []).some(field => field.fieldname === 'custom_sr_ui_profile_tab');
+const employee_onboarding_hint = () => frappe.boot.employee_owned_hrms_access
+  ? __('Complete employee details and set employee status to Active. Someone with User account permissions enables the linked login separately.')
+  : __('Complete and save personal and employment details, then choose Actions > Activate & Send Login Invite.');
 const company_fields = {
   department: "Department",
   designation: "Designation",
@@ -25,6 +28,20 @@ frappe.ui.form.on("Employee", {
 
   refresh(frm) {
     if (frappe.boot.employee_owned_hrms_access) {
+      if (!frm.is_new() && (frappe.boot.hrms_system_admin || ['HR HRO','Admin HRO'].some(role => frappe.user.has_role(role)))) {
+        frm.add_custom_button(__('Change Linked Login'), () => {
+          if (frm.is_dirty()) { frappe.msgprint(__('Save employee changes first.')); return; }
+          const d = new frappe.ui.Dialog({title:__('Change Linked Login'), fields:[
+            {fieldname:'email',fieldtype:'Data',options:'Email',label:__('Existing login email'),reqd:1},
+            {fieldname:'reason',fieldtype:'Small Text',label:__('Reason'),reqd:1},
+            {fieldtype:'HTML',options:'<p>The login must be enabled and unlinked. Previous HRMS access is removed; the replacement receives Employee access. Shared account settings stay unchanged.</p>'}
+          ],primary_action_label:__('Link Login'),primary_action:async values=>{
+            d.disable_primary_action();
+            try { await frappe.call({method:'sr_hrms.services.employee_identity.link_login',type:'POST',args:{employee:frm.doc.name,email:values.email,reason:values.reason,modified:frm.doc.modified}}); d.hide(); await frm.reload_doc(); }
+            finally { d.enable_primary_action(); }
+          }}); d.show();
+        },__('Actions'));
+      }
       frm.dashboard.add_indicator(__('HRMS Access: {0}',[frm.doc.custom_sr_hrms_access || 'Employee']),'blue');
       frm.set_df_property('custom_sr_hrms_access','hidden',0);
       frm.set_df_property('custom_sr_hrms_access','read_only',1);
@@ -43,7 +60,7 @@ frappe.ui.form.on("Employee", {
       }
     }
     if (frm.doc.custom_sr_status === 'Pending Onboarding' && !has_hr_profile_layout(frm)) {
-      frm.dashboard.set_headline_alert(__('Complete and save personal and employment details, then choose Actions > Activate & Send Login Invite.'));
+      frm.dashboard.set_headline_alert(employee_onboarding_hint());
     }
     if (frappe.boot.hro_company) {
       frm.set_df_property('user_id', 'hidden', 1);
@@ -53,7 +70,7 @@ frappe.ui.form.on("Employee", {
       frm.set_df_property('custom_sr_login_email', 'reqd', frm.is_new() ? 1 : 0);
       frm.set_df_property('custom_sr_login_email', 'read_only', frm.doc.user_id ? 1 : 0);
       frm.set_df_property('custom_sr_login_email', 'description', frm.doc.user_id
-        ? __('This employee login is linked automatically. Contact Admin HRO for login access changes.')
+        ? __('Use Change Linked Login for identity changes. User account changes require separate User permissions.')
         : __('Enter the employee login email. Save to create and link their Employee account automatically.'));
     } else {
       frm.set_df_property('custom_sr_login_email', 'hidden', 1);
@@ -78,7 +95,9 @@ frappe.ui.form.on("Employee", {
     const login = frm.doc.__onload?.created_employee_login;
     if (!login) return;
     delete frm.doc.__onload.created_employee_login;
-    frappe.msgprint({title: __('Employee login created'), message: __('The employee can use Forgot Password on the login page to set their own password. No default password has been assigned.')});
+    frappe.msgprint({title: __('Employee login created'), message: frappe.boot.employee_owned_hrms_access
+      ? __('The linked login is disabled. Someone with User account permissions must enable it. Employee onboarding and attendance can continue separately.')
+      : __('The employee can use Forgot Password on the login page to set their own password. No default password has been assigned.')});
   },
 
   date_of_joining(frm) {
@@ -132,7 +151,7 @@ frappe.ui.form.on("Employee", {
       frm.set_df_property(field, "reqd", !pending);
     }
     frm.dashboard.clear_headline();
-    if (pending) frm.dashboard.set_headline_alert(__("Complete and save personal and employment details, then choose Actions > Activate & Send Login Invite."));
+    if (pending) frm.dashboard.set_headline_alert(employee_onboarding_hint());
   },
   custom_sr_gender(frm) {
     return frm.set_value("gender", frm.doc.custom_sr_gender || null);
@@ -161,8 +180,9 @@ frappe.ui.form.on('Employee', {
 
 frappe.ui.form.on('Employee', {
   async refresh(frm) {
+    if(frappe.boot.employee_owned_hrms_access && !frappe.boot.hrms_system_admin)return;
     if(frm.is_new() || !frappe.boot.hro_company || !['Pending Onboarding','Active','On Leave'].includes(frm.doc.custom_sr_status))return;
-    if(frappe.session.user!=='Administrator' && !frappe.user.has_role('Admin HRO') && !frappe.user.has_role('HR HRO'))return;
+    if(!frappe.boot.hrms_system_admin && frappe.session.user!=='Administrator' && !frappe.user.has_role('Admin HRO') && !frappe.user.has_role('HR HRO'))return;
     const api='sr_hrms.services.employee_activation.';
     const name=frm.doc.name;
     const result=await frappe.call({method:api+'status',args:{name}});

@@ -200,14 +200,6 @@ def save_user(email, full_name, user_type=None, enabled=1, password=None):
                  "enabled": frappe.utils.cint(enabled), "send_welcome_email": 0})
     if password:
         user.new_password = password
-    # Frappe 15.79 saves Notification Settings without inheriting User's
-    # ignore_permissions flag. Synchronize only this account's enabled flag
-    # within this already-authorized Admin HRO operation and the same transaction.
-    if not user.is_new() and employee_gateway.exists('Notification Settings', user.name):
-        notifications = employee_gateway.get_doc('Notification Settings', user.name)
-        if notifications.enabled != user.enabled:
-            notifications.enabled = user.enabled
-            notifications.save(ignore_permissions=True)
     user.save(ignore_permissions=True)
     frappe.clear_cache(user=email)
     return {"name": user.name, "user_type": user.hro_role, "enabled": user.enabled}

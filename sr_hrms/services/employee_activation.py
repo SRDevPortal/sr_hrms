@@ -57,6 +57,9 @@ def check_user(email, employee):
 
 @frappe.whitelist(methods=['POST'])
 def activate(name, email, modified, resend=0):
+    from sr_hrms.services.employee_access import enabled, system_admin
+    if enabled() and not system_admin():
+        frappe.throw('Only System Admin can send login invitations. Employee status can be updated independently.', frappe.PermissionError)
     doc = authorized_employee(name, lock=True)
     email = str(email or '').strip().lower()
     if any(c in email for c in ',<>') or validate_email_address(email, throw=True) != email:
@@ -139,6 +142,9 @@ def queue_invitation(doc, email):
 
 def invite_on_activation(doc, login_enabled=False):
     """Invite on a real Active transition; never backfill invitations on ordinary saves."""
+    from sr_hrms.services.employee_access import enabled
+    if enabled():
+        return  # Employee status is independent of account activation/mail.
     if (doc.flags.skip_activation_invitation or frappe.flags.in_migrate
             or frappe.flags.in_install or frappe.flags.in_patch):
         return

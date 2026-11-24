@@ -14,6 +14,12 @@ STATUSES = {"Pending Onboarding": "Inactive", "Active": "Active",
 
 
 class NativeEmployee(EmployeeMaster):
+    def validate_for_enabled_user_id(self, enabled):
+        from sr_hrms.services.employee_access import enabled as employee_owned_access
+        if self.get('custom_sr_status') and employee_owned_access() and enabled is not None:
+            return  # Employment status is independent of shared login activation.
+        return super().validate_for_enabled_user_id(enabled)
+
     def before_validate(self):
         self.load_doc_before_save()
         old = self.get_doc_before_save()

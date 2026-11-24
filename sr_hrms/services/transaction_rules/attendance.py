@@ -99,6 +99,8 @@ class Rules(Document):
     def on_update(self):
         from sr_hrms.services.holiday_benefits import sync_attendance_benefit
         sync_attendance_benefit(self)
+        from sr_hrms.services.premium_week import sync_week_sunday
+        sync_week_sunday(self)
 
     def on_trash(self):
         if not can_manage_operational_document(self):

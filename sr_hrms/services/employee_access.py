@@ -35,6 +35,7 @@ def validate(doc, method=None):
     if not enabled():
         return
     from sr_hrms.single_company import company, is_admin
+    from sr_hrms.services.employee_identity import linking
     if doc.company != company():
         frappe.throw('Employee is outside this HRMS company.', frappe.PermissionError)
     old = doc.get_doc_before_save()
@@ -47,12 +48,12 @@ def validate(doc, method=None):
         frappe.throw('This login already belongs to another employee. Each login must have one HRMS employee record.')
     changed = value != (before or 'Employee')
     if changed:
-        if not is_admin():
+        if not is_admin() and not (linking(doc) and value == 'Employee'):
             frappe.throw('Only System Admin or HRMS Admin can change HRMS access.', frappe.PermissionError)
     if value != 'Employee' and (not doc.user_id or not frappe.db.get_value('User',doc.user_id,'enabled')):
-        frappe.throw('Save the employee with an enabled login before assigning HR or Admin access. System Admin manages disabled shared logins.')
+        frappe.throw('Save the employee with an enabled login before assigning HR or Admin access. Enabling a shared login requires separate User account permissions.')
     # Prevent reassignment of an identity that owns app access.
-    if old and old.user_id and old.user_id != doc.user_id:
+    if old and old.user_id and old.user_id != doc.user_id and not linking(doc):
         frappe.throw('An employee login cannot be reassigned through the employee form.')
     if old and before == 'Admin' and (value != 'Admin' or inactive(doc)):
         frappe.get_doc('Company', doc.company, for_update=True)
@@ -92,6 +93,11 @@ def sync(doc, method=None):
     role = '' if inactive(doc) else ROLES[doc.get(FIELD) or 'Employee']
     sync_user(doc.user_id, role)
     old = doc.get_doc_before_save()
+    from sr_hrms.services.employee_identity import linking
+    if method == 'on_update' and (not old or old.user_id != doc.user_id) and not linking(doc):
+        from html import escape
+        doc.add_comment('Info', 'Employee login linked to {0} by {1}. Shared User settings unchanged.'.format(
+            escape(doc.user_id), escape(frappe.session.user)))
     if old and old.get(FIELD) != doc.get(FIELD):
         doc.add_comment('Info', 'HRMS access changed from {0} to {1} by {2}. Other application roles unchanged.'.format(old.get(FIELD) or 'Employee',doc.get(FIELD),frappe.session.user))
 
@@ -109,7 +115,7 @@ def sync_user(user, role):
     frappe.clear_cache(user=user)
 
 def guard_user(doc):
-    from sr_hrms.single_company import _employee_onboarding_user, _employee_sync_user
+    from sr_hrms.single_company import _employee_onboarding_user
     old = doc.get_doc_before_save()
     before = {r.role for r in old.roles} & BRIDGE_ROLES if old else set()
     after = {r.role for r in doc.roles} & BRIDGE_ROLES
@@ -120,10 +126,11 @@ def guard_user(doc):
         frappe.throw('Only System Admin can change roles belonging to other applications.',frappe.PermissionError)
     if _employee_onboarding_user.get() is doc and not old and after == {'Employee HRO'}:
         return
-    if _employee_sync_user.get() is doc and after == {'Employee HRO'} and not before:
-        return
+    # Profile/account writes use Frappe's existing User permissions. HRMS
+    # membership is not a prerequisite for an authorized shared-User editor.
     if before != after or ((old.get('hro_role') if old else '') or '') != (doc.get('hro_role') or ''):
         frappe.throw('Manage HRMS access from the Employee record, not User Management.', frappe.PermissionError)
+
 
 @frappe.whitelist(methods=['POST'])
 def set_access(employee, access, modified):

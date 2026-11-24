@@ -28,14 +28,14 @@ frappe.pages["holiday-calendar-hro"].on_page_load = function (wrapper) {
             const cells = Array.from({length: start.getDay()}, () => '<td></td>');
             for (let day = 1; day <= days; day++) {
                 const events = by_day[day] || [];
-                cells.push(`<td style="min-width:125px;height:95px;vertical-align:top;${events.length ? 'background:var(--control-bg);' : ''}"><strong>${day}</strong>${events.map(event => `<div class="mt-2"><strong>${escape(event.description)}</strong><br><small>${escape(__(event.holiday_type))} · ${escape(event.holiday_list)}${data.company ? '' : ' · ' + escape(event.company)}</small></div>`).join("")}</td>`);
+                cells.push(`<td style="overflow-wrap:anywhere;height:95px;vertical-align:top;${events.length ? 'background:var(--control-bg);' : ''}"><strong>${day}</strong>${events.map(event => `<div class="mt-2"><strong>${escape(event.description)}</strong><br><small>${escape(__(event.holiday_type))} · ${escape(event.holiday_list)}${data.company ? '' : ' · ' + escape(event.company)}</small></div>`).join("")}</td>`);
             }
             while (cells.length % 7) cells.push('<td></td>');
             let weeks = "";
             for (let i = 0; i < cells.length; i += 7) weeks += `<tr>${cells.slice(i, i + 7).join("")}</tr>`;
             body.html(`<h3>${escape(start.toLocaleDateString(undefined, {month: "long", year: "numeric"}))}</h3><p>${escape((data.company===frappe.boot.hro_company ? frappe.boot.hro_company_name : data.company) || __("All companies"))}</p><p class="text-muted">${__("Company holiday lists are shown below. Your applicable holidays depend on your assigned work schedule; weekly offs are configured separately.")}</p>
                 ${data.holidays.length ? '' : `<p>${__("No holidays configured for this month.")}</p>`}
-                <div class="table-responsive"><table class="table table-bordered"><thead><tr>${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(day => `<th scope="col">${__(day)}</th>`).join("")}</tr></thead><tbody>${weeks}</tbody></table></div>`);
+                <div class="table-responsive"><table class="table table-bordered" style="table-layout:fixed;width:100%;min-width:875px"><thead><tr>${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(day => `<th scope="col">${__(day)}</th>`).join("")}</tr></thead><tbody>${weeks}</tbody></table></div>`);
         } catch (error) {
             if (id === request_id) body.text(__("Unable to load holidays. Check your company access and try Refresh."));
         }

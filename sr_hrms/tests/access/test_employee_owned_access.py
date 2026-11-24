@@ -8,8 +8,8 @@ class EmployeeOwnedAccessTests(unittest.TestCase):
     def setUpClass(cls):
         frappe.set_user('Administrator')
         cls.previous=frappe.conf.get('employee_owned_hrms_access')
-        access.install()
         frappe.conf.employee_owned_hrms_access=1
+        access.install()
 
     def setUp(self):
         frappe.set_user('Administrator')

@@ -77,6 +77,7 @@ after_install.append('sr_hrms.setup.employee_activation.install')
 after_migrate.append('sr_hrms.setup.employee_activation.install')
 boot_session = "sr_hrms.single_company.boot_session"
 override_whitelisted_methods = {"frappe.apps.get_apps": "sr_hrms.app_launcher.get_apps"}
+override_whitelisted_methods['frappe.desk.doctype.kanban_board.kanban_board.get_kanban_boards'] = 'sr_hrms.services.list_view_permissions.get_kanban_boards'
 update_website_context = "sr_hrms.app_launcher.update_website_context"
 
 permission_query_conditions = {
@@ -199,8 +200,10 @@ doc_events = {
     "User": {
         "on_update": ["sr_hrms.setup.staff_employee_access.repair_user",
             "sr_hrms.services.employee_activation.invite_on_login_enabled"],
-        "after_insert": "sr_hrms.services.employee_login.provision_user_employee",
-        "before_validate": "sr_hrms.single_company.validate_user",
+        "after_insert": ["sr_hrms.services.user_notifications.sync_enabled",
+            "sr_hrms.services.employee_login.provision_user_employee"],
+        "before_validate": ["sr_hrms.single_company.validate_user",
+            "sr_hrms.services.user_notifications.sync_enabled"],
         "validate": "sr_hrms.single_company.validate_user",
     },
     "Employee Transfer": {"before_insert": "sr_hrms.single_company.validate_document"},

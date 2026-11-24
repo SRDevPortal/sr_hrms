@@ -61,6 +61,34 @@ class SharedUserEditingTests(unittest.TestCase):
                     self.assertEqual(doc.hro_role or '', hrms)
                     self.assertIn('Sales User', {r.role for r in doc.roles})
 
+    def test_delegated_editor_updates_user_through_native_api_without_hrms_role(self):
+        from frappe.client import set_value
+        frappe.conf.employee_owned_hrms_access = 1
+        target = self.make_user(['Employee HRO'], 'Employee HRO')
+        frappe.set_user(self.editor)
+        set_value('User', target, 'first_name', 'API delegated edit')
+        self.assertEqual(frappe.db.get_value('User',target,'first_name'),'API delegated edit')
+        self.assertFalse(set(frappe.get_roles(self.editor)) & {'HR HRO','Admin HRO'})
+
+    def test_delegated_editor_can_disable_with_owner_only_notification_settings(self):
+        frappe.conf.employee_owned_hrms_access = 1
+        target = self.make_user(['Employee HRO'], 'Employee HRO')
+        frappe.get_doc(dict(doctype='Notification Settings',name=target,enabled=1)).insert(ignore_permissions=True)
+        frappe.set_user(self.editor)
+        doc=frappe.get_doc('User',target); doc.enabled=0; doc.save()
+        self.assertEqual(frappe.db.get_value('User',target,'enabled'),0)
+        self.assertEqual(frappe.db.get_value('Notification Settings',target,'enabled'),0)
+        settings=frappe.get_doc('Notification Settings',target); settings.enabled=1
+        with self.assertRaises(frappe.PermissionError): settings.save()
+
+    def test_hr_with_separately_granted_user_permission_can_edit(self):
+        frappe.conf.employee_owned_hrms_access = 1
+        actor=self.make_user([self.editor_role,'HR HRO'],'HR HRO')
+        target=self.make_user(['Employee HRO'],'Employee HRO')
+        frappe.set_user(actor)
+        doc=frappe.get_doc('User',target); doc.first_name='Delegated HR editor'; doc.save()
+        self.assertEqual(frappe.db.get_value('User',target,'first_name'),'Delegated HR editor')
+
     def test_system_manager_can_disable_hrms_login_without_hrms_admin(self):
         for mode in (0, 1):
             with self.subTest(mode=mode):

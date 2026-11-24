@@ -10,7 +10,7 @@ from sr_hrms.single_company import company, _employee_sync_user
 def eligible_user(user):
     from sr_hrms.services.employee_access import enabled
     if enabled():
-        return user.name not in {'Administrator', 'Guest'} and user.user_type == 'System User'
+        return user.name not in {'Administrator', 'Guest'} and user.enabled and user.user_type == 'System User'
     return (user.name not in {'Administrator', 'Guest'} and user.enabled
             and user.user_type == 'System User'
             and user.get('hro_role') in (None, '', 'Employee HRO')
@@ -21,7 +21,7 @@ def candidate_users():
     """Use the same employee eligibility for interactive and bulk previews."""
     from sr_hrms.services.employee_access import enabled
     if enabled():
-        return frappe.get_all('User', filters={'user_type': 'System User',
+        return frappe.get_all('User', filters={'user_type': 'System User', 'enabled': 1,
             'name': ['not in', ['Administrator', 'Guest']]}, pluck='name', order_by='name')
     return frappe.db.sql("""SELECT name FROM `tabUser`
         WHERE enabled=1 AND user_type='System User'
@@ -62,6 +62,7 @@ def sync(users):
     if not isinstance(users, list) or not users or len(users) > 100 or any(not isinstance(u, str) for u in users):
         frappe.throw(_('Select between 1 and 100 users to sync.'))
     results = []
+    frappe.get_doc('Company', company(), for_update=True)
     for email in sorted(set(users)):
         frappe.db.savepoint('user_employee_sync')
         token = None
@@ -112,7 +113,7 @@ def sync_shared_user(user):
     access are authoritative; repeated sync never updates them from User.
     """
     from frappe.model.naming import make_autoname
-    from sr_hrms.services.employee_access import FIELD, ROLES, system_admin
+    from sr_hrms.services.employee_access import FIELD, system_admin
     matches = frappe.get_all('Employee', filters={'user_id': user.name}, fields=['name', 'company'])
     if matches:
         if len(matches) != 1 or matches[0].company != company():
@@ -123,7 +124,10 @@ def sync_shared_user(user):
     if 'System Manager' in roles and not system_admin():
         return {'user': user.name, 'status': 'skipped',
                 'reason': _('A System Admin must link this system administrator account.')}
-    level = next((level for level in ('Admin', 'HR', 'Employee') if ROLES[level] in roles), 'Employee')
+    if roles & {'HR HRO', 'Admin HRO'} and not system_admin():
+        return {'user': user.name, 'status': 'skipped',
+                'reason': _('A System Admin must review this privileged HRMS login.')}
+    level = 'Employee'  # New identity links never inherit HRMS administrator access.
     candidates = frappe.get_all('Employee', filters={'custom_sr_login_email': user.name},
                                 fields=['name', 'company', 'user_id'])
     if candidates:
@@ -131,7 +135,7 @@ def sync_shared_user(user):
             frappe.throw(_('Review the existing Employee login mapping before syncing this user.'))
         employee = frappe.get_doc('Employee', candidates[0].name, for_update=True)
         employee.user_id = user.name
-        # Reuse the Employee's existing HRMS access; do not reset its job data.
+        employee.set(FIELD, 'Employee')
         employee.save(ignore_permissions=True)
         status = 'linked'
     else:

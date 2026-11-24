@@ -67,7 +67,20 @@ def validate_employee_login(employee):
     if not company():
         return
     previous = employee.get_doc_before_save()
-    old_user = previous.user_id if previous else None
+    old_user = (previous.user_id or None) if previous else None
+    employee.user_id = employee.user_id or None
+    from sr_hrms.services.employee_access import enabled
+    from sr_hrms.services.employee_identity import linking, eligible_user
+    if enabled() and employee.user_id != old_user:
+        if linking(employee):
+            return  # The locked, company-authorized endpoint validated identity.
+        if old_user:
+            frappe.throw('Use Change Linked Login to reassign an employee login.')
+        from sr_hrms.services.attendance.rules import require_company_hr_manager
+        require_company_hr_manager(employee.company)
+        eligible_user(employee.user_id, employee) if employee.user_id else None
+        employee.login_email = employee.user_id or employee.get('login_email')
+        return
     if employee.user_id != old_user:
         sync_user = _employee_sync_user.get()
         hr_sync = (sync_user is not None and employee.user_id == sync_user.name
@@ -104,11 +117,10 @@ def _check_existing_login(employee):
     user = employee_gateway.get_doc('User', email)
     if not user.enabled:
         frappe.throw(_('This login is disabled. Ask Admin HRO to review it before linking.'))
-    from sr_hrms.services.employee_access import enabled, system_admin
-    if enabled() and is_admin():
-        if 'System Manager' in frappe.get_roles(user.name) and not system_admin():
-            frappe.throw('Only System Admin can link a system administrator account.',frappe.PermissionError)
-        return user
+    from sr_hrms.services.employee_access import enabled
+    if enabled():
+        from sr_hrms.services.employee_identity import eligible_user
+        return eligible_user(email, employee)
     allowed = {'Employee HRO', 'HR HRO', 'Admin HRO'} if is_admin() else {'Employee HRO'}
     if user.get('hro_role') not in allowed or ({row.role for row in user.roles} & {'Employee HRO', 'HR HRO', 'Admin HRO'}) != {user.hro_role}:
         frappe.throw(_('HR HRO can link Employee HRO accounts only. Ask Admin HRO about this login.'), frappe.PermissionError)
@@ -125,9 +137,10 @@ def provision_employee_login(employee):
     frappe.db.sql('SELECT name FROM `tabUser` WHERE name=%s FOR UPDATE', employee.login_email)
     user = _check_existing_login(employee)
     if not user:
+        from sr_hrms.services.employee_access import enabled
         user = employee_gateway.get_doc({'doctype':'User', 'email':employee.login_email,
             'first_name':employee.first_name, 'last_name':employee.last_name or '',
-            'enabled':int(employee.status in {'Active','On Leave'}),
+            'enabled':0 if enabled() else int(employee.status in {'Active','On Leave'}),
             'hro_role':'Employee HRO', 'roles':[{'role':'Employee HRO'}],
             'user_type':'System User', 'send_welcome_email':0})
         token = _employee_onboarding_user.set(user)

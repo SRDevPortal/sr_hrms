@@ -148,6 +148,32 @@ class TestShortLeavePremium(FrappeTestCase):
         from sr_hrms.services.holiday_benefits import eligible_off_day
         self.assertFalse(eligible_off_day(self.f.employee.name, self.f.company.name, sunday, policy))
 
+    def test_full_scheduled_week_gates_automatic_premium_and_payroll_recheck(self):
+        self.f.version('Carry Forward', weekday_premium_enabled=1, premium_weekdays='Sunday',
+            premium_requires_full_week=1, premium_multiplier=2, premium_overlap='Highest Pay Only',
+            comp_off_benefit='Double pay', holiday_benefit='Double pay', weekly_off_benefit='Double pay',
+            attendance_benefit_workflow='Automatic Approval')
+        monday = add_days(self.f.start, (7 - getdate(self.f.start).weekday()) % 7)
+        sunday = add_days(monday, 6)
+        attendance = self.punch(sunday, minutes=540)
+        filters = {'employee': self.f.employee.name, 'work_date': sunday, 'status': 'Approved'}
+        self.assertEqual(frappe.db.count('Holiday Work Request', filters), 0)
+        for offset in range(6): self.punch(add_days(monday, offset), minutes=540)
+        self.assertEqual(frappe.db.count('Holiday Work Request', filters), 1)
+        from sr_hrms.services.holiday_benefits import sync_attendance_benefit
+        from sr_hrms.services.premium_week import assert_payable
+        sync_attendance_benefit(attendance)
+        self.assertEqual(frappe.db.count('Holiday Work Request', filters), 1)
+        assert_payable(self.f.employee.name, self.f.company.name, sunday)
+        frappe.db.set_value('Attendance', {'employee': self.f.employee.name, 'attendance_date': monday}, 'attendance_status', 'Absent')
+        with self.assertRaises(frappe.ValidationError):
+            assert_payable(self.f.employee.name, self.f.company.name, sunday)
+
+    def test_full_week_requires_sunday_configuration(self):
+        with self.assertRaises(frappe.ValidationError):
+            self.f.version('Carry Forward', weekday_premium_enabled=1, premium_weekdays='Saturday',
+                           premium_requires_full_week=1)
+
     def punch(self, day, start='10:00:00', minutes=450):
         from sr_hrms.tests.leave.test_eternity_scenarios import TestEternityScenarios
         return TestEternityScenarios.punch(self, day, start, minutes)

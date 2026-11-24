@@ -7,7 +7,7 @@ WEEKDAYS = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 
 FIELDS = ('short_leave_enabled sl_allow_midday sl_leave_type sl_free_count sl_threshold_minutes sl_free_threshold_minutes sl_max_minutes '
           'sl_short_days sl_long_days sl_long_counts sl_insufficient_balance sl_approval_mode '
           'sl_approver sl_fallback_approver sl_allow_self_approval weekday_premium_enabled '
-          'premium_weekdays premium_multiplier premium_overlap premium_full_hours premium_half_hours').split()
+          'premium_weekdays premium_multiplier premium_overlap premium_full_hours premium_half_hours premium_requires_full_week').split()
 
 
 def premium_day(policy, day):
@@ -43,6 +43,8 @@ def validate(policy):
                 frappe.throw('Short-leave approvers must be enabled users in this company.')
     if policy.get('weekday_premium_enabled'):
         days = (policy.get('premium_weekdays') or '').split()
+        if policy.get('premium_requires_full_week') and days != ['Sunday']:
+            frappe.throw('Full-week eligibility requires Sunday as the only recurring premium weekday.')
         if not days or len(days) != len(set(days)) or any(d not in WEEKDAYS for d in days):
             frappe.throw('Choose unique English weekday names for the recurring premium.')
         bounded('premium_multiplier', 1, 100)

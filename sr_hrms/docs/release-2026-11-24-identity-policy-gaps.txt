@@ -1,0 +1,75 @@
+Release: shared User permissions, employee login linking, and demo audit gaps
+
+Deployment owner: DevOps. No live deployment is performed by this change.
+
+Behavior
+- Shared User edits retain existing Frappe User permissions. HRMS Admin is not
+  required. HR/HRMS Admin roles alone do not grant general User editing.
+- HR can link/relink eligible existing logins from Employee with reason, stale
+  record protection and audit. Other application roles/profile data are retained.
+- HR-created basic linked logins remain disabled; account enable/invite uses
+  separately authorized User/System Admin flows. No automatic mail in HR onboarding.
+- Notification Settings enabled flag follows its authorized parent User save in
+  the same transaction without granting broad Notification Settings permissions.
+- Optional Kanban metadata returns an empty list for HRMS users lacking board
+  read access; actual board access and native permissions remain unchanged.
+- Holiday display converts stored rich text to escaped plain text and keeps
+  calendar columns at equal widths with wrapping. Stored holiday data is untouched.
+- New default-off policy checkbox: Require Full Scheduled Week for Sunday Premium.
+  Only supported with Sunday as the sole recurring premium weekday. Monday–Sunday
+  scheduled days require finalized Present attendance. Approved full-day leave,
+  holidays and weekly offs are allowed. Approved half-day leave needs remaining
+  half-day work meeting the shift's half-day threshold. Missing assignments,
+  missing/pending attendance and unexplained half-days/absence block eligibility.
+  Sunday work must still pass the existing benefit work-evidence/hour checks.
+  The condition applies even when Sunday overlaps a holiday/weekly off.
+  Backfilled weekday attendance rechecks an already recorded Sunday; approved
+  decisions are not silently changed. Payroll blocks unpaid approved requests
+  whose eligibility has since changed, requiring review/reversal.
+
+Deployment sequence (substitute actual site and bench paths)
+1. Record current commit and take database plus public/private file backups.
+2. Put site in maintenance mode and pause scheduled jobs during upgrade.
+3. Check out the reviewed GitLab dev release commit in apps/sr_hrms.
+4. From bench: bench --site <site> migrate
+5. bench build --app sr_hrms
+6. bench --site <site> clear-cache
+7. Restart web/workers using the deployment's process manager. Resume scheduler
+   and leave maintenance mode after smoke checks.
+
+Configuration
+Existing policy values and assignments are not rewritten or activated. The new
+checkbox defaults off for backward compatibility. Create an approved new Sales
+policy version and assignment at a permitted month boundary to enable the rule;
+do not edit an active historical policy or force backdated activation.
+
+Post-deployment smoke checks
+Use isolated test employees. Check delegated User editor without HRMS roles,
+HR Employee save/relink without general User edit access, disabled login and
+Notification Settings, Kanban-free list loading, rich-text holiday calendar,
+complete/incomplete Sales week including leave/off and payroll recalculation.
+Do not send test email without explicit recipient authorization.
+
+Rollback
+Restore previous code plus matching database/files backup if migration rollback
+is required. Do not assume a code-only rollback restores schema or role changes.
+
+Validation scope
+Local automated tests run on sr-hro-test.local, with outbound email blocked.
+Evidence is saved under output/release-final-20261124 (local, not committed).
+Live deployment and live browser acceptance are still required by DevOps.
+
+Validated cases: 93 identity/access/notification/activation, 23 database policy
+regressions, 22 gap unit/API tests, and 33 JavaScript/UI cases. Two identity
+fixtures initially hit naming-series lock timeouts during concurrent test suites;
+both passed separately. Run database suites sequentially. The initial policy test
+asserted the native status field; corrected to the HRMS attendance_status field,
+then the full 23-case policy suite passed. Current workspace JS bundle compiles
+with esbuild. This is local automated acceptance, not a live-site sign-off.
+
+Reproduction after migrating a prepared disposable test site:
+Use tests/run_identity_suite.py --bench <bench> --site <fixture-site>
+  --disposable --report <report.json>
+For policy tests add --legacy-company-fixtures and the dotted suite
+  sr_hrms.tests.leave.test_short_leave_premium.TestShortLeavePremium
+For gap tests pass sr_hrms.tests.test_release_gaps.ReleaseGapTests.

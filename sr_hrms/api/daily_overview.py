@@ -37,6 +37,7 @@ def allowed_company(company=None, employee_access=False):
 
 @frappe.whitelist()
 def get_holidays(month=None, company=None):
+    from sr_hrms.services.holiday_display import holiday_label
     company = allowed_company(company, employee_access=True)
     start = getdate(month or today()).replace(day=1)
     end = start.replace(day=calendar.monthrange(start.year, start.month)[1])
@@ -51,7 +52,8 @@ def get_holidays(month=None, company=None):
             "parent": item.name, "parenttype": "Holiday List", "parentfield": "holidays",
             "holiday_date": ["between", [start, end]],
         }, fields=["holiday_date", "description", "holiday_type"], order_by="holiday_date asc"):
-            holidays.append(dict(row, company=item.company, holiday_list=item.holiday_list_name))
+            holidays.append(dict(row, description=holiday_label(row.description),
+                                 company=item.company, holiday_list=item.holiday_list_name))
     return {"company": company, "month": start, "holidays": holidays}
 
 

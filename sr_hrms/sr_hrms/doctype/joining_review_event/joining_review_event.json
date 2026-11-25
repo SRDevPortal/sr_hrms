@@ -14,9 +14,9 @@
  "fields": [
   {
    "fieldname": "application",
-   "fieldtype": "Link",
+   "fieldtype": "Data",
    "label": "Application",
-   "options": "Joining Application"
+   "description": "Immutable application identifier retained when an unused draft is deleted."
   },
   {
    "fieldname": "action",

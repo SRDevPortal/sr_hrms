@@ -59,6 +59,8 @@ class AttendanceRegularization(Document):
         self._validate_open_request()
 
     def on_trash(self):
+        from sr_hrms.services.record_lifecycle import deleting
+        if deleting(self): return
         if not can_manage_operational_document(self):
             frappe.throw(_("Attendance Regularization records cannot be deleted."), frappe.PermissionError)
 

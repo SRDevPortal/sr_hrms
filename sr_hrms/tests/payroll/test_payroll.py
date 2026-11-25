@@ -122,6 +122,12 @@ class TestPayroll(FrappeTestCase):
         self.assertLess(slip.gross_pay, 100000)
 
     def setUp(self):
+        # These historical salary fixtures intentionally omit login/onboarding.
+        # Activation and invitation behavior has its own integration suite.
+        from unittest.mock import patch
+        invitation = patch('sr_hrms.services.employee_activation.invite_on_activation')
+        invitation.start()
+        self.addCleanup(invitation.stop)
         frappe.set_user("Administrator")
         self.company = create_company("Payroll")
         self.masters = create_company_masters(self.company)

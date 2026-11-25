@@ -59,6 +59,8 @@ def query(user=None):
 
 
 def guard(doc, method=None):
+    from sr_hrms.services.record_lifecycle import deleting
+    if method == 'on_trash' and deleting(doc): return
     if not WRITE.get():
         frappe.throw('Use the Joining workspace actions to change this record.', frappe.PermissionError)
 
@@ -227,7 +229,8 @@ def overview(start=0,page_length=25,search=None,status=None):
     require_hr()
     config=settings()
     start=max(0,int(start or 0));page_length=max(1,min(100,int(page_length or 25)))
-    filters={'company':company()}
+    from sr_hrms.services.record_lifecycle import visible_filters
+    filters = visible_filters(APP, {'company': company()})
     counts=frappe.get_list(APP,filters=filters,fields=['status','count(name) as total'],group_by='status',limit_page_length=0)
     stats={'total':sum(x.total for x in counts),'review':sum(x.total for x in counts if x.status in ('Submitted','Resubmitted','Under Review')),'approved':sum(x.total for x in counts if x.status=='Approved'),'converted':sum(x.total for x in counts if x.status=='Converted')}
     if status:filters['status']=status

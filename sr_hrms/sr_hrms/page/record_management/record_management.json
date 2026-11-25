@@ -1,0 +1,22 @@
+{
+ "doctype": "Page",
+ "name": "record-management",
+ "page_name": "record-management",
+ "title": "Record Management",
+ "module": "SR HRMS",
+ "standard": "Yes",
+ "roles": [
+  {
+   "role": "Admin HRO"
+  },
+  {
+   "role": "HR HRO"
+  },
+  {
+   "role": "Employee HRO"
+  },
+  {
+   "role": "System Manager"
+  }
+ ]
+}

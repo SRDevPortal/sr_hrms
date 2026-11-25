@@ -54,6 +54,8 @@ class EmployeeProfileChangeRequest(Document):
                 self.original_value = frappe.db.get_value('Employee', self.employee, field) or ''
 
     def on_trash(self):
+        from sr_hrms.services.record_lifecycle import deleting
+        if deleting(self): return
         if not can_manage_operational_document(self):
             frappe.throw(_("Profile Change Requests cannot be deleted."), frappe.PermissionError)
 

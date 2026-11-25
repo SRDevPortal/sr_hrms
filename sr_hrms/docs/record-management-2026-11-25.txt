@@ -1,0 +1,89 @@
+HRMS record management and retention
+
+User flow
+1. Open Record management from the HRMS sidebar (or /app/record-management).
+2. Choose the record type and search by record ID, employee ID, name or title
+   where the selected type provides those fields.
+3. Delete is offered for an eligible unused draft. A reason and confirmation
+   are required. Attachments and operational incoming links block deletion.
+4. Archive hides a closed/inactive record from workspace lists without changing
+   its business status or removing history. Direct historical reads and employee
+   archives continue to work. Enable Archived records to find and restore it.
+5. Admin can open Audit history to view actor, time, record reference, prior
+   business status, action and reason. Audit records cannot be changed/deleted.
+
+Company setting
+Company > Record Management > Allow Selected HR Users to Delete Drafts.
+Default OFF. Add specific enabled HR users linked to this company. Admin alone
+can change the grant. Clearing the checkbox revokes the delegation immediately.
+The selection does not grant any general User account or other-app privileges.
+
+Rules
+- Admin: unused drafts; pending, ordinary Employee records without HR history;
+  disabled and unlinked setup masters. Remove privileged HR/Admin employee access
+  through its existing workflow before considering employee deletion.
+- Selected HR: unused operational drafts only; no setup-master deletion.
+- Employee: own, unsubmitted self-service request drafts only. Both owner and
+  employee/login mapping must match; other employees' drafts remain inaccessible.
+- Joining: sent invitations, uploaded evidence and submitted/converted history
+  cannot be deleted. Unsent unused drafts can be deleted; review audit remains.
+- Warning/PIP and appointment letters: only unpublished drafts can be deleted.
+  Issued/submitted/approved/completed/cancelled records use their audited workflows
+  and then Archive where eligible. Archiving does not revoke a letter or approval.
+- Attendance/check-in evidence, active policies, submitted payroll and salary
+  slips cannot be bypassed through the draft-delete endpoint.
+- Payroll Withdraw for Recalculation retains its authorized draft-slip cleanup
+  and now records that action in the retention audit on configured company sites.
+- Leave/comp-off ledger, accrual and processing evidence remains protected.
+- Native forms/API delete routes cannot bypass the same retention rules.
+- Unmanaged native transactions belonging to other apps retain their controllers.
+- No production bulk purge is exposed. Demo resets remain separate server-side
+  maintenance with an explicit scope and backup, outside normal record actions.
+
+Technical/deployment notes
+- New Record Lifecycle Event and Draft Delete User DocTypes; new Record Management
+  Page; custom archive fields and Company delegation fields installed idempotently.
+- Joining Review Event.application becomes a Data identifier, preserving the
+  original reference after unused parent-draft deletion. Existing values and
+  review history are retained. No records are automatically archived or deleted.
+- Existing cancellation/reversal and active-policy rules are retained.
+- Record/audit mutations share a transaction; audit failure rolls back the action.
+- Company and record locks plus modified-token checks guard concurrent changes.
+- Role permissions remain separate from account enable/disable/User management.
+
+DevOps: back up database/files, deploy matching source, run bench --site <site>
+migrate, bench build --app sr_hrms, clear site cache, and restart workers/web.
+The previous a1c6656 ZIP does not contain this feature. Schema migration is required.
+Rollback must account for the matching database/custom fields, not code alone.
+
+Validation
+Automated tests use the disposable local sr-hro-test.local site, rollback-only
+records and blocked outbound email. Evidence: output/record-lifecycle-20261125.
+Live site deployment and browser acceptance are separate from these local tests.
+Run database suites sequentially to avoid shared fixture/naming-series locks.
+
+Commands (from bench Python, supply prepared disposable bench/site/report paths):
+tests/run_identity_suite.py --bench <bench> --site <site> --disposable --report <json>
+  sr_hrms.tests.access.test_record_lifecycle.RecordLifecycleTests
+Workflow regressions: tests.test_joining.JoiningTests, tests.test_performance.PerformanceTests,
+tests.test_appointments.AppointmentTests, tests.test_assets.AssetTests,
+tests.test_clearance.ClearanceTests, tests.test_employee_requests.EmployeeRequestTests
+(all prefixed sr_hrms.). Payroll historical fixtures also need --legacy-company-fixtures.
+UI: node --test tests/record_lifecycle_ui.test.cjs (jsdom and jquery available).
+
+Final local results (25 November 2026)
+203 Python/database cases passed: 154 workflow regressions, 45 lifecycle and
+permission scenarios, and 4 payroll regressions. Six browser-DOM UI tests passed.
+Total: 209 distinct automated cases; targeted reruns are not counted twice.
+The final grant-revocation edge case passed in revocation.json after the 43-case
+lifecycle run. Payroll fixture setup was isolated from onboarding invitation
+requirements; all four targeted payroll regressions then passed.
+Workspace JavaScript bundle build and syntax checks passed.
+No live deployment, live browser UAT, or outbound email delivery was performed.
+
+Pre-push tester review: 44 lifecycle cases rerun successfully, plus one new
+metadata coverage test verifying Company/archive fields on every available
+record type. Six UI cases rerun successfully; workspace asset build passed.
+Existing 154 workflow and four payroll regression results remain valid: no
+production logic changed after those passing runs. GitLab authentication is
+required separately; live deployment/browser acceptance remains pending.

@@ -25,6 +25,8 @@ def require_hr():
 
 
 def guard(doc, method=None):
+    from sr_hrms.services.record_lifecycle import deleting
+    if method == 'on_trash' and deleting(doc): return
     if not WRITE.get():
         frappe.throw('Use the Warnings & PIP workspace actions.', frappe.PermissionError)
 
@@ -190,7 +192,8 @@ def get(name):
 def overview():
     if frappe.session.user == 'Guest' or not company():
         frappe.throw('Sign in to your company account.', frappe.PermissionError)
-    filters = {'company':company()}
+    from sr_hrms.services.record_lifecycle import visible_filters
+    filters = visible_filters(CASE, {'company': company()})
     if not hr():
         employees = frappe.get_all('Employee',filters={'company':company(),'user_id':frappe.session.user},pluck='name')
         names = frappe.get_all(CASE, filters=dict(filters,status=['not in',['Draft','Pending Approval']]),

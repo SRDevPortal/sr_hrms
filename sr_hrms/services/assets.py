@@ -31,6 +31,8 @@ def require_hr():
 
 
 def guard(doc, method=None):
+    from sr_hrms.services.record_lifecycle import deleting
+    if method == 'on_trash' and deleting(doc): return
     if not WRITE.get():
         frappe.throw('Use the Assets workspace.', frappe.PermissionError)
 
@@ -195,7 +197,8 @@ def get(name):
 def overview():
     if not company() or frappe.session.user == 'Guest':
         frappe.throw('Access denied.', frappe.PermissionError)
-    filters = {'company': company()}
+    from sr_hrms.services.record_lifecycle import visible_filters
+    filters = visible_filters(ASSET, {'company': company()})
     if not hr():
         employees = frappe.get_all('Employee', filters={'company':company(),'user_id':frappe.session.user}, pluck='name')
         filters['employee'] = ['in', employees or ['__none__']]

@@ -400,3 +400,27 @@ after_request.append('sr_hrms.services.attendance_audit.redact_response')
 _existing = doc_events['Attendance'].get('before_validate', [])
 if isinstance(_existing, str): _existing = [_existing]
 doc_events['Attendance']['before_validate'] = [*_existing, 'sr_hrms.services.attendance_audit.preserve_owner']
+
+# Scoped retention applies to ordinary delete APIs as well as custom workspaces.
+after_install.append('sr_hrms.setup.record_lifecycle.install')
+after_migrate.append('sr_hrms.setup.record_lifecycle.install')
+from sr_hrms.services.record_lifecycle import TYPES as _retention_types
+for _dt in _retention_types:
+    _list = doctype_list_js.get(_dt, [])
+    if isinstance(_list, str): _list = [_list]
+    doctype_list_js[_dt] = [*_list, 'public/js/record_lifecycle_list.js']
+    for _event, _handler in (('on_trash', 'protect_delete'), ('validate', 'protect_archive')):
+        _old = doc_events.setdefault(_dt, {}).get(_event, [])
+        if isinstance(_old, str): _old = [_old]
+        doc_events[_dt][_event] = [*_old, 'sr_hrms.services.record_lifecycle.' + _handler]
+_old = doc_events['Company'].get('validate', [])
+if isinstance(_old, str): _old = [_old]
+doc_events['Company']['validate'] = [*_old, 'sr_hrms.services.record_lifecycle.validate_company']
+doc_events['Record Lifecycle Event'] = {e: 'sr_hrms.services.record_lifecycle.protect_event' for e in ('before_insert', 'validate', 'on_trash')}
+has_permission['Record Lifecycle Event'] = 'sr_hrms.services.record_lifecycle.audit_permission'
+permission_query_conditions['Record Lifecycle Event'] = 'sr_hrms.services.record_lifecycle.audit_query'
+app_include_js.append(asset_url('js/record_lifecycle.js'))
+for _dt in ('Leave Ledger Entry', 'Comp Off Ledger Entry', 'Leave Accrual', 'Device Sync Log', 'Attendance Processing Log', 'HR Message'):
+    _old = doc_events.setdefault(_dt, {}).get('on_trash', [])
+    if isinstance(_old, str): _old = [_old]
+    doc_events[_dt]['on_trash'] = [*_old, 'sr_hrms.services.record_lifecycle.protect_evidence']

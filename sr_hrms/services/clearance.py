@@ -24,6 +24,8 @@ def lock():
 
 
 def guard(doc, method=None):
+    from sr_hrms.services.record_lifecycle import deleting
+    if method == 'on_trash' and deleting(doc): return
     if not WRITE.get():
         frappe.throw('Use the Exit & Clearance workspace.', frappe.PermissionError)
 
@@ -202,9 +204,10 @@ def notify(doc,d,users,event):
 
 @frappe.whitelist()
 def overview():
+    from sr_hrms.services.record_lifecycle import visible_filters
     if not company() or frappe.session.user=='Guest':frappe.throw('Access denied.',frappe.PermissionError)
     rows=[]
-    for name in frappe.get_all(CASE,filters={'company':company()},pluck='name',order_by='modified desc'):
+    for name in frappe.get_all(CASE,filters=visible_filters(CASE, {'company':company()}),pluck='name',order_by='modified desc'):
         doc=frappe.get_doc(CASE,name)
         if accessible(doc):
             d=data(doc)

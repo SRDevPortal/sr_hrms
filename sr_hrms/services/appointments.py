@@ -84,6 +84,8 @@ def require_hr():
 
 
 def guard(doc, method=None):
+    from sr_hrms.services.record_lifecycle import deleting
+    if method == 'on_trash' and deleting(doc): return
     if not WRITE.get():
         frappe.throw('Use the Appointment Letters workspace.', frappe.PermissionError)
 
@@ -183,9 +185,10 @@ def template_approval(doc, d):
 
 @frappe.whitelist()
 def overview():
+    from sr_hrms.services.record_lifecycle import visible_filters
     if frappe.session.user == 'Guest' or not company():
         frappe.throw('Please log in.', frappe.PermissionError)
-    rows = frappe.get_all(LETTER, filters={'company':company()}, fields=['name','employee','status','details','revision'], order_by='modified desc')
+    rows = frappe.get_all(LETTER, filters=visible_filters(LETTER, {'company':company()}), fields=['name','employee','status','details','revision'], order_by='modified desc')
     result = []
     for row in rows:
         d = data(row)

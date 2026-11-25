@@ -14,6 +14,8 @@ DEFAULTS=dict(loan_approver='',transfer_approver='',hr_approver='',max_loan=1000
 
 
 def guard(doc,method=None):
+    from sr_hrms.services.record_lifecycle import deleting
+    if method == 'on_trash' and deleting(doc): return
     if not WRITE.get():frappe.throw('Use Employee Requests to make changes.',frappe.PermissionError)
 
 
@@ -143,6 +145,7 @@ def overview(start=0, page_length=25, kind=None, search=None):
     logged_in();hr=assets.hr();own=frappe.db.get_value('Employee',{'company':company(),'user_id':frappe.session.user},'name')
     start=max(0,cint(start));page_length=max(1,min(100,cint(page_length)))
     where=['r.company=%s'];params=[company()]
+    if frappe.get_meta(REQUEST).has_field('custom_sr_archived'): where.append('COALESCE(r.custom_sr_archived,0)=0')
     if not hr:
         where.append('(r.employee=%s OR r.approver=%s OR r.first_approver=%s OR r.hr_approver=%s)')
         params.extend([own or '__none__']+[frappe.session.user]*3)

@@ -35,8 +35,8 @@ def main():
             raise RuntimeError('Use a prepared disposable native-HRMS fixture site; required configuration/seed is missing.')
         from sr_hrms import hooks
         events = frappe.get_doc_hooks()
-        for dt in ('User', 'Employee'):
-            for event, values in hooks.doc_events[dt].items():
+        for dt, handlers in hooks.doc_events.items():
+            for event, values in handlers.items():
                 values = [values] if isinstance(values, str) else values
                 existing = events.setdefault(dt, {}).get(event, [])
                 events[dt][event] = [v for v in existing if not v.startswith('sr_hrms.')] + values

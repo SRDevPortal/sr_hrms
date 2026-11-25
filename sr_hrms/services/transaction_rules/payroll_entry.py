@@ -266,7 +266,8 @@ class Rules(Document):
             if slip.status != "Draft":
                 frappe.throw(_("Submitted Salary Slip {0} prevents withdrawal.").format(slip_name))
             slip.flags.payroll_withdrawal = True
-            slip.delete(ignore_permissions=True)
+            from sr_hrms.services.record_lifecycle import delete_payroll_draft
+            delete_payroll_draft(slip, reason)
         self.flags.workflow_action = True
         self.status = "Calculated"
         self.change_reason = reason.strip()

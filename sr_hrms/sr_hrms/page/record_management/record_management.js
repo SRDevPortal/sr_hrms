@@ -16,7 +16,7 @@ frappe.pages['record-management'].on_page_load = function(wrapper) {
         try {
             const {message: data} = await frappe.call({method: api+'overview', args: {doctype: selectedType(), archived: archived.get_value(), start, search:search.get_value()}});
             if (id !== serial) return;
-            body.html(`<p>${__('Delete is available for unused drafts; Admin can also remove disabled, unlinked setup records. Archive hides closed records without removing their history. Every action requires a reason.')}</p>
+            body.html(`<p>${__('Admin can delete unsubmitted or cancelled records. Submitted records must first be cancelled or reversed; linked records and attachments may block deletion. Other users can delete only permitted unused drafts. Every deletion records who, what, when and why. Shared User accounts are retained.')}</p>
                 <div class="table-responsive"><table class="table"><thead><tr><th>${__('Record')}</th><th>${__('Status')}</th><th>${__('Actions')}</th></tr></thead><tbody>${data.rows.map((r,i) => `<tr><td><strong>${esc(r.label || r.name)}</strong><br><small>${esc(r.name)}</small></td><td>${esc(r.status)}</td><td>${r.actions.map(a => `<button class="btn btn-sm ${a==='Delete'?'btn-danger':'btn-default'} mr-2" data-row="${i}" data-action="${esc(a)}">${esc(__(a))}</button>`).join('') || esc(__('Use the record’s workflow'))}</td></tr>`).join('') || `<tr><td colspan="3">${__('No records found.')}</td></tr>`}</tbody></table></div>
                 <button class="btn btn-default" data-prev ${start===0?'disabled':''}>${__('Previous')}</button>
                 <button class="btn btn-default" data-next ${data.rows.length<25?'disabled':''}>${__('Next')}</button>`);
@@ -26,7 +26,7 @@ frappe.pages['record-management'].on_page_load = function(wrapper) {
                 if (busy) return;
                 const row=data.rows[Number(this.dataset.row)], action=this.dataset.action, recordType=selectedType();
                 frappe.prompt([{fieldname:'reason',fieldtype:'Small Text',label:__('Reason'),reqd:1}], values => {
-                    frappe.confirm(action==='Delete' ? __('Permanently delete this unused draft? The audit record will be retained.') : __(action+' this record?'), async () => {
+                    frappe.confirm(action==='Delete' ? __('Permanently delete this record? Its audit history will be retained. Deleting an employee also removes that employee’s own Employee permission links; shared User accounts remain unchanged.') : __(action+' this record?'), async () => {
                         if (busy) return;
                         busy=true; body.find('button').prop('disabled', true);
                         try {

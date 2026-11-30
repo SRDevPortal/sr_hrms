@@ -1,0 +1,44 @@
+Admin record deletion with retained audit
+
+Problem
+Admin deletion was restricted to unused drafts, preventing intentional removal
+of unlinked historical records. A pending Employee's self User Permission could
+also block deletion even when the shared User account should be retained.
+
+Behavior
+- Within the configured HRMS company, Admin can delete unsubmitted or cancelled
+  managed records through Record Management, including archived records.
+- Submitted records require their existing cancellation/reversal workflow first.
+- Related operational records, attachments, protected ledger/audit evidence and
+  employee asset-custody history continue to block deletion. No ignore_links or
+  forced cascading deletion is introduced.
+- HR/Admin Employee profiles require access reassignment before deletion.
+- Delegated HR and employees retain their prior unused-draft-only access.
+- Deleting an Employee explicitly includes cleanup of that employee's own
+  User Permission rows (user == linked User, allow == Employee, for_value == ID).
+  This includes matching legacy/manual self restrictions; no provenance is
+  inferred. Permissions of other users remain blocking dependencies.
+- Shared User accounts, passwords, activation and application roles are untouched.
+- Each deleted record and each cleaned permission has a Record Lifecycle Event:
+  record type/ID, actor, previous status, timestamp, action and mandatory reason.
+  The permission event also identifies its Employee. Audit events are immutable.
+- All deletions and audit writes share a savepoint. Link or audit failure rolls
+  back employee deletion, permission cleanup and cleanup audit together.
+- A nonempty latest modified token is required for all actions.
+
+Deployment
+Local implementation only; no live deployment, commit or push performed.
+Deploy reviewed backend and JS assets together through DevOps, build assets,
+clear cache and restart workers/web using the existing release procedure.
+No new schema fields or broad User permissions are added.
+After deployment, verify with a disposable employee and its generated self
+permission: delete, inspect Audit history, verify User unchanged. Also verify a
+linked/history record remains blocked and a submitted record requires reversal.
+This feature does not constitute a full dev-site reset operation.
+
+Validation evidence
+Run the exact RecordLifecycleTests class with tests/run_identity_suite.py on
+the disposable sr-hro-test.local site. Results:
+outputs/uat-20261130/admin-delete-tests.json
+UI tests: node --test tests/record_lifecycle_ui.test.cjs (6 passed).
+Local integration runs block SMTP and roll back their fixture transactions.

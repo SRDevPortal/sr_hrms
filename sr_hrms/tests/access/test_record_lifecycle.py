@@ -50,28 +50,31 @@ class RecordLifecycleTests(unittest.TestCase):
         self.actor();self.act(doc)
         self.assertTrue(frappe.db.exists(row.doctype,row.name))
 
-    def test_sent_joining_cannot_be_deleted_even_if_draft(self):
+    def test_admin_deletes_sent_joining_with_audit(self):
         doc=self.record('Joining Application',delivery_status='Queued');self.actor()
-        with self.assertRaises(frappe.ValidationError):self.act(doc)
+        self.act(doc)
+        self.assertTrue(frappe.db.exists('Record Lifecycle Event', {'record_name':doc.name,'action':'Delete'}))
 
     def test_admin_deletes_unissued_letter(self):
         doc=self.record('Employee Appointment Letter');self.actor();self.act(doc)
         self.assertFalse(frappe.db.exists(doc.doctype,doc.name))
 
-    def test_returned_draft_preserves_prior_submission_history(self):
+    def test_admin_deletes_returned_draft_with_prior_submission_history(self):
         self.actor()
         for dt in ('Employee Appointment Letter','Employee Performance Case'):
             with self.subTest(doctype=dt):
                 doc=self.record(dt,details=json.dumps({'history':[{'action':'Submit'},{'action':'Return'}]}))
-                with self.assertRaises(frappe.ValidationError):self.act(doc)
+                self.act(doc)
+                self.assertTrue(frappe.db.exists('Record Lifecycle Event', {'record_name':doc.name}))
 
-    def test_all_published_statuses_block_delete(self):
+    def test_admin_deletes_non_submitted_published_statuses(self):
         self.actor()
         for state in ['Issued','Pending Approval','Approved','Active','Completed','Cancelled','Withdrawn','Acknowledged']:
             with self.subTest(state=state):
                 doc=self.record(state=state)
-                with self.assertRaises(frappe.ValidationError):self.act(doc)
-                self.assertTrue(frappe.db.exists(doc.doctype,doc.name))
+                self.act(doc)
+                self.assertFalse(frappe.db.exists(doc.doctype,doc.name))
+                self.assertTrue(frappe.db.exists('Record Lifecycle Event', {'record_name':doc.name}))
 
     def test_hr_default_denied(self):
         doc=self.record();self.actor('HR')
@@ -114,7 +117,7 @@ class RecordLifecycleTests(unittest.TestCase):
 
     def test_reason_and_stale_token_required(self):
         doc=self.record();self.actor()
-        for args in [dict(reason=''),dict(modified='old')]:
+        for args in [dict(reason=''),dict(modified='old'),dict(modified=None),dict(modified='')]:
             with self.assertRaises(frappe.ValidationError):self.act(doc,**args)
 
     def test_cross_company_denied(self):
@@ -226,9 +229,83 @@ class RecordLifecycleTests(unittest.TestCase):
         self.actor();self.act(doc)
         self.assertFalse(frappe.db.exists(doc.doctype,doc.name))
 
-    def test_active_master_cannot_be_deleted(self):
+    def test_admin_can_delete_unlinked_active_master(self):
         doc=self.record('Department',status=None,disabled=0,department_name='UAT retention',is_group=0);self.actor()
+        self.act(doc)
+        self.assertFalse(frappe.db.exists(doc.doctype,doc.name))
+
+    def test_admin_must_cancel_submitted_record_before_delete(self):
+        doc=self.record('Attendance',docstatus=1,attendance_status='Present');self.actor()
         with self.assertRaises(frappe.ValidationError):self.act(doc)
+        self.assertTrue(frappe.db.exists(doc.doctype,doc.name))
+
+    def test_admin_deletes_cancelled_record_and_retains_status_in_audit(self):
+        doc=self.record(state='Cancelled',docstatus=2);self.actor();self.act(doc)
+        event=frappe.get_doc('Record Lifecycle Event',{'record_name':doc.name})
+        self.assertEqual(event.record_status,'Cancelled')
+        self.assertTrue(event.changed_at)
+
+    def test_admin_cannot_delete_privileged_employee_profile(self):
+        self.actor()
+        self.assertFalse(life.deletable(self.people['HR']))
+        self.assertFalse(life.deletable(self.people['Admin']))
+
+    def self_permission(self, employee, user=None):
+        permission=frappe.get_doc(dict(doctype='User Permission', user=user or employee.user_id,
+            allow='Employee',for_value=employee.name,apply_to_all_doctypes=1))
+        permission.db_insert()
+        return permission
+
+    def test_admin_employee_delete_cleans_self_permission_and_preserves_user(self):
+        employee=self.people['Employee'];permission=self.self_permission(employee)
+        before=frappe.get_doc('User',employee.user_id).as_dict();self.actor()
+        self.act(employee)
+        self.assertFalse(frappe.db.exists('Employee',employee.name))
+        self.assertFalse(frappe.db.exists('User Permission',permission.name))
+        after=frappe.get_doc('User',employee.user_id).as_dict()
+        for field in ('enabled','email','roles','modified','hro_role'):
+            self.assertEqual(before.get(field),after.get(field),field)
+        for name in (employee.name,permission.name):
+            self.assertTrue(frappe.db.exists('Record Lifecycle Event',{'record_name':name,'action':'Delete'}))
+
+    def test_permission_cleanup_rolls_back_when_employee_has_history(self):
+        employee=self.people['Employee'];permission=self.self_permission(employee)
+        self.record();self.actor()
+        with self.assertRaises(frappe.ValidationError):self.act(employee)
+        self.assertTrue(frappe.db.exists('User Permission',permission.name))
+        self.assertFalse(frappe.db.exists('Record Lifecycle Event',{'record_name':permission.name}))
+
+    def test_permission_cleanup_rolls_back_when_audit_fails(self):
+        employee=self.people['Employee'];permission=self.self_permission(employee);self.actor()
+        with patch.object(life,'event',side_effect=RuntimeError('Audit unavailable')):
+            with self.assertRaises(RuntimeError):self.act(employee)
+        self.assertTrue(frappe.db.exists('Employee',employee.name))
+        self.assertTrue(frappe.db.exists('User Permission',permission.name))
+
+    def test_final_audit_failure_restores_employee_permission_and_cleanup_audit(self):
+        employee=self.people['Employee'];permission=self.self_permission(employee);self.actor()
+        original=life.event
+        def audit(doc,action,reason):
+            if doc.doctype=='Employee':raise RuntimeError('Final audit unavailable')
+            return original(doc,action,reason)
+        with patch.object(life,'event',side_effect=audit):
+            with self.assertRaises(RuntimeError):self.act(employee)
+        self.assertTrue(frappe.db.exists('Employee',employee.name))
+        self.assertTrue(frappe.db.exists('User Permission',permission.name))
+        self.assertFalse(frappe.db.exists('Record Lifecycle Event',{'record_name':permission.name}))
+
+    def test_other_user_employee_permission_blocks_delete_and_is_retained(self):
+        employee=self.people['Employee'];own=self.self_permission(employee)
+        other=self.self_permission(employee,self.people['HR'].user_id);self.actor()
+        with self.assertRaises(frappe.LinkExistsError):self.act(employee)
+        for permission in (own,other):
+            self.assertTrue(frappe.db.exists('User Permission',permission.name))
+
+    def test_archived_admin_delete_has_audit(self):
+        doc=self.record(state='Closed');self.actor();self.act(doc,'Archive');doc.reload()
+        row=next(r for r in life.overview(doc.doctype,archived=1)['rows'] if r['name']==doc.name)
+        self.assertIn('Delete',row['actions']);self.act(doc)
+        self.assertEqual(frappe.db.count('Record Lifecycle Event',{'record_name':doc.name}),2)
 
     def test_payroll_recalculation_retains_controlled_deletion(self):
         doc=self.record('Salary Slip');self.actor()

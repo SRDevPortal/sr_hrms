@@ -101,6 +101,34 @@ def delete_allowed(doc):
         {'name': doc.employee, 'company': company(), 'user_id': frappe.session.user}))
 
 
+def deletable(doc):
+    """Admin may remove history, but never bypass submission or link checks."""
+    if not delete_allowed(doc): return False
+    if not is_admin(): return draft(doc) and not doc.get('custom_sr_archived')
+    if cint(doc.docstatus) == 1: return False
+    # Removing an HR/Admin profile must not silently remove or orphan app access.
+    if doc.doctype == 'Employee' and doc.get('custom_sr_hrms_access') not in (None, '', 'Employee'):
+        return False
+    return True
+
+
+def cleanup_employee_self_permissions(doc, reason):
+    """Delete only this employee's own restriction, never shared User records.
+
+    Permission origin is not guessed: the Admin's explicit employee deletion
+    authorizes removal of its exact self-scope, including legacy grants. Grants
+    belonging to other users remain normal blocking links.
+    """
+    if doc.doctype != 'Employee' or not doc.get('user_id') or not is_admin(): return
+    for name in frappe.get_all('User Permission', filters={
+            'user': doc.user_id, 'allow': 'Employee', 'for_value': doc.name}, pluck='name'):
+        permission = frappe.get_doc('User Permission', name, for_update=True)
+        if (permission.user, permission.allow, permission.for_value) != (doc.user_id, 'Employee', doc.name):
+            frappe.throw('Employee permissions changed. Reload before deleting.')
+        frappe.delete_doc('User Permission', name, ignore_permissions=True)
+        event(permission, 'Delete', f'Employee {doc.name} self-permission cleanup. {reason}')
+
+
 def load(doctype, name, modified=None):
     if doctype not in TYPES or frappe.session.user == 'Guest':
         frappe.throw('Record management access denied.', frappe.PermissionError)
@@ -134,7 +162,7 @@ def protect_event(doc, method=None):
 
 def protect_delete(doc, method=None):
     if managed(doc) and not deleting(doc):
-        frappe.throw('Use Record Management to delete an unused draft with a reason.', frappe.PermissionError)
+        frappe.throw('Use Record Management to delete a record with a reason and audit history.', frappe.PermissionError)
 
 
 def protect_archive(doc, method=None):
@@ -157,17 +185,23 @@ def visible_filters(doctype, filters=None, show_archived=False):
 def act(doctype, name, modified, action, reason):
     reason = str(reason or '').strip()
     if not reason or len(reason) > 2000: frappe.throw('Enter a reason (maximum 2000 characters).')
+    if not modified: frappe.throw('Reload the record before continuing.')
     if action not in ('Delete', 'Archive', 'Restore'): frappe.throw('Unsupported record action.')
     doc = load(doctype, name, modified)
     if action == 'Delete':
-        if not delete_allowed(doc): frappe.throw('Draft deletion is not enabled for you.', frappe.PermissionError)
-        if not draft(doc) or doc.get('custom_sr_archived'):
-            frappe.throw('Only unused, unsubmitted drafts can be deleted. Cancel or archive historical records.')
+        if not delete_allowed(doc): frappe.throw('Deletion is not enabled for you.', frappe.PermissionError)
+        if not deletable(doc):
+            if is_admin() and cint(doc.docstatus) == 1:
+                frappe.throw('Cancel or reverse this submitted record through its workflow before deleting it.')
+            if is_admin() and doc.doctype == 'Employee':
+                frappe.throw('Reassign HR/Admin access and pending approvals before deleting this employee.')
+            frappe.throw('Only unused, unsubmitted drafts can be deleted by delegated HR or employees.')
         if frappe.db.exists('File', {'attached_to_doctype': doctype, 'attached_to_name': name}):
             frappe.throw('This record has attachments. Preserve it using the cancellation/archive workflow.')
         frappe.db.savepoint('record_lifecycle')
         token = _deleting.set((doctype, name))
         try:
+            cleanup_employee_self_permissions(doc, reason)
             # Audit stores an immutable identifier, not a blocking parent Link.
             # All operational incoming links remain checked by Frappe.
             frappe.delete_doc(doctype, name, ignore_permissions=True)
@@ -218,7 +252,7 @@ def overview(doctype=None, archived=0, start=0, search=None):
         doc = frappe.get_doc(doctype, name)
         if not managed(doc): continue
         actions = []
-        if not cint(archived) and draft(doc) and delete_allowed(doc): actions.append('Delete')
+        if deletable(doc): actions.append('Delete')
         if staff() and (cint(archived) or archivable(doc)): actions.append('Restore' if cint(archived) else 'Archive')
         label = doc.get('candidate_name') or doc.get('employee_name') or doc.get('title') or doc.get('employee') or name
         rows.append(dict(name=name, label=label, status=status(doc), modified=str(doc.modified), actions=actions))

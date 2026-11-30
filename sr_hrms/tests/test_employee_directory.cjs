@@ -1,0 +1,27 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const source = fs.readFileSync(require('node:path').join(__dirname, '../public/js/native_employee_list.js'), 'utf8');
+const frappe = {listview_settings: {}, session: {user: 'hr@example.invalid'}, boot: {}, user: {has_role: () => false}};
+const translate = (s, args = []) => s.replace(/\{(\d+)\}/g, (_, i) => args[i]);
+const context = vm.createContext({frappe, __: translate});
+vm.runInContext(source, context);
+const settings = frappe.listview_settings.Employee;
+const {identity, missing, profile} = settings.hrms_directory;
+const person = {name: 'EMP-001', employee_name: '<img src=x onerror=alert(1)>', employee_number: 'BU<001>',
+    department: 'Tech', designation: 'Engineer', date_of_birth: '1995-01-01', date_of_joining: '2026-01-01'};
+assert.ok(!identity(person).includes('<img'));
+assert.ok(identity(person).includes('&lt;img'));
+assert.ok(identity(person).includes('BU&lt;001&gt;'));
+assert.equal(Array.from(missing(person)).join(','), 'Gender,Employment type');
+assert.ok(profile(person).includes('2 missing'));
+assert.ok(profile({...person, custom_sr_gender: 'Male', employment_type: 'Full time'}).includes('Details complete'));
+assert.ok(!settings.formatters.user_id('user@example.invalid').includes('Enabled'), 'A linked User is not proof of enabled access');
+assert.ok(!settings.formatters.department('<svg onload=alert(1)>', {}, person).includes('<svg'));
+assert.ok(!settings.formatters.user_id('<script>alert(1)</script>').includes('<script>'));
+assert.ok(settings.add_fields.includes('user_id') && settings.add_fields.includes('employee_number'));
+assert.equal(JSON.stringify(settings.filters), '[]', 'Do not silently hide suspended or onboarding records');
+const originalLoad = settings.onload;
+vm.runInContext(source.slice(source.indexOf('// HRMS_EMPLOYEE_DIRECTORY_START')), context);
+assert.equal(settings.onload, originalLoad, 'Asset plus live Client Script must not duplicate event handlers');
+console.log('Employee directory: 12 rendering, escaping and installation checks passed');

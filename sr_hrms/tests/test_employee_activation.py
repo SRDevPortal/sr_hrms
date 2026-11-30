@@ -13,7 +13,7 @@ class ActivationTests(unittest.TestCase):
     def setUp(self):
         frappe.set_user('Administrator')
         # Legacy User-created fixtures; employee-owned mode has separate UAT.
-        self.access_mode = patch.dict(frappe.conf, {'employee_owned_hrms_access': 0})
+        self.access_mode = patch.dict(frappe.conf, {'employee_owned_hrms_access': 0, 'employee_status_independent': 0})
         self.access_mode.start()
         self.addCleanup(self.access_mode.stop)
         self.old_test = frappe.flags.in_test
@@ -50,6 +50,28 @@ class ActivationTests(unittest.TestCase):
 
     def activate(self, **kwargs):
         return activation.activate(self.employee.name, self.email, str(self.employee.modified), **kwargs)
+
+    def test_independent_status_preserves_disabled_shared_user_and_sends_no_mail(self):
+        with patch.dict(frappe.conf, {'employee_status_independent': 0}):
+            user = frappe.get_doc(dict(doctype='User', email=self.email,
+                first_name='Shared Account', enabled=0, user_type='System User',
+                hro_role='Employee HRO', roles=[dict(role='Employee HRO')],
+                send_welcome_email=0)).insert(ignore_permissions=True)
+            self.employee.user_id = user.name
+            self.employee.custom_sr_login_email = user.name
+            self.employee.save()
+            before = frappe.get_doc('User', user.name).as_dict()
+            frappe.conf.employee_status_independent = 1
+            self.mail.reset_mock()
+            self.employee.custom_sr_status = 'Active'
+            self.employee.save()
+            self.employee.reload()
+            after = frappe.get_doc('User', user.name).as_dict()
+            self.assertEqual(self.employee.custom_sr_status, 'Active')
+            self.assertEqual(self.employee.status, 'Active')
+            self.assertEqual(before, after)
+            self.assertFalse(after['enabled'])
+            self.mail.assert_not_called()
 
     def test_suppressed_transport_does_not_record_invitation(self):
         self.mail.side_effect = lambda *args, **kwargs: None

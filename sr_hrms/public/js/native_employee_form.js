@@ -1,5 +1,5 @@
 const has_hr_profile_layout = frm => (frm.meta?.fields || []).some(field => field.fieldname === 'custom_sr_ui_profile_tab');
-const employee_onboarding_hint = () => frappe.boot.employee_owned_hrms_access
+const employee_onboarding_hint = () => (frappe.boot.employee_owned_hrms_access || frappe.boot.employee_status_independent)
   ? __('Complete employee details and set employee status to Active. Someone with User account permissions enables the linked login separately.')
   : __('Complete and save personal and employment details, then choose Actions > Activate & Send Login Invite.');
 const company_fields = {
@@ -95,7 +95,7 @@ frappe.ui.form.on("Employee", {
     const login = frm.doc.__onload?.created_employee_login;
     if (!login) return;
     delete frm.doc.__onload.created_employee_login;
-    frappe.msgprint({title: __('Employee login created'), message: frappe.boot.employee_owned_hrms_access
+    frappe.msgprint({title: __('Employee login created'), message: (frappe.boot.employee_owned_hrms_access || frappe.boot.employee_status_independent)
       ? __('The linked login is disabled. Someone with User account permissions must enable it. Employee onboarding and attendance can continue separately.')
       : __('The employee can use Forgot Password on the login page to set their own password. No default password has been assigned.')});
   },
@@ -180,7 +180,8 @@ frappe.ui.form.on('Employee', {
 
 frappe.ui.form.on('Employee', {
   async refresh(frm) {
-    if(frappe.boot.employee_owned_hrms_access && !frappe.boot.hrms_system_admin)return;
+    if((frappe.boot.employee_owned_hrms_access || frappe.boot.employee_status_independent) && !frappe.boot.hrms_system_admin)return;
+    if(frappe.boot.employee_status_independent && (frm.doc.custom_sr_status==='Pending Onboarding' || !frm.doc.user_id))return;
     if(frm.is_new() || !frappe.boot.hro_company || !['Pending Onboarding','Active','On Leave'].includes(frm.doc.custom_sr_status))return;
     if(!frappe.boot.hrms_system_admin && frappe.session.user!=='Administrator' && !frappe.user.has_role('Admin HRO') && !frappe.user.has_role('HR HRO'))return;
     const api='sr_hrms.services.employee_activation.';

@@ -7,8 +7,14 @@ from frappe.utils import cint, get_datetime, getdate, now_datetime, today, valid
 from sr_hrms.single_company import company, is_admin
 
 
+def independent_status():
+    """Separate employment from shared login lifecycle, including legacy sites."""
+    return bool(frappe.conf.get('employee_status_independent', 1))
+
+
 def authorized_employee(name, lock=False):
-    if not (is_admin() or 'HR HRO' in frappe.get_roles()):
+    from sr_hrms.services.employee_access import system_admin
+    if not (is_admin() or 'HR HRO' in frappe.get_roles() or system_admin()):
         frappe.throw('Only HR or Admin may activate employee access.', frappe.PermissionError)
     if not company():
         frappe.throw('Configure the HRMS company first.')
@@ -51,6 +57,10 @@ def check_user(email, employee):
     roles = {row.role for row in user.roles} - {'All','Guest','Desk User'}
     if not user.enabled:
         frappe.throw('This account is disabled. An administrator must review it before activation.')
+    if independent_status():
+        from sr_hrms.services.employee_identity import eligible_user
+        eligible_user(email, employee)
+        return
     if user.hro_role != 'Employee HRO' or roles != {'Employee HRO'} or user.user_type != 'System User':
         frappe.throw('Only an Employee HRO account can be reused. Privileged/shared accounts require administrator review.')
 
@@ -58,9 +68,11 @@ def check_user(email, employee):
 @frappe.whitelist(methods=['POST'])
 def activate(name, email, modified, resend=0):
     from sr_hrms.services.employee_access import enabled, system_admin
-    if enabled() and not system_admin():
+    if (enabled() or independent_status()) and not system_admin():
         frappe.throw('Only System Admin can send login invitations. Employee status can be updated independently.', frappe.PermissionError)
     doc = authorized_employee(name, lock=True)
+    if independent_status() and (doc.custom_sr_status not in ('Active', 'On Leave') or not doc.user_id):
+        frappe.throw('Save this employee as Active and link an enabled login before sending an invitation.')
     email = str(email or '').strip().lower()
     if any(c in email for c in ',<>') or validate_email_address(email, throw=True) != email:
         frappe.throw('Enter one valid employee login email.')
@@ -143,7 +155,7 @@ def queue_invitation(doc, email):
 def invite_on_activation(doc, login_enabled=False):
     """Invite on a real Active transition; never backfill invitations on ordinary saves."""
     from sr_hrms.services.employee_access import enabled
-    if enabled():
+    if enabled() or independent_status():
         return  # Employee status is independent of account activation/mail.
     if (doc.flags.skip_activation_invitation or frappe.flags.in_migrate
             or frappe.flags.in_install or frappe.flags.in_patch):
@@ -171,6 +183,8 @@ def invite_on_activation(doc, login_enabled=False):
 
 def invite_on_login_enabled(user, method=None):
     """An enabled login completes activation only for an already Active employee."""
+    if independent_status():
+        return  # Enabling a shared login is not consent to send an invitation.
     old = user.get_doc_before_save()
     if not old or old.enabled or not user.enabled or user.get('hro_role') != 'Employee HRO':
         return

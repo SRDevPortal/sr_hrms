@@ -16,7 +16,8 @@ STATUSES = {"Pending Onboarding": "Inactive", "Active": "Active",
 class NativeEmployee(EmployeeMaster):
     def validate_for_enabled_user_id(self, enabled):
         from sr_hrms.services.employee_access import enabled as employee_owned_access
-        if self.get('custom_sr_status') and employee_owned_access() and enabled is not None:
+        from sr_hrms.services.employee_activation import independent_status
+        if self.get('custom_sr_status') and (employee_owned_access() or independent_status()) and enabled is not None:
             return  # Employment status is independent of shared login activation.
         return super().validate_for_enabled_user_id(enabled)
 
@@ -89,7 +90,8 @@ class NativeEmployee(EmployeeMaster):
 
     def update_user(self):
         from sr_hrms.services.employee_access import enabled
-        if enabled():
+        from sr_hrms.services.employee_activation import independent_status
+        if enabled() or (self.get('custom_sr_status') and independent_status()):
             return  # Shared User profile belongs to the system, not HRMS.
         if not (self.get("custom_sr_status") and frappe.conf.get("sr_native_employee_backend")):
             return super().update_user()

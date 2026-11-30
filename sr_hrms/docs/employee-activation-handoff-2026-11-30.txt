@@ -1,0 +1,45 @@
+Employee activation / shared login separation - 30 November 2026
+
+Deploy backend and assets together. Do not apply this as a Client Script-only fix.
+Changed backend: employee_activation.py, employee_login.py,
+native_employee_controller.py, native_employee.py, single_company.py.
+Changed UI: public/js/native_employee_form.js.
+
+Default behavior: employee_status_independent is true when unset.
+This does NOT enable employee_owned_hrms_access or migrate roles.
+Set employee_status_independent=1 explicitly if a site has a legacy 0 override.
+
+Employee status saves do not enable existing logins, update shared User profiles,
+reset passwords or send invitations. New employee logins start disabled.
+Existing shared logins can be reused subject to unique mapping and privilege
+checks. Only System Admin may explicitly send a login invitation; employee must
+already be Active/On Leave with an enabled linked System User.
+The explicit invitation still generates a password-reset link. It is not part of
+ordinary employee activation. HR cannot use this action to reset shared accounts.
+
+DevOps: deploy reviewed branch/artifact, run bench --site <site> migrate,
+bench build --app sr_hrms, clear site cache, restart web and workers.
+Reload browser after backend and assets are updated.
+
+Post-deploy UAT (disposable test employees):
+- Complete pending Employee linked to disabled User; save Active successfully.
+- Compare User before/after including roles, enabled, DOB/gender and reset fields.
+- Confirm no Email Queue entry on status save or login enable.
+- Confirm existing shared account is reusable by authorized admin.
+- Confirm duplicate mapping, system accounts and unauthorized privileged linking fail.
+- Confirm HR cannot call login invitation API and incomplete profile cannot activate.
+- Confirm explicit System Admin invitation works only for enabled linked active employee.
+
+Dev site: no backend deployment credentials are available in this session.
+Do not bypass server validations with direct DB writes or permissive Server Scripts.
+23 imported profiles have approved placeholder gender and FULL TIME, but remain
+Pending Onboarding until this backend change is deployed. Keep old Harsh suspended.
+
+Validation completed:
+- 9 isolated activation/security contract tests passed.
+- 21 local database activation and legacy regression tests passed.
+- 5 Employee sync UI checks and 12 HR UI regression checks passed.
+- Python/JavaScript syntax checks passed; git diff --check passed.
+Database suite used the disposable sr-release-20261115.local fixture site;
+mail transport was blocked and test transactions rolled back.
+Live backend UAT remains pending deployment.

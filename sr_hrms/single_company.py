@@ -146,6 +146,8 @@ def boot_session(bootinfo):
     from sr_hrms.services.employee_access import enabled, system_admin
     bootinfo.employee_owned_hrms_access = enabled()
     bootinfo.hrms_system_admin = system_admin()
+    from sr_hrms.services.employee_activation import independent_status
+    bootinfo.employee_status_independent = independent_status()
     if company() and (is_admin() or set(frappe.get_roles()) & set(USER_TYPES)):
         bootinfo.hro_company = company()
         bootinfo.hro_company_name = employee_gateway.get_value('Company', company(), 'company_name') or company()

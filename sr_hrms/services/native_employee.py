@@ -211,6 +211,7 @@ def _save_employee(values, link_ids, name=None):
 
 
 def _provision_login(doc, old_user):
+    from sr_hrms.services.employee_activation import independent_status
     email = (doc.get("custom_sr_login_email") or "").strip().lower()
     if not email:
         if doc.user_id != old_user:
@@ -226,12 +227,16 @@ def _provision_login(doc, old_user):
         frappe.throw("This account already belongs to another native employee.")
     if frappe.db.exists("User", email):
         user = frappe.get_doc("User", email)
-        if not user.enabled or user.hro_role != "Employee HRO":
+        if independent_status():
+            if old_user != email:
+                from sr_hrms.services.employee_identity import eligible_user
+                eligible_user(email, doc)
+        elif not user.enabled or user.hro_role != "Employee HRO":
             frappe.throw("Only an enabled Employee account can be attached in this rehearsal.")
     else:
         from sr_hrms.single_company import _employee_onboarding_user
         user = frappe.get_doc(dict(doctype="User", email=email, first_name=doc.first_name,
-            last_name=doc.last_name, user_type="System User", enabled=1,
+            last_name=doc.last_name, user_type="System User", enabled=0 if independent_status() else 1,
             hro_role="Employee HRO", roles=[dict(role="Employee HRO")], send_welcome_email=0))
         token = _employee_onboarding_user.set(user)
         try:

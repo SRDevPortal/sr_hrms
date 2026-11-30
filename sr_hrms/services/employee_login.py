@@ -71,7 +71,8 @@ def validate_employee_login(employee):
     employee.user_id = employee.user_id or None
     from sr_hrms.services.employee_access import enabled
     from sr_hrms.services.employee_identity import linking, eligible_user
-    if enabled() and employee.user_id != old_user:
+    from sr_hrms.services.employee_activation import independent_status
+    if (enabled() or independent_status()) and employee.user_id != old_user:
         if linking(employee):
             return  # The locked, company-authorized endpoint validated identity.
         if old_user:
@@ -121,6 +122,10 @@ def _check_existing_login(employee):
     if enabled():
         from sr_hrms.services.employee_identity import eligible_user
         return eligible_user(email, employee)
+    from sr_hrms.services.employee_activation import independent_status
+    if independent_status():
+        from sr_hrms.services.employee_identity import eligible_user
+        return eligible_user(email, employee)
     allowed = {'Employee HRO', 'HR HRO', 'Admin HRO'} if is_admin() else {'Employee HRO'}
     if user.get('hro_role') not in allowed or ({row.role for row in user.roles} & {'Employee HRO', 'HR HRO', 'Admin HRO'}) != {user.hro_role}:
         frappe.throw(_('HR HRO can link Employee HRO accounts only. Ask Admin HRO about this login.'), frappe.PermissionError)
@@ -137,10 +142,11 @@ def provision_employee_login(employee):
     frappe.db.sql('SELECT name FROM `tabUser` WHERE name=%s FOR UPDATE', employee.login_email)
     user = _check_existing_login(employee)
     if not user:
+        from sr_hrms.services.employee_activation import independent_status
         from sr_hrms.services.employee_access import enabled
         user = employee_gateway.get_doc({'doctype':'User', 'email':employee.login_email,
             'first_name':employee.first_name, 'last_name':employee.last_name or '',
-            'enabled':0 if enabled() else int(employee.status in {'Active','On Leave'}),
+            'enabled':0 if enabled() or independent_status() else int(employee.status in {'Active','On Leave'}),
             'hro_role':'Employee HRO', 'roles':[{'role':'Employee HRO'}],
             'user_type':'System User', 'send_welcome_email':0})
         token = _employee_onboarding_user.set(user)

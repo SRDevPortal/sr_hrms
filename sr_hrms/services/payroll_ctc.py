@@ -63,6 +63,10 @@ def resolve_monthly_gross(assignment, on_date, profile=None, period_end=None):
                 amount = result.amount
                 if result.category == 'Employer Contribution':
                     employer += amount
+                    from sr_hrms.services.employer_cost_recovery import line as recovery_line
+                    recovered = recovery_line(rule, amount, assignment)
+                    if recovered:
+                        employer -= recovered['amount']
                 if result.affects_gross:
                     context.gross += amount
             else:

@@ -102,6 +102,8 @@ def allowed_names_for_rule(rule):
 
 
 def validate_rule_document(rule):
+    from sr_hrms.services.employer_cost_recovery import validate as validate_recovery
+    validate_recovery(rule)
     method = rule.calculation_method
     if method == "Fixed Amount" and rule.fixed_amount is None:
         frappe.throw(_("Fixed Amount is required."))
@@ -511,6 +513,11 @@ def calculate_effective_rule(
     categories = {segment.rule.category for segment in segments}
     if len(categories) != 1:
         frappe.throw(_("Payroll Rule category cannot change inside one payroll period."))
+    recovery_modes = {(bool(s.rule.get('recover_from_salary')),
+        s.rule.get('salary_recovery_component') if s.rule.get('recover_from_salary') else None)
+        for s in segments}
+    if len(recovery_modes) != 1:
+        frappe.throw('Employer cost recovery cannot change inside one payroll period. Use a month-boundary rule version.')
     for segment in segments:
         segment_context = frappe._dict(context.copy())
         uses_overtime = (segment.rule.get('use_recorded_overtime')
@@ -929,6 +936,8 @@ def _result(rule, monthly, amount, explanation, context, settings):
             "rule": rule.name,
             "rule_name": rule.rule_name,
             "template_code": rule.template_code,
+            "recover_from_salary": bool(rule.get('recover_from_salary')),
+            "salary_recovery_component": rule.get('salary_recovery_component'),
             "effective_formula": esi_coverage_expression(rule.formula)
                 if rule.template_code in {'ESI_EMPLOYEE', 'ESI_EMPLOYER'} and rule.formula
                 and 'esi_eligibility_wages' in context else rule.formula,

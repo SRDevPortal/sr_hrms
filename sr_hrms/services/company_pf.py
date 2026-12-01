@@ -86,6 +86,11 @@ def calculate_dated(row, structure, assignments, context, slip, settings):
     rules = approved_rule_segments(slip.company, row.salary_component, start, end)
     if not any(s.rule.get('pf_configurable_policy') for s in rules):
         return None
+    recovery_modes = {(bool(s.rule.get('recover_from_salary')),
+        s.rule.get('salary_recovery_component') if s.rule.get('recover_from_salary') else None)
+        for s in rules}
+    if len(recovery_modes) != 1:
+        frappe.throw('Employer cost recovery cannot change inside one payroll period. Use a month-boundary rule version.')
     boundaries = {start, add_days(end, 1)}
     for s in list(rules) + list(assignments):
         boundaries.update((getdate(s.start), add_days(s.end, 1)))

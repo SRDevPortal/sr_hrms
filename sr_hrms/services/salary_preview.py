@@ -85,6 +85,8 @@ def assignment_breakdown(values):
     totals = dict(gross=0, deductions=0, employer=0, additions=0)
     incomplete = False
     employer_pf = 0
+    rule_recovery = 0
+    recovery_lines = []
     from sr_hrms.services.company_pf import is_hra
     for table in ('earnings', 'deductions'):
         for row in ordered_rule_rows(structure.get(table), a.company, day):
@@ -107,7 +109,17 @@ def assignment_breakdown(values):
                 if rule.template_code == 'EPF_EMPLOYER': employer_pf += amount
                 if result.affects_gross:
                     context.gross += amount
-                if category == 'Employer Contribution': totals['employer'] += amount
+                if category == 'Employer Contribution':
+                    totals['employer'] += amount
+                    from sr_hrms.services.employer_cost_recovery import line as recovery_line
+                    recovered = recovery_line(rule, amount, a)
+                    if recovered:
+                        if any(row.salary_component == recovered['salary_component'] for row in structure.deductions):
+                            frappe.throw('Employer cost allocation is already present in deductions. Remove the duplicate before payroll.')
+                        rule_recovery += recovered['amount']
+                        recovery_lines.append(dict(label=recovered['salary_component'],
+                            category='Employee Deduction', calculation='Actual employer cost allocation',
+                            detail=recovered['calculation_explanation'], amount=recovered['amount']))
                 elif category == 'Employee Deduction' and result.affects_net_pay: totals['deductions'] += amount
                 elif category == 'Reimbursement' and result.affects_net_pay: totals['additions'] += amount
             else:
@@ -127,10 +139,12 @@ def assignment_breakdown(values):
             calculation='Actual employer PF share included in salary',
             detail='Separate cost recovery; not an additional statutory employee PF contribution.', amount=recovery))
         totals['deductions'] += recovery
-    totals['recovery'] = recovery
+    lines.extend(recovery_lines)
+    totals['deductions'] += rule_recovery
+    totals['recovery'] = recovery + rule_recovery
     totals['gross'] = flt(context.gross, 2)
     totals['net'] = flt(totals['gross'] - totals['deductions'] + totals['additions'], 2)
-    totals['ctc'] = flt(totals['gross'] + totals['employer'] - recovery, 2)
+    totals['ctc'] = flt(totals['gross'] + totals['employer'] - recovery - rule_recovery, 2)
     if not match and not a.manage_payroll_profile:
         notices.append('Payroll profile is missing. Save payment and deduction settings before generating payroll.')
     if incomplete:

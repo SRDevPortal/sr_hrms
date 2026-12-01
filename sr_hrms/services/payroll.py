@@ -525,6 +525,7 @@ def calculate_salary_slip(doc):
     employer_contribution_total = reimbursement_total = net_additions = 0
     configured_employer_pf = None
     explicit_pf_recovery = 0
+    employer_recovery_lines = []
     recurring_taxable = 0
     extras_added = False
     def add_period_extras():
@@ -567,6 +568,13 @@ def calculate_salary_slip(doc):
                 context.taxable_income += amount
             if result.category == "Employer Contribution":
                 employer_contribution_total += amount
+                from sr_hrms.services.employer_cost_recovery import line as recovery_line
+                if rule.get('recover_from_salary') and rule.template_code == 'EPF_EMPLOYER':
+                    for segment in assignment_segments:
+                        recovery_line(rule, 0, segment.assignment)
+                recovered = recovery_line(rule, amount, assignment)
+                if recovered:
+                    employer_recovery_lines.append(recovered)
                 if rule.template_code in {'EPF_EMPLOYER', 'EPS_EMPLOYER'}:
                     configured_employer_pf = (configured_employer_pf or 0) + amount
                     if all_explicit_pf_shares:
@@ -719,9 +727,16 @@ def calculate_salary_slip(doc):
     pf_cost_recovery = add_recovery_line(doc, recovery_assignment,
         explicit_pf_recovery if all_explicit_pf_shares else doc.pf_employer_contribution)
     total_deduction += pf_cost_recovery
+    rule_cost_recovery = sum(row['amount'] for row in employer_recovery_lines)
+    existing_deductions = {row.salary_component for row in doc.deductions}
+    if any(row['salary_component'] in existing_deductions for row in employer_recovery_lines):
+        frappe.throw('Employer cost allocation is already present in deductions. Remove the duplicate before payroll.')
+    for row in employer_recovery_lines:
+        doc.append('deductions', row)
+    total_deduction += rule_cost_recovery
     doc.total_deduction = flt(total_deduction, 2)
     doc.taxable_income = flt(context.taxable_income, 2)
-    doc.total_ctc = flt(gross_pay + employer_contribution_total - pf_cost_recovery, 2)
+    doc.total_ctc = flt(gross_pay + employer_contribution_total - pf_cost_recovery - rule_cost_recovery, 2)
     doc.net_pay = flt(gross_pay + net_additions - total_deduction, 2)
     if doc.net_pay < 0 and not settings.allow_negative_net_pay:
         frappe.throw(_("Net Pay cannot be negative under the company payroll settings."))

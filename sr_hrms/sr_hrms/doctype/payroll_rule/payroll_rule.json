@@ -50,7 +50,9 @@
   "submitted_on",
   "approved_by",
   "approved_on",
-  "rejection_reason"
+  "rejection_reason",
+  "recover_from_salary",
+  "salary_recovery_component"
  ],
  "fields": [
   {
@@ -353,6 +355,22 @@
    "depends_on": "eval:doc.pf_configurable_policy",
    "mandatory_depends_on": "eval:doc.pf_configurable_policy",
    "description": "Monthly PF wages for calculation evidence, e.g. basic, basic + hra, monthly_gross or min(basic, pf_wage_limit). Use the same expression in Calculation Base, or the corresponding capped wage base for a custom formula. Enter 0 for a fixed contribution without a wage basis."
+  },
+  {
+   "fieldname": "recover_from_salary",
+   "label": "Allocate Employer Cost From Salary",
+   "fieldtype": "Check",
+   "default": "0",
+   "depends_on": "eval:doc.category == 'Employer Contribution'",
+   "description": "Opt-in cost allocation. Does not determine whether wage recovery is legally permitted. Employer and employee statutory shares remain separate."
+  },
+  {
+   "fieldname": "salary_recovery_component",
+   "label": "Employer Cost Allocation Component",
+   "fieldtype": "Link",
+   "options": "Salary Component",
+   "depends_on": "eval:doc.recover_from_salary",
+   "mandatory_depends_on": "eval:doc.recover_from_salary"
   }
  ],
  "links": [],

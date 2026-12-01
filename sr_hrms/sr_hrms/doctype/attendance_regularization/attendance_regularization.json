@@ -38,7 +38,8 @@
    "in_standard_filter": 1,
    "label": "Employee HRO",
    "options": "Employee",
-   "reqd": 1
+   "reqd": 1,
+   "ignore_user_permissions": 1
   },
   {
    "fetch_from": "employee.employee_name",

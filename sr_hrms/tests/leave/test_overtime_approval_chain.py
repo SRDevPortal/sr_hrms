@@ -14,6 +14,11 @@ class TestOvertimeApprovalChain(FrappeTestCase):
         a=create_user('Employee HRO' if manager else 'HR HRO');assign_company(a,self.f.company)
         b=a if same_user else create_user('Accounts Manager HRO' if accounts else 'HR HRO')
         if b!=a:assign_company(b,self.f.company)
+        if accounts:
+            # An operational reviewer needs an enabled employee login in this
+            # company; a legacy role label alone is not a company identity.
+            b.add_roles('Employee HRO')
+            create_employee(self.f.company,create_company_masters(self.f.company),user_id=b.name)
         if manager:
             person=create_employee(self.f.company,create_company_masters(self.f.company),user_id=a.name)
             self.f.employee.db_set('reports_to',person.name)

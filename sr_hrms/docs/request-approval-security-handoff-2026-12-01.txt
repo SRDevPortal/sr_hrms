@@ -1,0 +1,28 @@
+REQUEST APPROVAL AND ACCESS BOUNDARY HANDOFF
+Date: 1 December 2026
+Scope: isolated local SRIAAS UAT; no production deployment or GitLab push.
+
+Implemented
+1. Company > Attendance and Roster Approvals has separate HR only / TL then HR selectors for attendance corrections and dated roster exceptions. Defaults remain HR only. Pending requests retain their submitted route and TL. Changing a manager does not silently transfer approval.
+2. In two-stage mode, an active same-company reporting manager with an enabled login approves first; a different authorised HR reviewer approves last. Evidence is required. Self-review, stale-stage requests, disabled/moved TLs and bypass are rejected. Attendance/schedule is applied only after final review. Failed attendance processing or roster quota validation leaves the request pending for retry.
+3. Appointment save_template, save_draft, resend_invitation and act are POST-only. Desk calls explicitly use POST. Existing controller authorisation remains in force; cookie requests require framework CSRF validation. External clients using mutation GET requests must migrate to POST.
+4. Linked HR/Admin employees do not gain an automatic self-only Employee User Permission. Ordinary employees retain native restrictions. Repair only removes an exact managed self-mapping permission, not unrelated app/company restrictions.
+5. HRMS roles no longer grant global User writes/creation/deletion or Email Account administration. System Manager and independent roles remain unchanged. Employee-scoped provisioning/linking remains available subject to its existing privilege checks. Privileged HRMS/System Manager logins still require System Admin review. This intentional boundary change is not a promise that old global-admin shortcuts continue.
+6. Payroll test expects earnings components rounded individually, then summed. No payroll calculation was changed to force an aggregate-rounding expectation. At some amounts the two methods differ by one paisa.
+7. Employee deletion explicitly checks and locks all Employee User Permission links. Foreign-user links block deletion even with an empty dynamic-link cache. Only exact self-permission cleanup is allowed; existing linked-history protection/audit stays in place.
+
+Scope limits
+The roster approval chain covers dated Work Schedule Exception requests, not permanent Work Schedule Assignment/Shift Assignment master changes. Do not describe this as approval gating every scheduling configuration endpoint.
+This test environment does not include Raven; Raven-specific tests are skipped and need a matching integration environment before that integration is signed off.
+Automated unit/integration/role tests are not a guarantee of all possible UAT, load, infrastructure, email delivery or production security.
+
+Deployment
+Back up database, private/public files and site configuration. Deploy the same reviewed revision on web and workers. Run normal bench migrate (new installers are registered after existing permission installers), build assets, clear cache and restart web/workers. Verify two repeated migrations preserve default HR-only settings, existing routes, independent roles and policies.
+Before enabling TL then HR, map active reporting managers and provide distinct HR reviewers. Enable only in intended company. Existing pending HR-only records retain their route.
+Smoke test with Employee, TL, HR, HRMS Admin and native System Manager accounts. Verify no global User/SMTP privilege leaks, unrelated app roles remain, and cross-company requests are blocked.
+Rollback needs the matching code/assets and database/permission backup. Reverting code alone will not restore permission/schema changes and must not discard already-recorded approvals.
+
+Validation outcome
+Latest consolidated backend results: 228 PASS, 6 SKIP result rows (Raven subtests included). No remaining failure/error in covered cases. JavaScript: 30 PASS. HTTP: 17 PASS. Full local migrate: PASS. Original runs and focused reruns overlap; use remaining-final-results.json for latest per-case evidence.
+Screens inspected: Company configuration, dashboard, attendance correction list/applied form, roster list after migration. Full manual multi-role end-to-end acceptance remains pending; do not label this complete production UAT.
+Final local state: 19 original synthetic employees, no temporary HTTP templates, no leftover test companies, no training records; emails muted and zero outgoing accounts. HR-only approval defaults preserved.

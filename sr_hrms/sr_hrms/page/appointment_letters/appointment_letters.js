@@ -3,7 +3,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
   if (!document.getElementById('appointment-styles')) $('<link>',{id:'appointment-styles',rel:'stylesheet',href:'/assets/sr_hrms/css/appointments.css?v=2'}).appendTo(document.head);
   const root = $('<div class="al-workspace">').appendTo(page.main);
   const esc = v => frappe.utils.escape_html(String(v ?? ''));
-  const api = async (method,args={}) => (await frappe.call({method:'sr_hrms.services.appointments.'+method,args})).message;
+  const api = async (method,args={}) => (await frappe.call({method:'sr_hrms.services.appointments.'+method,args,type:'POST'})).message;
   let overview, current, sequence=0, pdfDoc, pdfPage=1, pdfZoom=1;
   let deadlineTimer, deadlineRefreshing=false, responseDialog;
   function closeResponseDialog(){

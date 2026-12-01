@@ -35,7 +35,10 @@ class RotationalPayrollTests(FrappeTestCase):
         slip=g.get_doc('Salary Slip',names[0]);days=frappe.utils.date_diff(f.period_end,f.period_start)+1
         self.assertEqual((slip.weekly_off_days,slip.paid_leave_days,slip.leave_without_pay_days),(4,1.5,.5))
         self.assertEqual(slip.absent_days,0)
-        self.assertAlmostEqual(slip.gross_pay,round(100000*(days-.5)/days,2),places=2)
+        # Payroll rounds each component before summing; do not round the
+        # unrounded aggregate and manufacture a one-paisa mismatch.
+        self.assertAlmostEqual(slip.gross_pay,sum(row.amount for row in slip.earnings),places=2)
+        self.assertAlmostEqual(slip.gross_pay,2 * round(50000*(days-.5)/days,2),places=2)
         self.assertEqual(slip.payable_days,days-.5)
         entry.submit_payroll();entry.mark_paid_and_lock()
         with self.assertRaises(frappe.ValidationError):req.cancel_application('Locked payroll must block reversal')

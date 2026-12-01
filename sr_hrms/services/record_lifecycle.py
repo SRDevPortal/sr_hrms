@@ -119,7 +119,14 @@ def cleanup_employee_self_permissions(doc, reason):
     authorizes removal of its exact self-scope, including legacy grants. Grants
     belonging to other users remain normal blocking links.
     """
-    if doc.doctype != 'Employee' or not doc.get('user_id') or not is_admin(): return
+    if doc.doctype != 'Employee' or not is_admin(): return
+    # Do not rely on Frappe's cached dynamic-link map: native User Permission
+    # grants may have been created since that map was built in this worker.
+    grants = frappe.db.sql('''SELECT name, user FROM `tabUser Permission`
+        WHERE allow='Employee' AND for_value=%s FOR UPDATE''', doc.name, as_dict=True)
+    if any(row.user != doc.get('user_id') for row in grants):
+        frappe.throw('Another user has an Employee permission linked to this record. Review that grant before deleting.', frappe.LinkExistsError)
+    if not doc.get('user_id'): return
     for name in frappe.get_all('User Permission', filters={
             'user': doc.user_id, 'allow': 'Employee', 'for_value': doc.name}, pluck='name'):
         permission = frappe.get_doc('User Permission', name, for_update=True)

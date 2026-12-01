@@ -1,0 +1,57 @@
+TRAINING AND NOTICE BUYOUT ? RELEASE / UAT HANDOFF
+Date: 1 December 2026
+Scope: opt-in lifecycle features. No production site was updated by this task.
+
+Configuration
+Open Company > Training and Notice Buyout.
+Both switches default OFF. Configure an explicit effective date before enabling.
+Training: select a designation and duration (1?365 CALENDAR days; suggested SRIAAS value 5).
+Notice: set required calendar days (suggested 30) and select Fixed 30 or Calendar days in exit month.
+These are company settings, not an automatic rollout to Bharat/Buopso.
+
+Training flow
+An eligible active employee is enrolled on activation. Employee joining date must be on/after policy effective date and designation must match.
+For an already-active eligible employee, use Employee > Actions > Training record, or create HR Employee Training.
+Start date is joining date; end is start + duration - 1. One record per employee prevents duplicate enrolment.
+HR reviews evidence and completes training on/after end date, or cancels with a reason. Self-review is prohibited.
+Company policy edits do not rewrite existing training dates. Completed/cancelled records are locked and retained.
+No attendance, payroll, training-pay or probation decision is made automatically by this tracking feature.
+List route: /app/hr-employee-training
+
+Notice recovery flow
+Only NEW managed Employee Separation records created with an applicable enabled policy take a policy snapshot.
+Existing exits, including drafts created while the feature was disabled, remain on their original manual settlement flow.
+In Exit & Clearance > Prepare settlement (or Employee Separation form), enter first notice-service date, proposed waiver days and evidence.
+Service dates are inclusive calendar days, capped at required days. For zero service, use the day after LWD as first-service date.
+Shortfall = required - served. Recovery days = shortfall - waived.
+Recovery = full monthly Basic effective on LWD / configured divisor * recovery days, rounded once to 2 decimal places.
+Uses active Salary Structure Assignment and the existing recurring salary calculation engine, not prorated final-month gross.
+Missing/uncalculable Basic blocks positive recovery. Full notice/full waiver does not need a Basic calculation.
+Waiver requires a reason and is approved with the final settlement by its existing authorised approver.
+Notice amount is included once in total deductions. Do not create a second manual notice deduction; recognisable notice-labelled deductions are rejected.
+The UI shows calculation evidence and amount. Approval locks the settlement; withdraw approval before revising it.
+This is a recorded recovery, not an automatic funds transfer or statutory filing.
+
+Deployment
+1. Back up each target site's database and files; retain previous release assets/code.
+2. Deploy the matched backend and frontend release through DevOps.
+3. Run bench --site SITE migrate, then bench build --app sr_hrms; restart web/workers and clear browser cache.
+4. Standard DocType sync creates HR Employee Training. The after_migrate installer adds Company and Separation fields additively.
+5. Installer was exercised twice on the isolated UAT site. It never enables rules or rewrites existing employees/exits.
+6. Keep both switches OFF on other companies. Enable only on the approved pilot company after browser acceptance.
+7. Check one existing exit/payroll unchanged, one training, one notice recovery and wrong-role rejection before widening rollout.
+
+Rollback
+Take backups before enabling the feature. Disable switches to stop NEW enrolment/snapshots; existing snapshots deliberately remain authoritative.
+Do not roll back to code that ignores notice recovery while enabled exits remain in progress. Finish/cancel those exits under the fixed release or perform a coordinated database + code rollback from backup.
+Do not delete schema columns/history to roll back.
+
+Validation evidence
+outputs/sriaas-policy-uat/training-notice-results.json records case-level automated outcomes.
+Tests include disabled defaults, migration idempotence, legacy exits, snapshot tampering, invalid waiver, full/zero notice, leap-month divisor, salary-to-settlement integration, approval locking, training uniqueness, date boundaries, cancellation and role/company scope.
+Related clearance, payroll and employee activation regressions are run on the isolated synthetic site; no real invitations are sent.
+Browser visual UAT is separate and must be completed before deployment sign-off. API and server tests are not a visual pass.
+
+Executed result: 103/103 regression checks, 20/20 final focused checks (overlapping), 4/4 HTTP security checks passed.
+Final state: 19 original synthetic employees; 0 retained training fixtures; both new feature switches OFF; email muted and outgoing accounts 0.
+The final focused batch additionally verifies cancellation after salary retirement, effective-date protection, actual HR-role completion, self-review denial and forged completion rejection.

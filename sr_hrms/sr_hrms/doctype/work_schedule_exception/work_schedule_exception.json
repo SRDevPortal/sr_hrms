@@ -18,28 +18,36 @@
    "fieldtype": "Link",
    "label": "Employee",
    "options": "Employee",
-   "reqd": 1
+   "reqd": 1,
+   "ignore_user_permissions": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
   },
   {
    "fieldname": "attendance_date",
    "fieldtype": "Date",
    "label": "Date",
-   "reqd": 1
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
   },
   {
    "fieldname": "status",
    "fieldtype": "Select",
    "label": "Status",
-   "options": "Draft\nActive",
+   "options": "Draft\nPending Approval\nActive\nRejected",
    "default": "Draft",
-   "read_only": 1
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
   },
   {
    "fieldname": "day_type",
    "fieldtype": "Select",
    "label": "Day Type",
    "options": "Working Day\nWeekly Off",
-   "default": "Working Day"
+   "default": "Working Day",
+   "in_list_view": 1
   },
   {
    "fieldname": "shift_type",
@@ -97,6 +105,12 @@
    "delete": 1,
    "report": 1,
    "export": 1
+  },
+  {
+   "role": "Employee HRO",
+   "read": 1,
+   "create": 1,
+   "write": 1
   }
  ]
 }

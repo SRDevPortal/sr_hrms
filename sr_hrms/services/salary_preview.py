@@ -84,6 +84,7 @@ def assignment_breakdown(values):
     lines, notices = [], []
     totals = dict(gross=0, deductions=0, employer=0, additions=0)
     incomplete = False
+    basic_total, basic_complete, basic_found = 0, True, False
     employer_pf = 0
     rule_recovery = 0
     recovery_lines = []
@@ -126,7 +127,12 @@ def assignment_breakdown(values):
                 amount = component_monthly_amount(row, context, settings)
                 if table == 'earnings': context.gross += amount
                 else: totals['deductions'] += amount
-            if component.is_basic: context.basic = amount
+            if component.is_basic:
+                context.basic = amount
+                if table == 'earnings':
+                    basic_found = True
+                    basic_complete = basic_complete and not (variable or unsupported)
+                    basic_total += amount
             if is_hra(component): context.hra += amount
             if component.abbr and component.abbr.lower() != 'hra': context[component.abbr.lower()] = amount
             if rule and rule.affects_taxable_income: context.taxable_income += amount
@@ -150,4 +156,5 @@ def assignment_breakdown(values):
     if incomplete:
         notices.append('Some components require payroll-period data. Totals below are partial estimates.')
     return dict(lines=lines, totals=totals, incomplete=incomplete, notices=notices,
+        monthly_basic=flt(basic_total, 2), basic_complete=bool(basic_found and basic_complete),
         currency=structure.currency, on_date=str(day))

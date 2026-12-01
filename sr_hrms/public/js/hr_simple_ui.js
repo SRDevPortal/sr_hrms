@@ -264,7 +264,7 @@
         const admin = $('<section class="hr-dashboard-section hr-admin-tools"><div class="hr-section-heading"><h3>Administration</h3><span>Access and company details</span></div><div class="hr-simple-task-grid"></div></section>');
         admin.find('.hr-simple-task-grid').append(taskCard(frappe.boot.employee_owned_hrms_access
           ? ['Employee access','Open an employee, then Actions > Change HRMS Access','employee']
-          : ['Manage users','Create HR/Admin accounts, reset passwords and manage sign-in access','manage-users-hro']));
+          : ['Users & employee sync','Review linked logins and sync eligible employees; account changes need System Manager access','manage-users-hro']));
         admin.find('.hr-simple-task-grid').append(taskCard(['Company settings','Manage your company profile','company/' + encodeURIComponent(frappe.boot.hro_company)]));
         panel.find('.hr-dashboard-header').after(admin);
       }

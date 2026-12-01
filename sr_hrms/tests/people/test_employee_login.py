@@ -39,8 +39,13 @@ class TestEmployeeLogin(FrappeTestCase):
 
     def legacy_user(self):
         email = self.email()
-        with patch('sr_hrms.services.employee_login.provision_user_employee'):
-            save_user(email, 'Legacy employee', password='LegacyTest@2026!')
+        actor = frappe.session.user
+        try:
+            frappe.set_user('Administrator')
+            with patch('sr_hrms.services.employee_login.provision_user_employee'):
+                save_user(email, 'Legacy employee', password='LegacyTest@2026!')
+        finally:
+            frappe.set_user(actor)
         return email
 
     def test_existing_user_sync_preview_selection_and_repeat(self):
@@ -58,7 +63,9 @@ class TestEmployeeLogin(FrappeTestCase):
         self.assertEqual(employee_gateway.get_value('Employee HRO', {'user_id': selected}, 'status'), 'Pending Onboarding')
         self.assertEqual(sync([selected])['counts']['skipped'], 1)
         self.assertEqual(employee_gateway.count('Employee HRO', {'user_id': selected}), 1)
+        frappe.set_user('Administrator')
         save_user(unselected, 'Legacy employee', enabled=0)
+        frappe.set_user(self.users['Admin HRO'])
         self.assertEqual(sync([unselected, self.users['HR HRO'], 'Guest'])['counts']['skipped'], 3)
 
     def test_existing_user_sync_requires_admin(self):
@@ -195,7 +202,7 @@ class TestEmployeeLogin(FrappeTestCase):
         frappe.set_user(self.users['Admin HRO'])
         selected, unselected = self.legacy_user(), self.legacy_user()
         frappe.set_user('Administrator')
-        employee_gateway.get_doc('User', selected).add_roles('System Manager')
+        employee_gateway.get_doc('User', selected).add_roles('Sales User')
         for email in (selected, unselected):
             employee_gateway.set_value('User', email, 'hro_role', '')
         frappe.set_user(self.users['Admin HRO'])
@@ -204,7 +211,7 @@ class TestEmployeeLogin(FrappeTestCase):
         self.assertEqual(sync([selected])['counts']['created'], 1)
         updated = employee_gateway.get_doc('User', selected)
         self.assertEqual(updated.hro_role, 'Employee HRO')
-        self.assertIn('System Manager', {row.role for row in updated.roles})
+        self.assertIn('Sales User', {row.role for row in updated.roles})
         self.assertFalse(employee_gateway.get_value('User', unselected, 'hro_role'))
         self.assertFalse(employee_gateway.exists('Employee HRO', {'user_id': unselected}))
 
@@ -337,7 +344,7 @@ class TestEmployeeLogin(FrappeTestCase):
 
     def test_user_first_creates_one_incomplete_employee_and_resave_is_idempotent(self):
         from sr_hrms.services.employee_login import provision_user_employee
-        frappe.set_user(self.users['Admin HRO'])
+        frappe.set_user('Administrator')
         user = employee_gateway.get_doc('User', self.users['Employee HRO'])
         employee = employee_gateway.get_doc('Employee HRO', {'user_id': user.name})
         self.assertEqual(employee.company, self.company.name)
@@ -354,8 +361,8 @@ class TestEmployeeLogin(FrappeTestCase):
         for role in ('HR HRO', 'Admin HRO'):
             self.assertFalse(employee_gateway.exists('Employee HRO', {'user_id': self.users[role]}))
 
-    def test_name_email_password_defaults_to_employee_and_admin_can_promote_to_hr(self):
-        frappe.set_user(self.users['Admin HRO'])
+    def test_name_email_password_defaults_to_employee_and_system_admin_can_promote_to_hr(self):
+        frappe.set_user('Administrator')
         email = self.email()
         result = save_user(email, 'Default employee', password='TestDefault@2026!')
         self.assertEqual(result['user_type'], 'Employee HRO')
@@ -372,7 +379,7 @@ class TestEmployeeLogin(FrappeTestCase):
             save_user(self.email(), 'Not allowed', password='TestDefault@2026!')
 
     def test_disabled_user_does_not_create_employee(self):
-        frappe.set_user(self.users['Admin HRO'])
+        frappe.set_user('Administrator')
         email = self.email()
         save_user(email, 'Disabled account', 'Employee HRO', enabled=0, password='DisabledTest@2026!')
         self.assertFalse(employee_gateway.exists('Employee HRO', {'user_id': email}))
@@ -409,7 +416,7 @@ class TestEmployeeLogin(FrappeTestCase):
                 self.create(login_email=self.users[role])
 
     def test_disabled_login_is_not_reenabled_by_employee_save(self):
-        frappe.set_user(self.users['Admin HRO'])
+        frappe.set_user('Administrator')
         save_user(self.users['Employee HRO'], 'Disabled employee', 'Employee HRO', enabled=0)
         frappe.set_user(self.users['HR HRO'])
         with self.assertRaises(frappe.ValidationError):
@@ -427,9 +434,11 @@ class TestEmployeeLogin(FrappeTestCase):
 
     def test_hr_cannot_relink_employee_or_change_login_email(self):
         employee = self.create(login_email=self.email())
+        original = employee.user_id
         employee.user_id = self.users['Admin HRO']
-        with self.assertRaises(frappe.PermissionError):
+        with self.assertRaisesRegex(frappe.ValidationError, 'Change Linked Login'):
             employee.save()
+        self.assertEqual(employee_gateway.get_value('Employee HRO', employee.name, 'user_id'), original)
         employee.reload()
         employee.login_email = self.email()
         with self.assertRaises(frappe.ValidationError):
@@ -448,8 +457,11 @@ class TestEmployeeLogin(FrappeTestCase):
         with self.assertRaises(frappe.PermissionError):
             save_user(self.email(), 'Forbidden', 'Employee HRO', password='TestPassword@2026!')
 
-    def test_admin_can_link_an_existing_hr_staff_account(self):
+    def test_privileged_hr_staff_link_requires_system_admin_review(self):
         frappe.set_user(self.users['Admin HRO'])
+        with self.assertRaises(frappe.PermissionError):
+            self.create(login_email=self.users['HR HRO'])
+        frappe.set_user('Administrator')
         employee = self.create(login_email=self.users['HR HRO'])
         self.assertEqual(employee.user_id,self.users['HR HRO'])
         self.assertEqual(employee_gateway.get_doc('User',self.users['HR HRO']).hro_role,'HR HRO')

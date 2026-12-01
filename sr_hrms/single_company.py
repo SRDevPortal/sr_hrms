@@ -171,6 +171,9 @@ def get_users():
 
 @frappe.whitelist(methods=["POST"])
 def save_user(email, full_name, user_type=None, enabled=1, password=None):
+    from sr_hrms.services.employee_access import system_admin
+    if not system_admin():
+        frappe.throw('Shared login administration requires System Manager access. Use Employees for HRMS operations.', frappe.PermissionError)
     from sr_hrms.services.employee_access import enabled as employee_access_enabled
     if employee_access_enabled():
         frappe.throw('Manage HRMS access from Employees. Shared user accounts are managed by System Admin.', frappe.PermissionError)

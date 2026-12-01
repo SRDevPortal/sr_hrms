@@ -66,6 +66,8 @@ class Rules(Document):
                 self.total_deductions += flt(row.amount)
             else:
                 frappe.throw(_("Choose Earning or Deduction for each settlement item."))
+        from sr_hrms.services.lifecycle_policy import calculate_notice
+        self.total_deductions += calculate_notice(self)
         self.net_payable = flt(self.salary_due + self.total_additions - self.total_deductions, 2)
 
     def validate(self):
@@ -159,6 +161,8 @@ class Rules(Document):
             if not prepared_by:
                 frappe.throw(_("Prepare the settlement before approving."))
         self._calculate_settlement()
+        from sr_hrms.services.lifecycle_policy import require_notice_ready
+        require_notice_ready(self)
         self.approved_by, self.approved_on = frappe.session.user, now_datetime()
         self.status = "Settlement Approved"
         self._save_transition()

@@ -7,7 +7,9 @@ frappe.pages["manage-users-hro"].on_page_load = function (wrapper) {
     const page = frappe.ui.make_app_page({parent: wrapper, title: __("Manage Users"), single_column: true});
     const body = $('<div class="p-4"></div>').appendTo(page.main);
     const escape = value => frappe.utils.escape_html(String(value || ""));
+    const canManageLogin = frappe.session.user === 'Administrator' || frappe.user.has_role('System Manager');
     const edit = user => {
+        if (!canManageLogin) return;
         const dialog = new frappe.ui.Dialog({title: user ? __("Edit user") : __("Add user"), fields: [
             {fieldname:"email", fieldtype:"Data", label:__("Login email"), reqd:1, read_only:!!user, default:user?.name},
             {fieldname:"full_name", fieldtype:"Data", label:__("Full name"), reqd:1, default:user?.full_name},
@@ -24,13 +26,14 @@ frappe.pages["manage-users-hro"].on_page_load = function (wrapper) {
     };
     async function load() {
         const result = await frappe.call({method:"sr_hrms.single_company.get_users"});
-        body.html(`<p>${__("Employee: own records. HR: people, attendance, leave and payroll. Admin: all HR operations, company settings and user access.")}</p><p class="text-muted">${__("New users automatically get Employee access and a linked employee profile. To grant HR access, edit the user and change Access role to HR.")}</p><div class="table-responsive"><table class="table table-bordered"><thead><tr><th>${__("Name")}</th><th>${__("Login email")}</th><th>${__("User type")}</th><th>${__("Access")}</th><th>${__("Action")}</th></tr></thead><tbody></tbody></table></div>`);
+        body.html(`<p>${__("Use Employees for HRMS profiles and access. Shared login changes require System Manager permission.")}</p><p class="text-muted">${__("Sync eligible existing users to employee profiles. Native account administration remains separate from HRMS work.")}</p><div class="table-responsive"><table class="table table-bordered"><thead><tr><th>${__("Name")}</th><th>${__("Login email")}</th><th>${__("User type")}</th><th>${__("Access")}</th><th>${__("Action")}</th></tr></thead><tbody></tbody></table></div>`);
         result.message.forEach(user => {
             const row = $(`<tr><td>${escape(user.full_name)}</td><td>${escape(user.name)}</td><td>${escape(__(user.hro_role) || __("Not enrolled in HRMS"))}</td><td>${user.enabled ? __("Enabled") : __("Disabled")}</td><td><button class="btn btn-default btn-sm">${__("Edit")}</button></td></tr>`).appendTo(body.find("tbody"));
-            row.find("button").on("click", () => edit(user));
+            if (canManageLogin) row.find("button").on("click", () => edit(user));
+            else row.find("button").remove();
         });
     }
-    page.set_primary_action(__("Add user"), () => edit());
+    if (canManageLogin) page.set_primary_action(__("Add user"), () => edit());
     page.add_inner_button(__("Sync Existing Users"), async () => {
         const {message: preview} = await frappe.call({
             method: "sr_hrms.api.user_employee_sync.preview", type: "GET", freeze: true,

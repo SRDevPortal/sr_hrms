@@ -7,7 +7,7 @@ EVIDENCE = {'Joining Review Event', 'Attendance Processing Log', 'Device Sync Lo
 ACTIONS = ('read', 'select', 'write', 'create', 'delete', 'submit', 'cancel', 'amend',
            'report', 'export', 'import', 'share', 'print', 'email')
 ADMINISTRATION = {'Company', 'User', 'Role', 'Role Profile', 'DocType', 'Custom DocPerm',
-                  'User Permission', 'System Settings'}
+                  'User Permission', 'System Settings', 'Email Account', 'Notification Settings'}
 
 
 def managed_types():

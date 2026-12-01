@@ -43,6 +43,10 @@ def summary(doc,d):
             net_payable=sep.net_payable,currency=sep.currency,payment_reference=sep.payment_reference,
             items=[dict(category=i.category,description=i.description,amount=i.amount,notes=i.notes) for i in sep.settlement_items],
             prepared_by=d.get('settlement_prepared_by'),approver=cfg.get('settlement_approver'))
+        result['notice'] = dict(enabled=bool(sep.get('custom_sr_notice_snapshot')),
+            start=sep.get('custom_sr_notice_start'), waived_days=sep.get('custom_sr_notice_waived_days'),
+            waiver_reason=sep.get('custom_sr_notice_waiver_reason'),
+            amount=sep.get('custom_sr_notice_amount'), evidence=sep.get('custom_sr_notice_evidence'))
     return result
 
 
@@ -100,6 +104,10 @@ def act(name,revision,action,values=None):
         rows=v.get('items') or []
         if not isinstance(rows,list) or len(rows)>100:frappe.throw('Use up to 100 settlement adjustments.')
         sep.set('settlement_items',[{k:r.get(k) for k in ('category','description','amount','notes')} for r in rows])
+        if sep.get('custom_sr_notice_snapshot'):
+            for key in ('notice_start', 'notice_waived_days', 'notice_waiver_reason'):
+                if key in v:
+                    sep.set('custom_sr_' + key, v[key])
         sep.save(ignore_permissions=True)
         d['settlement_prepared_by']=frappe.session.user
     elif action=='approve_settlement':

@@ -160,14 +160,15 @@ class TestSingleCompany(FrappeTestCase):
             user.hro_role = 'Admin HRO'
             with self.assertRaises(frappe.PermissionError): user.save(ignore_permissions=True)
 
-    def test_admin_can_manage_users_but_not_grant_framework_superuser_roles(self):
+    def test_hrms_admin_cannot_manage_shared_users_or_grant_framework_roles(self):
         frappe.set_user(self.users['Admin HRO'])
-        save_user(self.users['Employee HRO'],'Updated Employee HRO','Employee HRO',enabled=0)
-        self.assertEqual(employee_gateway.get_value('User',self.users['Employee HRO'],'enabled'),0)
+        with self.assertRaises(frappe.PermissionError):
+            save_user(self.users['Employee HRO'],'Updated Employee HRO','Employee HRO',enabled=0)
+        self.assertEqual(employee_gateway.get_value('User',self.users['Employee HRO'],'enabled'),1)
         user = employee_gateway.get_doc('User',self.users['HR HRO'])
         user.append('roles', {'role':'System Manager'})
         with self.assertRaises(frappe.PermissionError): user.save(ignore_permissions=True)
-        with self.assertRaises(frappe.ValidationError):
+        with self.assertRaises(frappe.PermissionError):
             save_user(self.users['Admin HRO'],'Admin HRO','Employee HRO')
 
     def test_company_profile_edit_is_admin_only(self):

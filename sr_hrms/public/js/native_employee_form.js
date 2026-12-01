@@ -27,6 +27,18 @@ frappe.ui.form.on("Employee", {
   },
 
   refresh(frm) {
+    if (!frm.is_new() && (frappe.session.user === 'Administrator' || ['HR HRO', 'Admin HRO'].some(role => frappe.user.has_role(role)))) {
+      const employee = frm.doc.name;
+      frappe.db.get_value('Company', frm.doc.company, ['custom_sr_training_enabled', 'custom_sr_training_designation']).then(({message:cfg}) => {
+        if (frm.doc.name !== employee || !cfg?.custom_sr_training_enabled || cfg.custom_sr_training_designation !== frm.doc.designation) return;
+        frm.add_custom_button(__('Training record'), async () => {
+          if (frm.is_dirty()) return frappe.msgprint(__('Save employee changes first.'));
+          const result = await frappe.call({method:'sr_hrms.services.lifecycle_policy.enroll_training',
+            args:{employee:frm.doc.name}, type:'POST'});
+          frappe.set_route('Form', 'HR Employee Training', result.message);
+        }, __('Actions'));
+      });
+    }
     if (frappe.boot.employee_owned_hrms_access) {
       if (!frm.is_new() && (frappe.boot.hrms_system_admin || ['HR HRO','Admin HRO'].some(role => frappe.user.has_role(role)))) {
         frm.add_custom_button(__('Change Linked Login'), () => {

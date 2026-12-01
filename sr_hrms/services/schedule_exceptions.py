@@ -2,7 +2,7 @@
 import frappe
 from frappe.model.document import Document
 from frappe.utils import getdate, today, get_first_day, get_last_day, add_days
-from sr_hrms.services import employee_gateway
+from sr_hrms.services import employee_gateway, request_approval as routing
 from sr_hrms.services.attendance.rules import require_company_hr_manager
 
 
@@ -21,14 +21,27 @@ def effective_day(employee, day, base):
 
 class WorkScheduleException(Document):
     def validate(self):
-        require_company_hr_manager(self.company)
+        routing.guard(self)
         old = self.get_doc_before_save()
-        if old and old.status == 'Active' and not self.flags.get('deactivating'):
-            frappe.throw('Active roster exceptions cannot be edited. Withdraw a future exception and create another.')
+        if not routing.active(self):
+            from sr_hrms.services.attendance.rules import can_submit_employee_request
+            if routing.mode(self.company, self.doctype) != 'TL then HR':
+                require_company_hr_manager(self.company)
+            elif not can_submit_employee_request(self.employee):
+                frappe.throw('You cannot request a roster change for this employee.', frappe.PermissionError)
         if self.is_new():
             self.status = 'Draft'
-        elif self.status != 'Draft' and not self.flags.get('activating'):
-            frappe.throw('Use Activate Exception.')
+        elif old:
+            if old.status in ('Active', 'Rejected') and not routing.active(self):
+                frappe.throw('Active or rejected roster exceptions cannot be edited.')
+            if self.status != old.status and not routing.active(self):
+                frappe.throw('Use the roster approval actions.')
+            if old.status != 'Draft':
+                for key in ('employee','company','attendance_date','day_type','shift_type','expected_working_hours','reason'):
+                    if str(old.get(key)) != str(self.get(key)):
+                        frappe.throw('Submitted roster details cannot be changed.')
+            if self.employee != old.employee or self.company != old.company:
+                frappe.throw('Employee and company cannot be changed.')
         if employee_gateway.get_value('Employee HRO', self.employee, 'company') != self.company:
             frappe.throw('Employee must belong to this company.')
         if self.day_type == 'Working Day':
@@ -54,42 +67,78 @@ class WorkScheduleException(Document):
                 'status': ['in', ['Pending Approval', 'Approved']]}):
             frappe.throw('Resolve the early departure request before changing the roster.')
 
+    def _lock(self):
+        self.check_permission('read')
+        employee_gateway.get_doc('Employee HRO', self.employee, for_update=True)
+        frappe.get_doc(self.doctype, self.name, for_update=True)
+        self.reload()
+
     @frappe.whitelist(methods=['POST'])
     def activate_exception(self):
-        self.reload()
-        require_company_hr_manager(self.company)
-        employee_gateway.get_doc('Employee HRO', self.employee, for_update=True)
+        self._lock()
+        if self.status != 'Draft': frappe.throw('Only a Draft exception can be submitted.')
         self.check_future()
-        self.flags.for_update = True
-        self.reload()
-        if self.status != 'Draft' or frappe.db.sql('''SELECT name FROM `tabWork Schedule Exception`
-                WHERE employee=%s AND attendance_date=%s AND status='Active' FOR UPDATE''',
-                (self.employee, self.attendance_date)):
+        if routing.mode(self.company, self.doctype) == 'TL then HR':
+            routing.submit(self)
+            self.status = 'Pending Approval'
+            with routing.action(self): self.save(ignore_permissions=True)
+            return
+        require_company_hr_manager(self.company)
+        self._activate()
+
+    def _activate(self):
+        self.check_future()
+        if frappe.db.sql("SELECT name FROM `tabWork Schedule Exception` WHERE employee=%s AND attendance_date=%s AND status='Active' FOR UPDATE", (self.employee,self.attendance_date)):
             frappe.throw('Only one active roster exception is allowed per employee/date.')
-        self.flags.activating = True
-        self.status = 'Active'
-        self.save()
-        from sr_hrms.services.rotational_off import month_balance
-        balance = month_balance(self.employee, self.company, self.attendance_date)
-        if balance and balance['overdrawn']:
-            frappe.throw('Roster off exceeds the monthly quota after reserved/approved weekly-off requests.')
+        frappe.db.savepoint('roster_activation')
+        try:
+            self.status = 'Active'
+            with routing.action(self): self.save(ignore_permissions=True)
+            from sr_hrms.services.rotational_off import month_balance
+            balance = month_balance(self.employee,self.company,self.attendance_date)
+            if balance and balance['overdrawn']:
+                frappe.throw('Roster off exceeds the monthly quota after reserved/approved weekly-off requests.')
+        except Exception:
+            frappe.db.rollback(save_point='roster_activation')
+            self.reload()
+            raise
+
+    @frappe.whitelist(methods=['POST'])
+    def approve(self, review_notes=None, expected_stage=None):
+        self._lock()
+        if self.status != 'Pending Approval': frappe.throw('Only pending exceptions can be reviewed.')
+        self.check_future()
+        final = routing.review(self, expected_stage, review_notes)
+        if final: self._activate()
+        else:
+            with routing.action(self): self.save(ignore_permissions=True)
+
+    @frappe.whitelist(methods=['POST'])
+    def reject(self, review_notes=None, expected_stage=None):
+        self._lock()
+        if self.status != 'Pending Approval': frappe.throw('Only pending exceptions can be rejected.')
+        if not (review_notes or '').strip(): frappe.throw('Enter rejection evidence.')
+        routing.review(self,expected_stage,review_notes,reject=True)
+        self.status = 'Rejected'
+        with routing.action(self): self.save(ignore_permissions=True)
 
     @frappe.whitelist(methods=['POST'])
     def withdraw_exception(self):
-        self.reload()
+        self._lock()
         require_company_hr_manager(self.company)
         self.check_future()
-        self.flags.for_update = True
-        self.reload()
-        if self.status != 'Active':
-            frappe.throw('Only an Active exception can be withdrawn.')
-        self.flags.deactivating = True
+        if self.status not in ('Active','Pending Approval'):
+            frappe.throw('Only active or pending exceptions can be withdrawn.')
+        routing.history(self,'Withdrawn')
         self.status = 'Draft'
-        self.save()
+        self.custom_sr_approval_stage = None
+        with routing.action(self): self.save(ignore_permissions=True)
 
     def on_trash(self):
-        if self.status == 'Active':
-            frappe.throw('Withdraw the future exception before deleting it.')
+        if self.status != 'Draft':
+            frappe.throw('Only unused draft roster requests may be deleted; retain approval history.')
+        if routing.staged(self) and self.get('custom_sr_approval_history'):
+            frappe.throw('Retain the roster approval history.')
 
 
 def validate_monthly_quota(employee, company, start, end):

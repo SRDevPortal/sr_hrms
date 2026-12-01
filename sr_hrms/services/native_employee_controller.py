@@ -108,6 +108,9 @@ class NativeEmployee(EmployeeMaster):
         from sr_hrms.services.employee_access import enabled
         if enabled():
             return  # HRMS ownership is enforced by its own permission policies.
+        if (self.get('custom_sr_status') and self.user_id and
+                {'HR HRO', 'Admin HRO'} & set(frappe.get_roles(self.user_id))):
+            return  # Company-wide staff must not receive a self-only Employee restriction.
         return super().update_user_permissions()
 
     def onload(self):

@@ -62,7 +62,7 @@ class StaffPermissionTests(unittest.TestCase):
         staff_user_permissions.install()
         rows = {p.role:p for p in frappe.get_meta('User').permissions if not p.permlevel}
         self.assertFalse(rows['HR HRO'].write or rows['HR HRO'].create or rows['HR HRO'].delete)
-        self.assertTrue(rows['Admin HRO'].write)
+        self.assertFalse(rows['Admin HRO'].write or rows['Admin HRO'].create)
         self.assertTrue(rows['HR HRO'].select)
         for dt in ('Role','DocType','Custom DocPerm','System Settings'):
             self.assertFalse(any(p.role == 'HR HRO' and (p.write or p.create or p.delete)

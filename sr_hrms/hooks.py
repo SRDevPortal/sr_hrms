@@ -78,6 +78,7 @@ after_migrate.append('sr_hrms.setup.employee_activation.install')
 boot_session = "sr_hrms.single_company.boot_session"
 override_whitelisted_methods = {"frappe.apps.get_apps": "sr_hrms.app_launcher.get_apps"}
 override_whitelisted_methods['frappe.desk.doctype.kanban_board.kanban_board.get_kanban_boards'] = 'sr_hrms.services.list_view_permissions.get_kanban_boards'
+override_whitelisted_methods['frappe.email.doctype.email_queue.email_queue.send_now'] = 'sr_hrms.services.email_queue_access.send_now'
 update_website_context = "sr_hrms.app_launcher.update_website_context"
 
 permission_query_conditions = {
@@ -404,6 +405,20 @@ doc_events['Attendance']['before_validate'] = [*_existing, 'sr_hrms.services.att
 # Scoped retention applies to ordinary delete APIs as well as custom workspaces.
 after_install.append('sr_hrms.setup.record_lifecycle.install')
 after_migrate.append('sr_hrms.setup.record_lifecycle.install')
+
+# Optional lifecycle rules are disabled on existing sites until explicitly configured.
+after_install.append('sr_hrms.setup.lifecycle_policy.install')
+after_migrate.append('sr_hrms.setup.lifecycle_policy.install')
+for _dt, _event, _handler in (
+    ('Employee', 'on_update', 'on_employee_update'),
+    ('Company', 'validate', 'validate_company'),
+):
+    _existing = doc_events.setdefault(_dt, {}).get(_event, [])
+    if isinstance(_existing, str):
+        _existing = [_existing]
+    doc_events[_dt][_event] = [*_existing, 'sr_hrms.services.lifecycle_policy.' + _handler]
+permission_query_conditions['HR Employee Training'] = 'sr_hrms.access.policies.company_scoped_query'
+has_permission['HR Employee Training'] = 'sr_hrms.access.policies.company_scoped_has_permission'
 from sr_hrms.services.record_lifecycle import TYPES as _retention_types
 for _dt in _retention_types:
     _list = doctype_list_js.get(_dt, [])
@@ -424,3 +439,10 @@ for _dt in ('Leave Ledger Entry', 'Comp Off Ledger Entry', 'Leave Accrual', 'Dev
     _old = doc_events.setdefault(_dt, {}).get('on_trash', [])
     if isinstance(_old, str): _old = [_old]
     doc_events[_dt]['on_trash'] = [*_old, 'sr_hrms.services.record_lifecycle.protect_evidence']
+
+after_install += ['sr_hrms.setup.request_approval.install', 'sr_hrms.setup.request_approval.restrict_shared_administration']
+after_migrate += ['sr_hrms.setup.request_approval.install', 'sr_hrms.setup.request_approval.restrict_shared_administration']
+permission_query_conditions['Attendance Regularization'] = 'sr_hrms.services.request_approval.regularization_query'
+permission_query_conditions['Work Schedule Exception'] = 'sr_hrms.services.request_approval.roster_query'
+for _dt in ('Attendance Regularization','Work Schedule Exception'):
+    has_permission[_dt] = 'sr_hrms.services.request_approval.permission'

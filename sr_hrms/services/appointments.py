@@ -216,7 +216,7 @@ def get_template(name):
     return result
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=['POST'])
 def save_template(values, name=None, revision=None):
     require_hr()
     v = frappe.parse_json(values)
@@ -367,7 +367,7 @@ def render(template, values):
     return body, sorted(set(missing))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=['POST'])
 def save_draft(employee, template, values, name=None, revision=None):
     require_hr()
     frappe.get_doc('Company', company(), for_update=True)
@@ -476,7 +476,7 @@ def queue_invitation(doc,d):
     d.setdefault('email_history',[]).append(dict(queue=queue_name,recipient=recipient,at=now()))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=['POST'])
 def resend_invitation(name,revision):
     require_hr()
     if revision is None:frappe.throw('Refresh this letter before resending.')
@@ -490,7 +490,7 @@ def resend_invitation(name,revision):
     return persist(doc,d,'Invitation resent')
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=['POST'])
 def act(name, revision, action, signature=None, consent=0, reason=None):
     if revision is None:
         frappe.throw('Refresh this letter before continuing.')

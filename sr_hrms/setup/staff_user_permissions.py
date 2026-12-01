@@ -11,7 +11,7 @@ def install():
     for role in ('Admin HRO', 'HR HRO'):
         if not frappe.db.exists('Role', role):
             continue
-        permissions = dict(read=1, select=1, write=int(role == 'Admin HRO'), delete=0, create=int(role == 'Admin HRO'))
+        permissions = dict(read=1, select=1, write=0, delete=0, create=0)
         _permission('User', dict(permissions, role=role, permlevel=0))
         for action, value in permissions.items():
             update_permission_property('User', role, 0, action, value, validate=False)

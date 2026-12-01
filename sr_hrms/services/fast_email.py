@@ -38,6 +38,11 @@ def send(name):
 
 
 class ImmediateEmailQueue(EmailQueue):
+    @frappe.whitelist(methods=['POST'])
+    def retry_sending(self):
+        self.check_permission('write')
+        return super().retry_sending()
+
     def send(self, smtp_server_instance=None, force_send=False):
         # Both the immediate worker and Frappe's scheduled sender use this
         # controller. Lock and re-read, including when a worker holds an old doc.

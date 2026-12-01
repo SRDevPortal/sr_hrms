@@ -301,6 +301,15 @@ class RecordLifecycleTests(unittest.TestCase):
         for permission in (own,other):
             self.assertTrue(frappe.db.exists('User Permission',permission.name))
 
+    def test_foreign_employee_permission_blocks_even_with_empty_dynamic_link_cache(self):
+        employee=self.people['Employee']; own=self.self_permission(employee)
+        other=self.self_permission(employee,self.people['HR'].user_id); self.actor()
+        with patch('frappe.model.delete_doc.get_dynamic_link_map', return_value={}):
+            with self.assertRaises(frappe.LinkExistsError): self.act(employee)
+        self.assertTrue(frappe.db.exists('Employee',employee.name))
+        self.assertTrue(frappe.db.exists('User Permission',own.name))
+        self.assertTrue(frappe.db.exists('User Permission',other.name))
+
     def test_archived_admin_delete_has_audit(self):
         doc=self.record(state='Closed');self.actor();self.act(doc,'Archive');doc.reload()
         row=next(r for r in life.overview(doc.doctype,archived=1)['rows'] if r['name']==doc.name)

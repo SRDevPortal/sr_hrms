@@ -4,6 +4,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import get_datetime, getdate, now_datetime, today, add_days
+from sr_hrms.services import request_approval as routing
 
 from sr_hrms.services.attendance.rules import (
     ensure_period_is_open,
@@ -33,8 +34,9 @@ REQUEST_FIELDS = (
 class AttendanceRegularization(Document):
     def before_validate(self):
         set_employee_details(self)
+        routing.guard(self)
         frappe.db.sql('select name from `tabEmployee` where name=%s for update', self.employee)
-        if not can_submit_employee_request(self.employee):
+        if not routing.active(self) and not can_submit_employee_request(self.employee):
             frappe.throw("You cannot request correction for this employee.", frappe.PermissionError)
         if self.is_new():
             self.requested_by = frappe.session.user
@@ -140,24 +142,30 @@ class AttendanceRegularization(Document):
             frappe.throw(_("Only Draft requests can be submitted."))
         self.flags.workflow_action = True
         self.status = "Pending Approval"
-        self.save(ignore_permissions=True)
+        routing.submit(self)
+        with routing.action(self):
+            self.save(ignore_permissions=True)
 
     @frappe.whitelist(methods=["POST"])
-    def approve(self, review_notes=None):
+    def approve(self, review_notes=None, expected_stage=None):
         self._reload_for_action()
-        require_company_hr_manager(self.company)
         if self.status == 'Applied':
+            require_company_hr_manager(self.company)
             return self
         if self.status != "Pending Approval":
             frappe.throw(_("Only Pending Approval requests can be approved."))
         frappe.db.savepoint('regularization_approval')
         try:
+            final = routing.review(self, expected_stage, review_notes)
+            if not final:
+                with routing.action(self): self.save(ignore_permissions=True)
+                return self
             self.flags.workflow_action = True
             self.status = "Approved"
             self.reviewed_by = frappe.session.user
             self.reviewed_on = now_datetime()
             self.review_notes = review_notes
-            self.save(ignore_permissions=True)
+            with routing.action(self): self.save(ignore_permissions=True)
             self._apply_attendance()
         except Exception:
             frappe.db.rollback(save_point='regularization_approval')
@@ -202,7 +210,7 @@ class AttendanceRegularization(Document):
             frappe.throw(_('Correction could not be applied. Provide a complete valid IN/OUT pair, using recorded punches or corrected times, and check the work schedule and shift.'))
 
     @frappe.whitelist(methods=['POST'])
-    def return_for_correction(self, review_notes=None):
+    def return_for_correction(self, review_notes=None, expected_stage=None):
         self._reload_for_action()
         require_company_hr_manager(self.company)
         if self.status not in ('Pending Approval', 'Approved'):
@@ -214,23 +222,25 @@ class AttendanceRegularization(Document):
         self.review_notes = review_notes.strip()
         self.reviewed_by = frappe.session.user
         self.reviewed_on = now_datetime()
-        self.save(ignore_permissions=True)
+        routing.history(self, 'Returned for correction', review_notes)
+        self.custom_sr_approval_stage = None
+        with routing.action(self): self.save(ignore_permissions=True)
         return self
 
     @frappe.whitelist(methods=["POST"])
-    def reject(self, review_notes=None):
+    def reject(self, review_notes=None, expected_stage=None):
         self._reload_for_action()
-        require_company_hr_manager(self.company)
         if self.status != "Pending Approval":
             frappe.throw(_("Only Pending Approval requests can be rejected."))
         if not review_notes:
             frappe.throw(_("Review Notes are required when rejecting a request."))
+        routing.review(self, expected_stage, review_notes, reject=True)
         self.flags.workflow_action = True
         self.status = "Rejected"
         self.reviewed_by = frappe.session.user
         self.reviewed_on = now_datetime()
         self.review_notes = review_notes
-        self.save(ignore_permissions=True)
+        with routing.action(self): self.save(ignore_permissions=True)
 
     def mark_applied(self, attendance):
         if self.status != "Approved":

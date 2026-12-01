@@ -1,0 +1,109 @@
+{
+ "doctype": "DocType",
+ "name": "HR Employee Training",
+ "module": "SR HRMS",
+ "engine": "InnoDB",
+ "autoname": "format:TRAIN-{YYYY}-{#####}",
+ "track_changes": 1,
+ "title_field": "employee_name",
+ "fields": [
+  {
+   "fieldname": "employee",
+   "label": "Employee",
+   "fieldtype": "Link",
+   "options": "Employee",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "label": "Employee Name",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "start_date",
+   "label": "Training Start",
+   "fieldtype": "Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "duration_days",
+   "label": "Calendar Days",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "end_date",
+   "label": "Training End",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "options": "In Progress\nCompleted\nCancelled",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "review_notes",
+   "label": "Review Evidence",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "completed_by",
+   "label": "Closed By",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "completed_on",
+   "label": "Closed On",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  }
+ ],
+ "field_order": [
+  "employee",
+  "employee_name",
+  "company",
+  "start_date",
+  "duration_days",
+  "end_date",
+  "status",
+  "review_notes",
+  "completed_by",
+  "completed_on"
+ ],
+ "permissions": [
+  {
+   "role": "HR HRO",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Admin HRO",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1
+  }
+ ]
+}

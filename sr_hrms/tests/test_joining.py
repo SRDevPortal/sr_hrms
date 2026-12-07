@@ -208,7 +208,7 @@ class JoiningTests(unittest.TestCase):
         self.app = j.create_invitation(dict(candidate_name='Experienced Test', email='experienced-' + frappe.generate_hash(length=8) + '@example.invalid', joining_date='2026-11-01', category='Experienced', template='Standard Joining'))
         session = self.login()
         self.assertEqual(len(self.app['documents']), 18)
-        self.app = j.candidate_save(session, self.app['revision'], dict(first_name='Experienced', date_of_birth='1990-01-01', gender='Male', mobile_no='9999999999', address='Synthetic address', emergency_name='Friend', emergency_relationship='Friend', emergency_phone='9999999998'))
+        self.app = j.candidate_save(session, self.app['revision'], dict(first_name='Experienced', date_of_birth='1990-01-01', gender='Male', mobile_no='9999999999', address='Synthetic address', emergency_name='Friend', emergency_relationship='Friend', emergency_phone='9999999998',pan_number='ABCDE1234F',aadhaar_number='234567890123'))
         required = [i['code'] for i in self.app['documents'] if i['required'] and i['stage'] != 'Joining']
         self.assertTrue({'salary_1','salary_2','salary_3','statement_1','statement_2','statement_3','experience'} <= set(required))
         # File validation/ClamAV has separate real integration coverage.
@@ -350,7 +350,7 @@ class JoiningTests(unittest.TestCase):
 
     def test_form_submit_review_and_exception_guards(self):
         session = self.login()
-        data = dict(first_name='Joining', last_name='Test', date_of_birth='2000-01-01', gender='Male', mobile_no='9999999999', address='Synthetic address', emergency_name='Test Contact', emergency_relationship='Friend', emergency_phone='9999999998')
+        data = dict(first_name='Joining', last_name='Test', date_of_birth='2000-01-01', gender='Male', mobile_no='9999999999', address='Synthetic address', emergency_name='Test Contact', emergency_relationship='Friend', emergency_phone='9999999998',pan_number='ABCDE1234F',aadhaar_number='234567890123')
         self.app = j.candidate_save(session, self.app['revision'], data)
         with self.assertRaises(frappe.ValidationError):
             j.submit(session, self.app['revision'])
@@ -380,7 +380,7 @@ class JoiningTests(unittest.TestCase):
 
     def test_conversion_has_no_login_and_is_idempotent(self):
         session = self.login()
-        self.app = j.candidate_save(session, self.app['revision'], dict(first_name='Joining', date_of_birth='2000-01-01', gender='Male', mobile_no='9999999999', address='Test address', emergency_name='Friend', emergency_relationship='Friend', emergency_phone='9999999998'))
+        self.app = j.candidate_save(session, self.app['revision'], dict(first_name='Joining', date_of_birth='2000-01-01', gender='Male', mobile_no='9999999999', address='Test address', emergency_name='Friend', emergency_relationship='Friend', emergency_phone='9999999998',pan_number='ABCDE1234F',aadhaar_number='234567890123'))
         doc = frappe.get_doc(j.APP, self.app['name'])
         doc.status = 'Approved'
         j.save(doc, 'Test fixture approval')
@@ -523,7 +523,7 @@ class JoiningTests(unittest.TestCase):
         items = json.loads(doc.documents)
         doc.documents = json.dumps([i for i in items if i['code'] in ('bank', 'physical_photos')])
         j.save(doc, 'Synthetic small checklist')
-        self.app = j.candidate_save(session, doc.revision, dict(first_name='Joining', date_of_birth='2000-01-01', gender='Male', mobile_no='9999999999', address='Test address', emergency_name='Friend', emergency_relationship='Friend', emergency_phone='9999999998', bank_holder='Joining', bank_account_number='123456789', ifsc_code='SBIN0001234'))
+        self.app = j.candidate_save(session, doc.revision, dict(first_name='Joining', date_of_birth='2000-01-01', gender='Male', mobile_no='9999999999', address='Test address', emergency_name='Friend', emergency_relationship='Friend', emergency_phone='9999999998',pan_number='ABCDE1234F',aadhaar_number='234567890123', bank_holder='Joining', bank_account_number='123456789', ifsc_code='SBIN0001234'))
         self.app = j.submit(session, self.app['revision'])
         self.app = j.review(doc.name, self.app['revision'], 'start')
         self.app = j.review(doc.name, self.app['revision'], 'verify', code='bank')

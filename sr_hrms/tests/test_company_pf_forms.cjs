@@ -11,6 +11,10 @@ const context = {__:(s,args=[])=>s.replace('{0}',args[0]), frappe:{
 vm.runInNewContext(fs.readFileSync('sr_hrms/doctype/company_payroll_settings/company_payroll_settings.js','utf8'),context);
 for(const [,h] of handlers)h.refresh?.({doc:{company:'Company A'},is_new:()=>false,add_custom_button:(s,fn)=>buttons.set(s,fn)});
 assert(buttons.has('View PF Policies'));
+assert(buttons.has('View ESIC Policies'));
+buttons.get('View ESIC Policies')();
+assert.equal(context.frappe.route_options.company,'Company A');
+assert.deepEqual(Array.from(context.frappe.route_options.template_code[1]),['ESI_EMPLOYEE','ESI_EMPLOYER']);
 buttons.get('Create Employee PF Policy')();
 assert.equal(newDoc.values.company,'Company A');assert.equal(newDoc.values.pf_configurable_policy,1);
 assert.equal(newDoc.values.affects_net_pay,1);assert.equal(newDoc.values.affects_ctc,0);

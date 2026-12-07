@@ -7,7 +7,7 @@ FIELDS = {
     'marital_status': 'Marital status', 'blood_group': 'Blood group', 'nationality': 'Nationality',
     'education_rows': 'Education qualifications', 'experience_rows': 'Previous employment',
     'first_name': 'First name', 'last_name': 'Last name', 'date_of_birth': 'Date of birth',
-    'gender': 'Gender', 'mobile_no': 'Mobile number', 'address': 'Address',
+    'gender': 'Gender', 'mobile_no': 'Mobile number', 'alternate_mobile_no': 'Alternate mobile number', 'address': 'Address',
     'city': 'City', 'state': 'State', 'pin_code': 'PIN code',
     'emergency_name': 'Emergency contact name', 'emergency_relationship': 'Emergency relationship',
     'emergency_phone': 'Emergency contact phone', 'relative_name': 'Blood relative name',
@@ -17,7 +17,8 @@ FIELDS = {
     'notes': 'Candidate notes',
 }
 REQUIRED = ('first_name', 'date_of_birth', 'gender', 'mobile_no', 'address',
-            'emergency_name', 'emergency_relationship', 'emergency_phone')
+            'emergency_name', 'emergency_relationship', 'emergency_phone',
+            'pan_number', 'aadhaar_number')
 
 
 def starter_requirements():

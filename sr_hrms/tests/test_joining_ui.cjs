@@ -12,7 +12,7 @@ const {chromium}=require('playwright');const fs=require('fs');const assert=requi
  const click=async(page,name)=>{await page.getByRole('button',{name,exact:true}).click();await settle(page);};
  await cp.goto(baseURL+'/join#'+f.token);await click(cp,'Send verification code');await cp.locator('#otp').fill(f.code);await click(cp,'Verify & continue');assert(await cp.locator('input[name=first_name]').isVisible());checks.push('Email challenge verification (delivery simulated; verification endpoint real)');
  assert(!cp.url().includes('#'));checks.push('Token removed from browser URL');
- for(const [key,val] of Object.entries({first_name:'UI Joining',last_name:'Candidate',date_of_birth:'2000-01-01',mobile_no:'9999999999',address:'Synthetic test address',city:'Delhi',state:'Delhi',pin_code:'110001'}))await cp.locator(`[name=${key}]`).fill(val);
+ for(const [key,val] of Object.entries({first_name:'UI Joining',last_name:'Candidate',date_of_birth:'2000-01-01',mobile_no:'9999999999',pan_number:'ABCDE1234F',aadhaar_number:'234567890123',address:'Synthetic test address',city:'Delhi',state:'Delhi',pin_code:'110001'}))await cp.locator(`[name=${key}]`).fill(val);
  await cp.locator('[name=gender]').selectOption('Male');await click(cp,'Continue');
  for(const [key,val] of Object.entries({emergency_name:'Test Friend',emergency_relationship:'Friend',emergency_phone:'9999999998'}))await cp.locator(`[name=${key}]`).fill(val);
  await click(cp,'Continue');for(const [key,val] of Object.entries({bank_holder:'UI Joining Candidate',bank_account_number:'1234567890',ifsc_code:'SBIN0001234'}))await cp.locator(`[name=${key}]`).fill(val);await click(cp,'Continue');checks.push('Mobile form saves details across steps');

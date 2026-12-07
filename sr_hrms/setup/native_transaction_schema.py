@@ -29,6 +29,9 @@ def install():
             name = field['fieldname']
             native = meta.get_field(name)
             if dt == 'Salary Structure Assignment':
+                # Preserve stored legacy values; metadata defaults apply only to new documents.
+                if name in ('pf_cost_mode', 'esi_cost_mode'):
+                    make_property_setter(dt, name, 'default', 'Both shares from salary', 'Text')
                 if 'description' in field:
                     make_property_setter(dt, name, 'description', field['description'], 'Text')
                 if field['fieldtype'] == 'Section Break':

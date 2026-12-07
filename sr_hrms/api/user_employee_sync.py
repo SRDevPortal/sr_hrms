@@ -112,7 +112,7 @@ def sync_shared_user(user):
     Caller holds the User lock and a per-row savepoint. Existing employment and
     access are authoritative; repeated sync never updates them from User.
     """
-    from frappe.model.naming import make_autoname
+    from sr_hrms.services.employee_codes import code_for_new_profile
     from sr_hrms.services.employee_access import FIELD, system_admin
     matches = frappe.get_all('Employee', filters={'user_id': user.name}, fields=['name', 'company'])
     if matches:
@@ -141,7 +141,7 @@ def sync_shared_user(user):
     else:
         employee = frappe.get_doc(dict(doctype='Employee', company=company(),
             first_name=user.first_name or user.full_name or user.name,
-            last_name=user.last_name or '', employee_number=make_autoname('SYNC-EMP-.#####'),
+            last_name=user.last_name or '', employee_number=code_for_new_profile(company()),
             user_id=user.name, custom_sr_login_email=user.name, create_user_permission=0,
             custom_sr_status='Pending Onboarding', status='Inactive', **{FIELD: level}))
         employee.insert(ignore_permissions=True)

@@ -6,6 +6,7 @@ const root=path.join(__dirname,'..');
  try {
  const page=await browser.newPage({viewport:{width:390,height:844}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  let app={name:'RECOVERY-TEST',candidate_name:'Recovery Test',email:'synthetic@example.invalid',status:'Draft',category:'Fresher',joining_date:'2026-11-17',revision:1,genders:['Male'],details:{first_name:'Saved'},documents:[]};
+ app.required_fields=['pan_number','aadhaar_number'];
  let expire=false,expiredLink=false,offline=false,slow=false,csrf=false,otpRequests=0,saves=0;
  await page.addInitScript(()=>{const original=window.setTimeout;window.setTimeout=(fn,ms,...args)=>original(fn,ms===30000||ms===90000?80:ms,...args);});
  await page.route('**/*',async route=>{
@@ -33,6 +34,9 @@ const root=path.join(__dirname,'..');
  const idle=()=>page.waitForFunction(()=>!document.querySelector('[aria-busy="true"]'));
  const verify=async()=>{await page.click('#request-code');await idle();await page.fill('#otp','123456');await page.click('#verify-code');await idle();};
  await page.goto('http://synthetic.test/join#synthetic-invitation');await verify();
+ assert.match(await page.locator('label').filter({has:page.locator('[name=pan_number]')}).innerText(),/\*/);
+ await page.fill('[name=alternate_mobile_no]','9999999997');
+ await page.click('#save-progress');await idle();assert.equal(app.details.alternate_mobile_no,'9999999997');checks.push('Alternate number saved and mandatory identity fields marked');
  await page.fill('[name=first_name]','Unsaved candidate');
  page.once('dialog',dialog=>dialog.dismiss());await page.click('#refresh-status');await idle();
  assert.equal(await page.inputValue('[name=first_name]'),'Unsaved candidate');checks.push('Refresh status cannot silently discard edits');
@@ -44,7 +48,8 @@ const root=path.join(__dirname,'..');
  await page.fill('[name=first_name]','Network draft');offline=true;await page.click('#save-progress');await idle();assert.match(await page.locator('#join-message').innerText(),/Connection interrupted/);assert.equal(await page.inputValue('[name=first_name]'),'Network draft');offline=false;await page.click('#save-progress');await idle();checks.push('Offline failure preserves entries and permits retry');
  await page.fill('[name=first_name]','Slow draft');slow=true;await page.click('#save-progress');await idle();assert.match(await page.locator('#join-message').innerText(),/timed out/);assert(await page.locator('#save-progress').isEnabled());assert.equal(await page.inputValue('[name=first_name]'),'Slow draft');slow=false;checks.push('Bounded request timeout releases controls and preserves entries');
  csrf=true;const previous=saves;await page.click('#save-progress');await idle();assert.equal(saves,previous+2);assert.equal(app.details.first_name,'Slow draft');checks.push('Changed browser CSRF session refreshes safely and retries rejected request');
- await page.click('[data-step="4"]');await idle();await page.click('#submit-application');await idle();assert.match(await page.locator('#join-message').innerText(),/declaration/);await page.check('#declaration');await page.click('#submit-application');await idle();assert.equal(app.status,'Submitted');assert.equal(await page.locator('#submit-application').count(),0);checks.push('Declaration required; lost submission response reconciles saved status without duplicate submit');
+ await page.click('[data-step="4"]');await idle();await page.click('#submit-application');await idle();assert.match(await page.locator('#join-message').innerText(),/declaration/);await page.check('#declaration');await page.click('#submit-application');await idle();assert.match(await page.locator('#join-message').innerText(),/Complete required fields/);assert.equal(app.status,'Draft');
+ await page.click('[data-step="0"]');await idle();await page.fill('[name=pan_number]','ABCDE1234F');await page.fill('[name=aadhaar_number]','234567890123');await page.click('[data-step="4"]');await idle();await page.check('#declaration');await page.click('#submit-application');await idle();assert.equal(app.status,'Submitted');assert.equal(await page.locator('#submit-application').count(),0);checks.push('PAN/Aadhaar and declaration required; lost submission response reconciles saved status without duplicate submit');
  assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);checks.push('No candidate details or verified sessions stored in browser storage');
  await page.screenshot({path:path.join(root,'tmp/joining-recovery-mobile.png'),fullPage:true});
  expiredLink=true;await page.reload();const before=otpRequests;await page.click('#request-code');await idle();assert.equal(otpRequests,before);assert.match(await page.locator('#join-message').innerText(),/expired/);checks.push('Expired invitation gives clear HR-resend guidance without requesting OTP');

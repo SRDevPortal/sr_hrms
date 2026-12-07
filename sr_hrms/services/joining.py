@@ -37,6 +37,10 @@ def settings():
     return frappe.get_single('Joining Settings')
 
 
+def required_candidate_fields():
+    return REQUIRED
+
+
 def require_hr():
     if not is_admin() and not set(frappe.get_roles()) & {'HR HRO', 'HR Manager HRO'}:
         frappe.throw('Only authorized HR may manage joining.', frappe.PermissionError)
@@ -158,7 +162,8 @@ def view(doc, candidate=False):
         revision=doc.revision, expires_on=doc.expires_on, revoked=doc.revoked,
         employee=doc.employee, feedback=doc.feedback,
         details=parse(doc.details, {}), documents=[i for i in parse(doc.documents, []) if i.get('code') != 'physical_photos'],
-        genders=joining_choices(), upload_limit_mb=settings().upload_limit_mb or 10)
+        genders=joining_choices(), required_fields=required_candidate_fields(),
+        upload_limit_mb=settings().upload_limit_mb or 10)
     for item in data['documents']:
         # Never expose storage URLs, internal scan paths or other applicants' IDs.
         for version in item.get('versions', []):
@@ -371,7 +376,7 @@ def candidate_view(session):
     return view(session_doc(session), True)
 
 
-def clean_details(values):
+def clean_details(values, draft=False):
     values = parse(values, {})
     if not isinstance(values, dict) or set(values) - set(FIELDS):
         frappe.throw('Unexpected candidate fields.')
@@ -389,12 +394,12 @@ def clean_details(values):
             if any(len(v)>500 for v in cleaned.values()): frappe.throw('History answers must be under 500 characters.')
             if not any(cleaned.values()): continue
             required=('qualification','institution') if key=='education_rows' else ('employer','designation','from_date','to_date')
-            if any(not cleaned.get(k) for k in required): frappe.throw('Complete required fields in '+FIELDS[key]+'.')
+            if not draft and any(not cleaned.get(k) for k in required): frappe.throw('Complete required fields in '+FIELDS[key]+'.')
             if key=='education_rows':
                 for year in ('from_year','to_year'):
                     if cleaned.get(year) and (not re.fullmatch(r'\d{4}',cleaned[year]) or not 1900<=int(cleaned[year])<=getdate(today()).year+10): frappe.throw('Enter a valid education year.')
                 if cleaned.get('from_year') and cleaned.get('to_year') and cleaned['from_year']>cleaned['to_year']: frappe.throw('Education start year must precede end year.')
-            elif getdate(cleaned['from_date'])>getdate(cleaned['to_date']): frappe.throw('Employment start date must precede end date.')
+            elif cleaned.get('from_date') and cleaned.get('to_date') and getdate(cleaned['from_date'])>getdate(cleaned['to_date']): frappe.throw('Employment start date must precede end date.')
             data[key].append(cleaned)
     if any(len(v) > 4000 for v in data.values() if isinstance(v,str)):
         frappe.throw('Each answer must be under 4,000 characters.')
@@ -411,7 +416,7 @@ def clean_details(values):
             if not re.fullmatch(pattern,data[key]): frappe.throw('Enter a valid '+FIELDS[key]+'.')
     for key,choices in (('marital_status',('Single','Married','Divorced','Widowed','Prefer not to say')),('blood_group',('A+','A-','B+','B-','AB+','AB-','O+','O-','Unknown'))):
         if data.get(key) and data[key] not in choices: frappe.throw('Choose a valid '+FIELDS[key]+'.')
-    for field in ('mobile_no','emergency_phone','relative_phone'):
+    for field in ('mobile_no','alternate_mobile_no','emergency_phone','relative_phone'):
         if data.get(field) and not re.fullmatch(r'[+()\d\s-]{7,20}', data[field]):
             frappe.throw('Enter a valid ' + FIELDS[field] + '.')
     if data.get('ifsc_code') and not re.fullmatch(r'[A-Z]{4}0[A-Z0-9]{6}', data['ifsc_code'].upper()):
@@ -419,14 +424,14 @@ def clean_details(values):
     if data.get('relative_aadhaar') and not re.fullmatch(r'\d{12}', data['relative_aadhaar']):
         frappe.throw('Blood relative Aadhaar ID must contain 12 digits.')
     if data.get('bank_account_number') and not re.fullmatch(r'\d{6,20}', data['bank_account_number']):
-        frappe.throw('Account number must contain 6–20 digits.')
+        frappe.throw('Account number must contain 6â€“20 digits.')
     return data
 
 
 @frappe.whitelist(allow_guest=True, methods=['POST'])
 def candidate_save(session, revision, details):
     doc = session_doc(session, edit=True)
-    updated = clean_details(details)
+    updated = clean_details(details, draft=True)
     previous = parse(doc.details, {})
     if updated == previous:
         return view(doc, True)
@@ -564,7 +569,7 @@ def submit(session, revision):
     if int(revision) != doc.revision:
         frappe.throw('Refresh before submitting.')
     details = clean_details(parse(doc.details, {}))
-    missing = [FIELDS[k] for k in REQUIRED if not details.get(k)]
+    missing = [FIELDS[k] for k in required_candidate_fields() if not details.get(k)]
     for item in parse(doc.documents, []):
         alternative = item['code'] == 'bank' and all(details.get(k) for k in ('bank_holder','bank_account_number','ifsc_code'))
         alternative |= item['code'] == 'relative' and all(details.get(k) for k in ('relative_name','relative_phone','relative_aadhaar'))
@@ -672,6 +677,9 @@ def review(name, revision, action, code=None, reason='', value=None):
         elif action == 'approve':
             if doc.status != 'Under Review':
                 frappe.throw('Start review before approval.')
+            details = clean_details(parse(doc.details, {}))
+            if any(not details.get(key) for key in required_candidate_fields()):
+                frappe.throw('Complete required candidate details, including PAN and Aadhaar, before approval.')
             missing = [i['label'] for i in parse(doc.documents, []) if i['required'] and i['stage'] != 'Joining' and i['status'] not in ('Verified','Waived','Not Applicable')]
             if missing:
                 frappe.throw('Verify required documents first: ' + ', '.join(missing))
@@ -735,6 +743,9 @@ def convert(name, revision, employee_code=None, existing_employee=None, overwrit
     if int(revision) != doc.revision or doc.status != 'Approved':
         frappe.throw('Refresh and approve the current application before conversion.')
     frappe.get_doc('Company', doc.company, for_update=True)
+    data = clean_details(parse(doc.details, {}))
+    if any(not data.get(key) for key in required_candidate_fields()):
+        frappe.throw('Required personal details, including PAN and Aadhaar, are incomplete.')
     if existing_employee:
         employee = frappe.get_doc('Employee', existing_employee, for_update=True)
         if employee.company != doc.company or employee.status == 'Left':
@@ -743,7 +754,7 @@ def convert(name, revision, employee_code=None, existing_employee=None, overwrit
             frappe.throw('This employee is already linked to a joining application.')
         from sr_hrms.services.employee_repository import EmployeeView
         from sr_hrms.services.joining_employee import apply
-        apply(EmployeeView(employee),dict(clean_details(parse(doc.details,{})),personal_email=doc.email),overwrite_fields,employee_modified)
+        apply(EmployeeView(employee),dict(data,personal_email=doc.email),overwrite_fields,employee_modified)
     else:
         if not employee_code or not str(employee_code).strip():
             frappe.throw('Enter a unique employee code.')
@@ -754,9 +765,6 @@ def convert(name, revision, employee_code=None, existing_employee=None, overwrit
         if existing_contacts:
             frappe.throw('An employee uses this email. Review and link the existing employee.')
         from sr_hrms.services import employee_gateway
-        data = clean_details(parse(doc.details, {}))
-        if any(not data.get(k) for k in REQUIRED):
-            frappe.throw('Required personal details are incomplete.')
         values = dict(doctype='Employee HRO', employee_code=str(employee_code).strip(), company=doc.company,
             status='Pending Onboarding', first_name=data['first_name'], last_name=data.get('last_name'),
             date_of_birth=data['date_of_birth'], gender=data['gender'], personal_email=doc.email,
@@ -814,7 +822,7 @@ def validate_settings(doc, method=None):
     from sr_hrms.single_company import require_hr_settings
     require_hr_settings()
     if not 1 <= int(doc.invitation_days or 0) <= 90 or not 1 <= int(doc.upload_limit_mb or 0) <= 20:
-        frappe.throw('Invitation validity must be 1–90 days; upload limit 1–20 MB.')
+        frappe.throw('Invitation validity must be 1â€“90 days; upload limit 1â€“20 MB.')
     if doc.enabled and not doc.policy_reviewed:
         frappe.throw('Review collection, relative data and retention policy before enabling invitations.')
 

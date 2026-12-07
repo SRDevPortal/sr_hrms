@@ -3,7 +3,7 @@ import frappe
 from sr_hrms.services import employee_repository as employees
 
 SCALARS = {key:key for key in ('first_name','middle_name','last_name','preferred_name',
-    'date_of_birth','gender','mobile_no','pan_number','aadhaar_number','marital_status','blood_group','nationality','uan','pf_member_id','esic_ip_number','personal_email')}
+    'date_of_birth','gender','mobile_no','alternate_mobile_no','pan_number','aadhaar_number','marital_status','blood_group','nationality','uan','pf_member_id','esic_ip_number','personal_email')}
 SCALARS.update(bank_holder='account_holder_name',bank_name='bank_name',
     bank_account_number='bank_account_number',ifsc_code='ifsc')
 TABLES = {'education_rows': ('education', ('qualification','institution','specialization','from_year','to_year','score')),

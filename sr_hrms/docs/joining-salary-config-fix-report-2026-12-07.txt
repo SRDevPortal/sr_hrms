@@ -1,0 +1,175 @@
+JOINING, EMPLOYEE CODES AND SALARY CONFIGURATION - CODE FIX REPORT
+7 December 2026
+
+Delivery state
+Code changes and focused tests completed; prepared for GitLab dev and a prod
+merge request. Deployment and Frappe database integration tests remain pending.
+Existing unrelated working-tree changes are excluded from this release.
+No real candidate, employee, salary assignment or company rule was changed live.
+
+1. Why a NEW salary form showed an incorrect/missing distribution
+The new-* URL is an unsaved browser-local document, not a stored assignment.
+Its exact field values were not captured. A relevant backend defect WAS reproduced
+against the live API using the existing Bharat PF-only template and October date:
+
+Monthly Gross input31000       Basic       HRA       Other       Net
+annual_ctc missing/0               0         0       31000     31000
+annual_ctc normalized372000    15500      7750        7750     28210
+
+The earning rules reference annual_ctc. The save controller derives it from
+Monthly Gross, but the old unsaved-preview endpoint did not. New forms could
+therefore show zero Basic/HRA/PF even though the same assignment worked after save.
+
+Fix: services/salary_inputs.py is shared by preview and save. Monthly Gross31000
+always supplies annual rule basis372000, including stale/empty hidden inputs.
+Annual CTC inputs retain their separate solver behavior.
+
+Two additional presentation problems addressed:
+- Preview was injected relative to change_reason's section and returned silently
+  if that anchor was unavailable. A dedicated visible salary_breakdown HTML field
+  now follows salary inputs. An older-schema fallback uses the salary section.
+  Live change_reason metadata was visible: anchor disappearance is a fragility
+  fixed by this change, not a proven cause on the user's exact unsaved form.
+- Backend validation failures were replaced with a generic error. The form now
+  displays the escaped actionable server message and preserves stale-response
+  isolation. Empty required inputs show an instruction rather than a blank panel.
+- Monthly Basic Pay/base input and component-override edits refresh the preview.
+
+2. What the salary form now exposes
+- Basic, HRA, Other Allowance and every selected template component.
+- Employee deductions and employer contributions in separate groups.
+- Gross, deductions, employer contributions, total monthly CTC and take-home.
+- Effective rule/formula and links to the selected salary template/Payroll Rules.
+- PF wage-base amount and each configured maximum monthly contribution.
+- Separate PF/ESIC configuration summary, effective employee/employer rates or
+  formulas, and the configured employer cost-recovery state/component.
+- Company Payroll Settings now has View ESIC Policies and View Salary Templates.
+
+3. Configuration is governed by dated company rules
+No global50/25/25 split or statutory rate is hard-coded into the calculation.
+Configure Basic/HRA/Other through earning Payroll Rules and the Salary Structure.
+Rates, bases, conditions, effective dates, proration and contribution caps remain
+under the existing approval/history controls. Existing approved history is not
+rewritten and no missing company policy is silently invented.
+
+For the requested PF example:
+- Salary basis: Monthly Gross; monthly agreed amount31000.
+- Basic50%=15500; HRA25%=7750; Other25%=7750.
+- Approved company rules on both PF sides: Percentage12%, calculation/PF wage
+  base basic + the actual Other component abbreviation. The inspected live
+  Bharat component abbreviation is BHOA, so the expression is basic + bhoa.
+  Do not substitute Basic+HRA merely because the two allowances currently match.
+- Employee and employer PF each2790 on wages23250.
+- Both shares from salary: recovery2790, total deductions5580, net25420,
+  total employer cost31000, before other deductions.
+- Employer share paid extra: employee deduction2790, net28210,
+  total employer cost33790, before other deductions.
+
+PF limits:
+- Approved configurable PF rules each have Existing limit / No maximum /
+  Maximum monthly contribution. Employee and employer can have separate limits.
+- With maximum3000 per share: wages23250 =>2790; wages30000 =>3000.
+- The monthly contribution cap is applied before attendance proration.
+- Legacy Percentage's Wage Limit is a WAGE ceiling, not this contribution cap.
+  Legacy Percentage/Fixed total overrides bypass the approved-rule cap path.
+  Select Approved company rules for the requested Basic+Other/configurable caps.
+- A min() inside a custom formula still limits it even if the separate cap is off.
+
+ESIC:
+- ESI_EMPLOYEE and ESI_EMPLOYER rules independently configure rates/bases and
+  eligibility conditions. Payroll profile ESI applicability still controls use.
+- Added assignment ESIC cost sharing: Both shares from salary / Employer share
+  paid extra / Use existing setup. BOTH is the new-document default for PF and
+  ESIC via metadata Property Setters; stored assignments remain unchanged.
+- ESIC rates/bases remain independently configurable in approved employee and
+  employer rules. Cost mode does not force eligibility or change the rates.
+- BOTH adds one actual employer-cost allocation line, even when the rule also
+  requests recovery. EXTRA suppresses employer recovery. Legacy preserves rules.
+- Save creates a company deduction component; unsaved preview creates nothing.
+  Recovery requires a valid same-company component and CTC-only employer rule.
+- A change of ESIC cost treatment within a payroll period is blocked explicitly;
+  start such changes at the next payroll period.
+- Focused tests cover both modes with rule recovery on/off, zero contributions,
+  preview with no writes, and missing/cross-company components.
+- Official ESIC contribution page states employee0.75% and employer3.25%, not
+  employee0.25%: https://esic.gov.in/contribution
+- Employer contribution included in an agreed CTC is distinct from recovery
+  from wages. The official ESI Act/Revenue Manual describes restrictions on
+  employer-share wage recovery; do not treat the generic accounting capability
+  as approval to deduct employer ESIC from wages. No such option/rate was enabled
+  on live data. Accounts must establish the applicable gross/CTC treatment.
+  Source: https://esic.gov.in/Publications/RevenueManual.pdf (section40(3)).
+
+4. Joining changes
+- PAN and Aadhaar NUMBERS are mandatory, as clarified by the user. No optional
+  requirement switch was added. Backend enforces them on submission, approval
+  and either create-new or link-existing employee conversion. UI marks them and
+  lists missing fields before submission. Format checks remain server-side.
+- Alternate mobile number added to candidate form, allowed-field contract,
+  phone validation and candidate-to-Employee mapping using the existing Employee
+  alternate_mobile_no field.
+- A partially completed education/employment row no longer blocks draft Save /
+  Continue. Final submission/approval/conversion still requires complete rows.
+  Invalid supplied formats, unknown fields and stale-write protection remain.
+- No exact original candidate error/session was supplied. The partial-history
+  save blocker was reproduced at the validation function; other original-case
+  causes cannot be ruled out without that application/session.
+- Document evidence checklist/waiver policy is separate from mandatory numbers;
+  existing document templates were not rewritten by this patch.
+
+5. Employee code behavior
+- Company setting Employee code assignment: Manual(default) / Automatic.
+- Manual does not invent a business employee code during user/profile sync;
+  Pending Onboarding may remain blank until HR assigns the code.
+- A code is required before activation; an already assigned code is immutable.
+  Assigning a code later to a saved blank-code profile requires company HR rights.
+- Automatic remains an explicit company option for installations that need it.
+- Joining conversion continues to require an explicit unique employee code.
+- Internal Employee record IDs/naming series remain framework-managed. They are
+  distinct from the manually assigned business employee code.
+- Existing employee codes and history are preserved.
+
+6. Validation performed
+-12 dependency-isolated Python unit tests passed: normalization, Annual CTC
+  preservation, partial history, identity/phone validation, required PAN/Aadhaar,
+  manual/automatic codes, per-share PF cap and employer ESIC recovery behavior.
+-16 Node test entries passed, covering preview rendering, stale response handling,
+  escaped error/rule text, ESI links/rates, company scope, native salary setup,
+  joining CSRF/conversion and existing employee identity UI behavior.
+-10 headless Chromium candidate recovery/form scenarios passed against mocked
+  candidate endpoints, including alternate phone, mandatory PAN/Aadhaar, expiry,
+  offline/timeout recovery, CSRF retry and interrupted submission reconciliation.
+- Python syntax, JSON field-order consistency and git diff whitespace checks pass.
+- Added a Frappe salary-preview regression for both31000 PF modes. Database-backed
+  Frappe integration was NOT run: this Windows Python environment lacks Frappe.
+  Existing integration fixtures were updated with required identity numbers.
+
+7. Rollout and remaining live checks
+Deploy matching Python/JavaScript and run normal site migrate, asset build/cache
+refresh and web/worker restart. Migration installs the dedicated preview fields
+and Company employee-code option. Review the default Manual policy before rollout.
+Configure approved current-date earning/PF/ESIC rules and applicability on a test
+employee. The linked historical template currently lacks configurable PF policies;
+the API correctly rejects Approved company rules until they exist.
+Verify new unsaved preview == saved preview == generated disposable payslip;
+test both PF cost modes, independent caps, ESI applicability/rates, and a genuine
+candidate Save/Continue/submit through OTP. No live deployment sign-off is claimed.
+
+Primary changed sources
+services/salary_inputs.py, services/salary_preview.py,
+services/transaction_rules/salary_structure_assignment.py, services/company_pf.py,
+public/js/native_salary_structure_assignment_form.js,
+setup/contracts/salary_structure_assignment.json,
+sr_hrms/doctype/company_payroll_settings/company_payroll_settings.js,
+services/joining.py, services/joining_schema.py, services/joining_employee.py,
+public/js/joining_portal.js, services/employee_codes.py,
+services/employee_login.py, api/user_employee_sync.py,
+services/native_employee_controller.py, services/native_employee_rules.py,
+public/js/native_employee_form.js, setup/contracts/company.json.
+
+Latest extension files: services/esi_cost_sharing.py, services/employer_cost_recovery.py,
+services/pf_cost_sharing.py, services/payroll.py, setup/native_transaction_schema.py.
+Metadata defaults require bench migrate; no live assignment was changed.
+
+Release snapshot verification: 12 Python tests, 6 Node test files and 10 mocked
+Chrome joining scenarios passed against an isolated export of the staged index.

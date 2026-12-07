@@ -31,7 +31,8 @@
   "holiday_work_section",
   "holiday_work_benefit",
   "weekly_off_work_benefit",
-  "off_day_work_benefit"
+  "off_day_work_benefit",
+  "custom_sr_employee_code_mode"
  ],
  "fields": [
   {
@@ -208,6 +209,14 @@
    "default": "Comp-off leave",
    "reqd": 1,
    "description": "One company rule for all holiday and weekly-off work. Comp-off expires 3 calendar months after the work date; earliest expiry is used first. Double pay adds one daily wage to normal salary. Existing approved benefits remain unchanged."
+  },
+  {
+   "fieldname": "custom_sr_employee_code_mode",
+   "fieldtype": "Select",
+   "label": "Employee code assignment",
+   "options": "Manual\nAutomatic",
+   "default": "Manual",
+   "description": "Manual leaves newly synced profiles without a business code until HR assigns it. Existing codes and internal document IDs are preserved."
   }
  ],
  "links": [],

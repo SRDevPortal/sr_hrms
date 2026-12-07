@@ -73,11 +73,11 @@ def validate_assignment(a, create_component=True):
         a.pf_cost_component = ensure_cost_component(a.company)
 
 
-def ensure_cost_component(company):
+def ensure_cost_component(company, kind="PF"):
     from sr_hrms.services import employee_gateway as g
     from sr_hrms.services.payroll import require_company_payroll_manager
     require_company_payroll_manager(company)
-    label = 'Employer PF cost recovery'
+    label = f'Employer {kind} cost recovery'
     names = g.get_all('Salary Component', filters={'company': company, 'component_name': label}, pluck='name')
     if names:
         component = g.get_doc('Salary Component', names[0])
@@ -86,9 +86,9 @@ def ensure_cost_component(company):
         return component.name
     # Account mapping is deliberately left to payroll/accounts, never guessed.
     component = g.get_doc(dict(doctype='Salary Component', company=company, component_name=label,
-        type='Deduction', payroll_category='Employee Deduction', abbr='PFC' + hashlib.sha256(company.encode()).hexdigest()[:6],
+        type='Deduction', payroll_category='Employee Deduction', abbr=kind + 'C' + hashlib.sha256(company.encode()).hexdigest()[:6],
         affects_net_pay=1, affects_gross=0, affects_ctc=0, is_taxable=0, is_statutory=0,
-        depends_on_payment_days=0, description='Employer PF cost borne within the employee agreed salary; separate from statutory employee PF.'))
+        depends_on_payment_days=0, description=f'Employer {kind} cost borne within agreed salary; separate from statutory employee contribution.'))
     component.insert()
     return component.name
 

@@ -49,10 +49,10 @@ def provision_user_employee(user, method=None):
         employee.user_id = user.name
         employee.save(ignore_permissions=True)
         return employee.name
-    from frappe.model.naming import make_autoname
+    from sr_hrms.services.employee_codes import code_for_new_profile
     employee = employee_gateway.get_doc({
         'doctype': 'Employee HRO', 'company': configured,
-        'employee_code': make_autoname('AUTO-EMP-.#####'),
+        'employee_code': code_for_new_profile(configured, 'AUTO-EMP-'),
         'status': 'Pending Onboarding', 'first_name': user.first_name,
         'last_name': user.last_name or '', 'login_email': user.name,
         'user_id': user.name,

@@ -46,8 +46,11 @@ def assignment_breakdown(values):
         'pf_override_rate', 'pf_override_wage_limit', 'rule_overrides', 'tds_override_method', 'tds_override_amount',
         'manage_payroll_profile', 'payroll_esi_applicable', 'payroll_tds_applicable', 'payroll_tds_monthly_amount')
     a = frappe._dict({key: values.get(key) for key in fields})
+    from sr_hrms.services.salary_inputs import normalize_monthly_salary
+    normalize_monthly_salary(a)
     from sr_hrms.services.pf_cost_sharing import FIELDS, validate_inputs, recovery_amount
-    a.update({key: values.get(key) for key in FIELDS})
+    from sr_hrms.services.esi_cost_sharing import FIELDS as ESI_FIELDS, validate_assignment as validate_esi
+    a.update({key: values.get(key) for key in FIELDS + ESI_FIELDS})
     validate_inputs(a)
     person = g.get_doc('Employee HRO', a.employee)
     require_company_payroll_manager(person.company)
@@ -57,6 +60,7 @@ def assignment_breakdown(values):
         frappe.throw('Salary structure belongs to another company.', frappe.PermissionError)
     from sr_hrms.services.pf_cost_sharing import validate_assignment
     validate_assignment(a, create_component=False)
+    validate_esi(a, create_component=False)
     a.rule_overrides = [frappe._dict(r) for r in a.rule_overrides or []]
     day = getdate(a.from_date)
     days = calendar.monthrange(day.year, day.month)[1]
@@ -88,7 +92,7 @@ def assignment_breakdown(values):
     employer_pf = 0
     rule_recovery = 0
     recovery_lines = []
-    from sr_hrms.services.company_pf import is_hra
+    from sr_hrms.services.company_pf import is_hra, contribution_cap
     for table in ('earnings', 'deductions'):
         for row in ordered_rule_rows(structure.get(table), a.company, day):
             component = g.get_doc('Salary Component', row.salary_component)
@@ -138,6 +142,10 @@ def assignment_breakdown(values):
             if rule and rule.affects_taxable_income: context.taxable_income += amount
             lines.append(dict(label=component.salary_component or component.component_name or component.name,
                 category=category, calculation=expression, detail=detail,
+                rule=rule.name if rule else None,
+                pf_wages=(result.pf_wages if rule and not (variable or unsupported)
+                          and rule.template_code in ('EPF_EMPLOYEE', 'EPF_EMPLOYER') else None),
+                pf_cap=(contribution_cap(rule) if rule and rule.get('pf_configurable_policy') else None),
                 amount=None if variable or unsupported else flt(amount, 2)))
     recovery = recovery_amount(a, employer_pf)
     if recovery:

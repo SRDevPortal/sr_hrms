@@ -34,8 +34,8 @@ def validate_employee(doc, contract, old=None):
         missing = [key for key in required if not get(key)]
         if missing:
             frappe.throw("Complete employee details before activation: " + ", ".join(missing), frappe.MandatoryError)
-    if not re.fullmatch(r"[A-Z0-9][A-Z0-9_/-]{0,29}", doc.employee_number or ""):
-        frappe.throw("Employee code must contain 1–30 letters, digits, hyphens, underscores or slashes.")
+    from sr_hrms.services.employee_codes import validate_business_code
+    validate_business_code(doc.employee_number or '', get('status') == 'Pending Onboarding')
     for key in ("department", "designation", "employment_type", "employee_grade", "work_location"):
         if not get(key):
             continue

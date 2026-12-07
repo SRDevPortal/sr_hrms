@@ -20,16 +20,12 @@ class Rules(Document):
     def before_validate(self):
         set_employee_details(self)
         require_company_payroll_manager(self.company)
-        self.salary_basis = self.salary_basis or "Monthly Gross"
+        from sr_hrms.services.salary_inputs import normalize_monthly_salary
+        normalize_monthly_salary(self)
         if self.salary_basis == "Annual CTC":
             if (self.annual_ctc or 0) > 0:
                 from sr_hrms.services.payroll_ctc import resolve_monthly_gross
                 self.monthly_gross = resolve_monthly_gross(self, self.from_date)
-        elif (self.monthly_gross or 0) <= 0 and (self.base_salary or 0) > 0:
-            self.monthly_gross = self.base_salary
-            self.annual_ctc = self.monthly_gross * 12
-        elif (self.monthly_gross or 0) > 0:
-            self.annual_ctc = self.monthly_gross * 12
         self.base_salary = self.monthly_gross
 
     def on_update(self):
@@ -62,6 +58,8 @@ class Rules(Document):
         self._validate_statutory_overrides()
         from sr_hrms.services.pf_cost_sharing import validate_assignment
         validate_assignment(self)
+        from sr_hrms.services.esi_cost_sharing import validate_assignment as validate_esi
+        validate_esi(self)
         if (
             self.status in {"Draft", "Pending Approval", "Approved", "Rejected", "Retired"}
             and not (self.change_reason or "").strip()
@@ -115,7 +113,8 @@ class Rules(Document):
             }):
                 frappe.throw(_('Salary slips extend beyond this end date. Keep their salary coverage.'))
             from sr_hrms.services.pf_cost_sharing import FIELDS
-            fields = FIELDS + ('salary_structure', 'salary_basis', 'annual_ctc', 'monthly_gross',
+            from sr_hrms.services.esi_cost_sharing import FIELDS as ESI_FIELDS
+            fields = FIELDS + ESI_FIELDS + ('salary_structure', 'salary_basis', 'annual_ctc', 'monthly_gross',
                       'monthly_basic_pay', 'from_date', 'pf_override_method', 'pf_override_amount',
                       'pf_override_rate', 'pf_override_wage_limit', 'tds_override_method',
                       'tds_override_amount', 'rule_overrides')

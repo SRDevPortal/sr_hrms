@@ -28,6 +28,14 @@ frappe.ui.form.on('Company Payroll Settings', {
             frappe.route_options = {company: frm.doc.company, pf_configurable_policy: 1};
             frappe.set_route('List', 'Payroll Rule');
         }, __('PF Configuration'));
+        frm.add_custom_button(__('View ESIC Policies'), () => {
+            frappe.route_options = {company: frm.doc.company, template_code: ['in', ['ESI_EMPLOYEE', 'ESI_EMPLOYER']]};
+            frappe.set_route('List', 'Payroll Rule');
+        }, __('ESIC Configuration'));
+        frm.add_custom_button(__('View Salary Templates'), () => {
+            frappe.route_options = {company: frm.doc.company};
+            frappe.set_route('List', 'Salary Structure');
+        });
         for (const side of ['Employee','Employer']) {
             frm.add_custom_button(__('Create {0} PF Policy', [side]), () => frappe.new_doc('Payroll Rule', {
                 company: frm.doc.company, template_code: side === 'Employee' ? 'EPF_EMPLOYEE' : 'EPF_EMPLOYER',

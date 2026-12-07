@@ -151,7 +151,8 @@ frappe.ui.form.on("Employee", {
     for (const key of ["naming_series", "gender"]) frm.set_df_property(key, "hidden", 1);
     frm.set_df_property("custom_sr_original_joining_date", "hidden", 1);
     frm.set_df_property("date_of_joining", "label", __("Joining Date"));
-    frm.set_df_property("employee_number", "read_only", !frm.is_new());
+    frm.set_df_property("employee_number", "read_only", !frm.is_new() && !!frm.doc.employee_number);
+    frm.set_df_property("employee_number", "description", 'Company Employee Code is assigned manually unless automatic codes are enabled in Company settings. Required before activation.');
     frm.set_df_property("custom_sr_login_email", "read_only", !!frm.doc.user_id);
     frm.set_df_property("custom_sr_login_email", "reqd", frm.is_new());
     frm.trigger("custom_sr_status");
@@ -159,7 +160,7 @@ frappe.ui.form.on("Employee", {
   custom_sr_status(frm) {
     if (!has_hr_profile_layout(frm)) return;
     const pending = frm.doc.custom_sr_status === "Pending Onboarding";
-    for (const field of ["date_of_birth", "date_of_joining", "gender"]) {
+    for (const field of ["date_of_birth", "date_of_joining", "gender", "employee_number"]) {
       frm.set_df_property(field, "reqd", !pending);
     }
     frm.dashboard.clear_headline();

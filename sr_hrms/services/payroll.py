@@ -431,6 +431,9 @@ def calculate_salary_slip(doc):
     pf_choices = {pf_choice(segment.assignment) for segment in assignment_segments}
     from sr_hrms.services.pf_cost_sharing import enabled as explicit_pf_shares, BOTH
     all_explicit_pf_shares = all(explicit_pf_shares(s.assignment) for s in assignment_segments)
+    esi_choices = {(s.assignment.get('esi_cost_mode') or 'Use existing setup', s.assignment.get('esi_cost_component')) for s in assignment_segments}
+    if len(esi_choices) != 1:
+        frappe.throw(_('ESIC cost sharing changed within this payroll period. Start the change at the next payroll period.'))
     if len(structures) != 1 or (len(pf_choices) != 1 and not all_explicit_pf_shares):
         return calculate_structure_segments(doc, assignment_segments)
     structure = employee_gateway.get_doc("Salary Structure", assignment.salary_structure)

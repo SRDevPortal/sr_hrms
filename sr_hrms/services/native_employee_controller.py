@@ -34,8 +34,12 @@ class NativeEmployee(EmployeeMaster):
         if old and old.company != company:
             frappe.throw("Employee is outside the configured company.", frappe.PermissionError)
         self.employee_number = (self.employee_number or "").strip().upper()
-        if old and old.employee_number != self.employee_number:
-            frappe.throw("Employee code cannot be changed after creation.")
+        from sr_hrms.services.employee_codes import validate_business_code
+        validate_business_code(self.employee_number, self.custom_sr_status == 'Pending Onboarding',
+                               old.employee_number if old else None)
+        if old and not old.employee_number and self.employee_number:
+            from sr_hrms.services.attendance.rules import require_company_hr_manager
+            require_company_hr_manager(company)
         if self.custom_sr_status not in STATUSES:
             frappe.throw("Select a valid employee status.")
         self.status = STATUSES[self.custom_sr_status]
@@ -45,7 +49,7 @@ class NativeEmployee(EmployeeMaster):
         self.gender = gender or None
         self.relieving_date = self.get("custom_sr_last_working_date")
         frappe.get_doc("Company", company, for_update=True)
-        if frappe.db.exists("Employee", {"company": company,
+        if self.employee_number and frappe.db.exists("Employee", {"company": company,
                 "employee_number": self.employee_number, "name": ["!=", self.name or ""]}):
             frappe.throw("Employee code already exists in this company.")
         from sr_hrms.services.native_employee import get_contract, _provision_login
@@ -64,7 +68,7 @@ class NativeEmployee(EmployeeMaster):
         if self.get("custom_sr_status") == "Pending Onboarding" and self.status == "Inactive":
             # Only deferred onboarding details are exempt. Identity, company,
             # naming and child-table mandatory checks remain enforced.
-            deferred = {"date_of_birth", "date_of_joining", "gender"}
+            deferred = {"date_of_birth", "date_of_joining", "gender", "employee_number"}
             return [item for item in missing if item[0] not in deferred]
         return missing
 

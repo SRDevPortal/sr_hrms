@@ -20,10 +20,15 @@
   "to_date",
   "currency",
   "status",
+  "salary_breakdown_section",
+  "salary_breakdown",
+  "statutory_configuration",
   "payroll_setup_section",
   "manage_payroll_profile",
   "payroll_payment_mode",
   "pf_section",
+  "esi_cost_mode",
+  "esi_cost_component",
   "pf_cost_mode",
   "pf_share_method",
   "pf_share_base",
@@ -478,6 +483,37 @@
    "read_only": 1,
    "description": "Created for this company on save. Map its accounting account before posting payroll.",
    "depends_on": "eval:doc.pf_cost_mode=='Both shares from salary' && doc.pf_cost_component"
+  },
+  {
+   "fieldname": "salary_breakdown_section",
+   "fieldtype": "Section Break",
+   "label": "Salary distribution and take-home"
+  },
+  {
+   "fieldname": "salary_breakdown",
+   "fieldtype": "HTML",
+   "label": "Salary breakdown"
+  },
+  {
+   "fieldname": "statutory_configuration",
+   "fieldtype": "HTML",
+   "label": "PF and ESIC configuration"
+  },
+  {
+   "fieldname": "esi_cost_mode",
+   "label": "ESIC cost sharing",
+   "fieldtype": "Select",
+   "options": "Use existing setup\nBoth shares from salary\nEmployer share paid extra",
+   "default": "Use existing setup",
+   "description": "Rates and eligibility use approved ESIC rules. Select whether employer cost is included in the agreed salary or paid extra."
+  },
+  {
+   "fieldname": "esi_cost_component",
+   "label": "Employer ESIC cost component",
+   "fieldtype": "Link",
+   "options": "Salary Component",
+   "hidden": 1,
+   "read_only": 1
   }
  ],
  "links": [],

@@ -35,6 +35,21 @@ class SalaryPreviewTest(unittest.TestCase):
         self.assertEqual(data['totals'], dict(gross=27000, deductions=2430, employer=2430, additions=0, recovery=0, net=24570, ctc=29430))
         self.assertTrue(data['notices'])
 
+    def test_unsaved_ctc_based_earnings_and_both_pf_cost_modes(self):
+        self.structure.earnings[0].formula = 'annual_ctc / 24'
+        self.structure.earnings[1].formula = 'annual_ctc / 48'
+        self.structure.earnings[2].formula = 'monthly_gross - basic - hra'
+        for rule in self.rules.values():
+            rule.update(pf_wage_base='basic + other', calculation_base='basic + other',
+                        pf_cap_mode='Maximum monthly contribution', maximum_amount=3000)
+        for mode, net, ctc in [('Both shares from salary', 25420, 31000),
+                               ('Employer share paid extra', 28210, 33790)]:
+            with patch('sr_hrms.services.payroll_rules.approved_rule', side_effect=lambda company,name,day:self.rules[name]):
+                data = preview.assignment_breakdown(dict(self.values, monthly_gross=31000,
+                    annual_ctc=0, pf_cost_mode=mode, pf_share_method='Approved company rules'))
+            self.assertEqual([line['amount'] for line in data['lines'][:3]], [15500, 7750, 7750])
+            self.assertEqual((data['totals']['net'], data['totals']['ctc']), (net, ctc))
+
     def test_approved_company_caps_preview_and_recovery(self):
         # Unequal HRA/Other makes an accidental Basic+HRA substitution visible.
         self.structure.earnings[1].formula='base_salary * .1'

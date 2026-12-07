@@ -10,7 +10,7 @@ BOTH = 'Both shares from salary'
 EXTRA = 'Employer share paid extra'
 COMPANY_RULES = 'Approved company rules'
 FIELDS = ('pf_cost_mode', 'pf_share_method', 'pf_share_base', 'pf_share_rate',
-          'pf_share_fixed_total', 'pf_share_wage_limit', 'pf_cost_component')
+          'pf_share_fixed_total', 'pf_share_wage_limit', 'pf_cost_component', 'pf_other_allowance_component')
 
 
 def enabled(assignment):
@@ -33,7 +33,7 @@ def validate_inputs(a):
         if not math.isfinite(flt(a.get(key))) or flt(a.get(key)) < 0:
             frappe.throw('PF rates, amounts and wage limits must be finite and non-negative.')
     if a.pf_share_method == 'Percentage':
-        if a.get('pf_share_base') not in ('Basic + HRA', 'Basic', 'Monthly Gross'):
+        if a.get('pf_share_base') not in ('Basic + HRA', 'Basic + Other Allowance', 'Basic', 'Monthly Gross'):
             frappe.throw('Select the PF wage base.')
         if not 0 < flt(a.get('pf_share_rate')) <= 100:
             frappe.throw('PF rate per share must be greater than zero and at most 100%.')
@@ -50,9 +50,11 @@ def validate_assignment(a, create_component=True):
     structure = g.get_doc('Salary Structure', a.salary_structure)
     if structure.company != a.company:
         frappe.throw('Salary structure belongs to another company.', frappe.PermissionError)
-    if a.pf_share_method == 'Percentage' and a.pf_share_base in ('Basic', 'Basic + HRA'):
+    if a.pf_share_method == 'Percentage' and a.pf_share_base in ('Basic', 'Basic + HRA', 'Basic + Other Allowance'):
         if not any(g.get_doc('Salary Component', r.salary_component).is_basic for r in structure.earnings):
             frappe.throw('Mark the Basic salary component as Basic before using this PF wage base.')
+    if a.pf_share_method == 'Percentage' and a.pf_share_base == 'Basic + Other Allowance':
+        other_allowance_key(a, structure)
     codes = []
     pf_components = set()
     for row in list(structure.earnings) + list(structure.deductions):
@@ -71,6 +73,23 @@ def validate_assignment(a, create_component=True):
         frappe.throw('Remove custom PF rule overrides before selecting explicit PF shares.')
     if a.pf_cost_mode == BOTH and create_component:
         a.pf_cost_component = ensure_cost_component(a.company)
+
+
+def other_allowance_key(a, structure=None):
+    """Use the selected earning, never gross-minus-HRA or a guessed abbreviation."""
+    from sr_hrms.services import employee_gateway as g
+    from sr_hrms.services.company_pf import is_hra
+    name = a.get('pf_other_allowance_component')
+    if not name:
+        frappe.throw('Select the Other Allowance salary component for this PF wage base.')
+    component = g.get_doc('Salary Component', name)
+    if (component.company != a.company or component.type != 'Earning'
+            or component.disabled or component.is_basic or is_hra(component)
+            or not component.abbr or component.abbr.lower() == 'basic'):
+        frappe.throw('Select an active Other Allowance earning from the same company, with its own abbreviation; Basic and HRA cannot be selected.')
+    if structure is not None and not any(row.salary_component == name for row in structure.earnings):
+        frappe.throw('The selected Other Allowance must be present in this salary structure earnings.')
+    return component.abbr.lower()
 
 
 def ensure_cost_component(company, kind="PF"):
@@ -113,6 +132,11 @@ def share_result(rule, context, a, settings):
     else:
         wages = (flt(context.basic) + flt(context.hra) if a.pf_share_base == 'Basic + HRA' else
                  flt(context.basic) if a.pf_share_base == 'Basic' else flt(context.monthly_gross))
+        if a.pf_share_base == 'Basic + Other Allowance':
+            key = other_allowance_key(a)
+            if key not in context:
+                frappe.throw('Calculate the selected Other Allowance earning before PF.')
+            wages = flt(context.basic) + flt(context[key])
         cap = flt(a.get('pf_share_wage_limit'))
         if cap: wages = min(wages, cap)
         monthly = round_amount(wages * flt(a.pf_share_rate) / 100, rule.rounding_method, settings)

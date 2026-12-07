@@ -178,5 +178,52 @@ class JoiningSalaryUnitTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             recovery.line(self.esi_rule(),650,Values(name='A',esi_cost_mode='Both shares from salary'))
 
+    def test_basic_plus_selected_other_allowance_pf_shares_and_ceiling(self):
+        pf = self.load('services/pf_cost_sharing.py')
+        rules = types.ModuleType('sr_hrms.services.payroll_rules')
+        rules.round_amount = lambda value, *args: round(value, 2)
+        rules._result = lambda rule, monthly, amount, explanation, *args: Values(
+            monthly_amount=monthly, amount=amount, explanation=explanation, snapshot='{}')
+        a = Values(company='C', salary_basis='Monthly Gross', pf_cost_mode=pf.BOTH,
+            pf_share_method='Percentage', pf_share_base='Basic + Other Allowance',
+            pf_share_rate=12, pf_other_allowance_component='Other')
+        context = Values(basic=15500, hra=5000, allowance=7750, monthly_gross=40000,
+                         salary_proration_factor=1)
+        with patch.dict(sys.modules, {'sr_hrms.services.payroll_rules':rules}), patch.object(pf, 'other_allowance_key', return_value='allowance'):
+            for mode in (pf.BOTH, pf.EXTRA):
+                a.pf_cost_mode = mode
+                for code in ('EPF_EMPLOYEE', 'EPF_EMPLOYER'):
+                    rule = Values(template_code=code)
+                    result = pf.share_result(rule, context, a, {})
+                    self.assertEqual((result.amount, result.pf_wages), (2790,23250))
+                    a.pf_share_wage_limit=15000
+                    context.salary_proration_factor=.5
+                    result=pf.share_result(rule,context,a,{})
+                    self.assertEqual((result.amount,result.pf_wages),(900,7500))
+                    a.pf_share_wage_limit=0
+                    context.salary_proration_factor=1
+            del context['allowance']
+            with self.assertRaisesRegex(ValueError,'before PF'):
+                pf.share_result(rule,context,a,{})
+
+    def test_pf_other_allowance_selection_rejects_wrong_components(self):
+        pf=self.load('services/pf_cost_sharing.py')
+        service=types.ModuleType('sr_hrms.services')
+        component=Values(company='C',type='Earning',abbr='BHOA',disabled=0,is_basic=0)
+        service.employee_gateway=Values(get_doc=lambda *args:component)
+        company_pf=types.ModuleType('sr_hrms.services.company_pf')
+        company_pf.is_hra=lambda c: c.abbr=='HRA'
+        a=Values(company='C',pf_other_allowance_component='Other')
+        structure=Values(earnings=[Values(salary_component='Other')])
+        with patch.dict(sys.modules,{'sr_hrms.services':service,'sr_hrms.services.company_pf':company_pf}):
+            self.assertEqual(pf.other_allowance_key(a,structure),'bhoa')
+            for key,value in [('company','Wrong'),('type','Deduction'),('disabled',1),('is_basic',1),('abbr','HRA'),('abbr','')]:
+                old=component[key];component[key]=value
+                with self.assertRaises(ValueError):pf.other_allowance_key(a,structure)
+                component[key]=old
+            with self.assertRaises(ValueError):pf.other_allowance_key(a,Values(earnings=[]))
+            a.pf_other_allowance_component=''
+            with self.assertRaises(ValueError):pf.other_allowance_key(a,structure)
+
 
 if __name__ == '__main__': unittest.main()

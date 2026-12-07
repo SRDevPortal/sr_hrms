@@ -32,6 +32,7 @@
   "pf_cost_mode",
   "pf_share_method",
   "pf_share_base",
+  "pf_other_allowance_component",
   "pf_share_rate",
   "pf_share_wage_limit",
   "pf_share_fixed_total",
@@ -447,7 +448,7 @@
    "fieldname": "pf_share_base",
    "fieldtype": "Select",
    "label": "PF wage base",
-   "options": "Basic + HRA\nBasic\nMonthly Gross",
+   "options": "Basic + Other Allowance\nBasic + HRA\nBasic\nMonthly Gross",
    "default": "Basic + HRA",
    "depends_on": "eval:['Both shares from salary','Employer share paid extra'].includes(doc.pf_cost_mode) && doc.pf_share_method=='Percentage'"
   },
@@ -514,6 +515,15 @@
    "options": "Salary Component",
    "hidden": 1,
    "read_only": 1
+  },
+  {
+   "fieldname": "pf_other_allowance_component",
+   "label": "Other Allowance for PF",
+   "fieldtype": "Link",
+   "options": "Salary Component",
+   "depends_on": "eval:['Both shares from salary','Employer share paid extra'].includes(doc.pf_cost_mode) && doc.pf_share_method=='Percentage' && doc.pf_share_base=='Basic + Other Allowance'",
+   "mandatory_depends_on": "eval:['Both shares from salary','Employer share paid extra'].includes(doc.pf_cost_mode) && doc.pf_share_method=='Percentage' && doc.pf_share_base=='Basic + Other Allowance'",
+   "description": "Select the Other Allowance earning in this salary template. PF uses Basic plus this component only; HRA is excluded."
   }
  ],
  "links": [],

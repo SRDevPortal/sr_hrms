@@ -72,7 +72,9 @@ PF limits:
 - The monthly contribution cap is applied before attendance proration.
 - Legacy Percentage's Wage Limit is a WAGE ceiling, not this contribution cap.
   Legacy Percentage/Fixed total overrides bypass the approved-rule cap path.
-  Select Approved company rules for the requested Basic+Other/configurable caps.
+  Basic + Other Allowance is now also available in direct Percentage mode.
+  Select its Other Allowance earning explicitly; HRA is excluded. Wage Limit
+  remains a wage ceiling. Use Approved company rules for per-share contribution caps.
 - A min() inside a custom formula still limits it even if the separate cap is off.
 
 ESIC:
@@ -173,3 +175,8 @@ Metadata defaults require bench migrate; no live assignment was changed.
 
 Release snapshot verification: 12 Python tests, 6 Node test files and 10 mocked
 Chrome joining scenarios passed against an isolated export of the staged index.
+
+Follow-up correction (prepared for dev/develop release; deployment pending):
+Added direct Basic + Other
+Allowance option, explicit earning selection, and both-share wage-ceiling/proration
+checks. 14 dependency-isolated Python tests and 2 Node test files passed.

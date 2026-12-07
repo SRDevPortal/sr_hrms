@@ -127,7 +127,7 @@ async function render_full_salary_breakdown(frm) {
     }
 }
 const salary_preview_events = {};
-for (const name of ['esi_cost_mode','pf_cost_mode','pf_share_method','pf_share_base','pf_share_rate','pf_share_fixed_total','pf_share_wage_limit']) {
+for (const name of ['esi_cost_mode','pf_cost_mode','pf_share_method','pf_share_base','pf_other_allowance_component','pf_share_rate','pf_share_fixed_total','pf_share_wage_limit']) {
     salary_preview_events[name] = async frm => {
         if (name === 'pf_share_method' && !frm._applying_pf_company_default) frm._pf_company_default_checked = true;
         if (name === 'pf_cost_mode' && ['Both shares from salary','Employer share paid extra'].includes(frm.doc.pf_cost_mode)) await frm.set_value('pf_override_method','Company Rule');
@@ -208,7 +208,7 @@ async function render_company_pf_summary(frm) {
     if (!field) return;
     const {employee, salary_structure, from_date, pf_override_method} = frm.doc;
     const key = JSON.stringify([employee, salary_structure, from_date, pf_override_method,
-        frm.doc.esi_cost_mode, frm.doc.pf_override_rate, frm.doc.pf_override_amount, frm.doc.pf_override_wage_limit, frm.doc.manage_payroll_profile, frm.doc.pf_cost_mode, frm.doc.pf_share_method, frm.doc.pf_share_base, frm.doc.pf_share_rate, frm.doc.pf_share_fixed_total, frm.doc.pf_share_wage_limit]);
+        frm.doc.esi_cost_mode, frm.doc.pf_override_rate, frm.doc.pf_override_amount, frm.doc.pf_override_wage_limit, frm.doc.manage_payroll_profile, frm.doc.pf_cost_mode, frm.doc.pf_share_method, frm.doc.pf_share_base, frm.doc.pf_other_allowance_component, frm.doc.pf_share_rate, frm.doc.pf_share_fixed_total, frm.doc.pf_share_wage_limit]);
     frm._company_pf_preview_key = key;
     if (!employee || !salary_structure || !from_date) { field.$wrapper.empty(); frm.fields_dict?.statutory_configuration?.$wrapper?.html('<p>Select employee, salary template and start date to inspect PF and ESIC configuration.</p>'); return; }
     try {

@@ -434,7 +434,7 @@
    "fieldname": "pf_share_method",
    "fieldtype": "Select",
    "label": "PF calculation for both shares",
-   "options": "Percentage\nFixed total amount",
+   "options": "Approved company rules\nPercentage\nFixed total amount",
    "default": "Percentage",
    "depends_on": "eval:['Both shares from salary','Employer share paid extra'].includes(doc.pf_cost_mode)"
   },

@@ -29,6 +29,7 @@
   "financial_year_start_month",
   "tax_projection_mode",
   "legacy_employer_pf_policy",
+  "pf_cost_sharing_default",
   "remarks"
  ],
  "fields": [
@@ -195,6 +196,14 @@
    "label": "Legacy Employer PF",
    "options": "Employee Profile\nExplicit Rules Only",
    "default": "Employee Profile"
+  },
+  {
+   "fieldname": "pf_cost_sharing_default",
+   "fieldtype": "Select",
+   "label": "PF cost-sharing calculation default",
+   "options": "Use existing setup\nApproved company rules",
+   "default": "Use existing setup",
+   "description": "Opt in for this company only. New salary assignments use approved employee/employer PF policies when both are available. Saved assignments and other companies are unchanged."
   }
  ],
  "links": [],

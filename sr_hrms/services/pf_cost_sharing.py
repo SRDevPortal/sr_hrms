@@ -8,6 +8,7 @@ from frappe.utils import flt
 LEGACY = 'Use existing setup'
 BOTH = 'Both shares from salary'
 EXTRA = 'Employer share paid extra'
+COMPANY_RULES = 'Approved company rules'
 FIELDS = ('pf_cost_mode', 'pf_share_method', 'pf_share_base', 'pf_share_rate',
           'pf_share_fixed_total', 'pf_share_wage_limit', 'pf_cost_component')
 
@@ -26,8 +27,8 @@ def validate_inputs(a):
         frappe.throw('Use Monthly Gross for the explicit PF cost options. Enter the monthly amount before PF; do not also use Annual CTC.')
     if a.get('pf_override_method') not in (None, '', 'Company Rule'):
         frappe.throw('Turn off the previous employee PF override before using the PF cost options.')
-    if a.get('pf_share_method') not in ('Percentage', 'Fixed total amount'):
-        frappe.throw('Choose Percentage or Fixed total amount for PF.')
+    if a.get('pf_share_method') not in ('Percentage', 'Fixed total amount', COMPANY_RULES):
+        frappe.throw('Choose Approved company rules, Percentage or Fixed total amount for PF.')
     for key in ('pf_share_rate', 'pf_share_fixed_total', 'pf_share_wage_limit'):
         if not math.isfinite(flt(a.get(key))) or flt(a.get(key)) < 0:
             frappe.throw('PF rates, amounts and wage limits must be finite and non-negative.')
@@ -36,7 +37,7 @@ def validate_inputs(a):
             frappe.throw('Select the PF wage base.')
         if not 0 < flt(a.get('pf_share_rate')) <= 100:
             frappe.throw('PF rate per share must be greater than zero and at most 100%.')
-    elif flt(a.get('pf_share_fixed_total')) <= 0:
+    elif a.pf_share_method == 'Fixed total amount' and flt(a.get('pf_share_fixed_total')) <= 0:
         frappe.throw('Enter a positive total monthly PF amount, including both shares.')
 
 
@@ -60,6 +61,8 @@ def validate_assignment(a, create_component=True):
             if rule.template_code in ('EPF_EMPLOYEE', 'EPF_EMPLOYER', 'EPS_EMPLOYER', 'EDLI_EMPLOYER'):
                 codes.append(rule.template_code)
                 pf_components.add(row.salary_component)
+                if a.pf_share_method == COMPANY_RULES and not rule.get('pf_configurable_policy'):
+                    frappe.throw('Approve a configurable company PF policy for both shares first.')
                 if rule.proration_method != 'Attendance':
                     frappe.throw('Explicit PF shares require attendance-prorated PF rules.')
     if sorted(codes) != ['EPF_EMPLOYEE', 'EPF_EMPLOYER']:
@@ -94,6 +97,12 @@ def share_result(rule, context, a, settings):
     if not enabled(a) or rule.template_code not in ('EPF_EMPLOYEE', 'EPF_EMPLOYER'):
         return None
     validate_inputs(a)
+    if a.pf_share_method == COMPANY_RULES:
+        if not rule.get('pf_configurable_policy'):
+            frappe.throw('Approve a configurable company PF policy for both shares first.')
+        # Continue through the existing effective-dated rule engine. Cost recovery
+        # remains controlled by pf_cost_mode, not by a second wage-base override.
+        return None
     from sr_hrms.services.payroll_rules import _result, round_amount
     wages = 0
     if a.pf_share_method == 'Fixed total amount':

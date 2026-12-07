@@ -18,7 +18,7 @@ buttons.get('Create Employer PF Policy')();
 assert.equal(newDoc.values.affects_net_pay,0);assert.equal(newDoc.values.affects_ctc,1);
 vm.runInNewContext(fs.readFileSync('public/js/native_salary_structure_assignment_form.js','utf8'),context);
 (async()=>{
- const frm={doc:{employee:'E1',salary_structure:'S1',from_date:'2026-11-01',pf_override_method:'Company Rule'},fields_dict:{company_pf_summary:{$wrapper:{html:s=>html=s,empty:()=>html=''}}}};
+ const frm={is_new:()=>false,doc:{employee:'E1',salary_structure:'S1',from_date:'2026-11-01',pf_override_method:'Company Rule'},fields_dict:{company_pf_summary:{$wrapper:{html:s=>html=s,empty:()=>html=''}}}};
  await context.render_company_pf_summary(frm);
  assert.equal(request.args.employee,'E1');assert(html.includes('Configured Company PF Policy'));assert(html.includes('&lt;unsafe&gt;'));assert(!html.includes('<unsafe>'));
  frm.doc.employee=null;await context.render_company_pf_summary(frm);assert.equal(html,'');
@@ -32,6 +32,16 @@ vm.runInNewContext(fs.readFileSync('public/js/native_salary_structure_assignment
  assert(summary.includes('Basic x 8%'));assert(summary.includes('15000'));
  summary=context.salary_pf_summary_html(missing,{pf_override_method:'Fixed Employee Contribution',pf_override_amount:1800});
  assert(summary.includes('Fixed monthly amount: 1800'));
+ const configured={policies:[{side:'Employee',configured:true,base:'basic + other',rate:12,maximum:3000},{side:'Employer',configured:true,base:'basic + other',rate:12,maximum:3000}]};
+ for (const optIn of [false,true]) for (const saved of [false,true]) {
+   const f={...frm,doc:{...frm.doc,employee:'E1',pf_share_method:'Percentage'},is_new:()=>!saved,
+     set_value:async function(k,v){this.doc[k]=v;}};
+   context.frappe.call=async()=>({message:{...configured,pf_cost_sharing_default:optIn?'Approved company rules':'Use existing setup'}});
+   await context.render_company_pf_summary(f);
+   assert.equal(f.doc.pf_share_method,optIn&&!saved?'Approved company rules':'Percentage');
+ }
+ const approved=context.salary_pf_summary_html(configured,{pf_cost_mode:'Both shares from salary',pf_share_method:'Approved company rules'});
+ assert(approved.includes('basic + other'));assert(approved.includes('3000'));assert(!approved.includes('Basic + HRA'));
  let resolve;
  context.frappe.call=()=>new Promise(done=>resolve=done);
  frm.doc.employee='E1';const pending=context.render_company_pf_summary(frm);

@@ -1,0 +1,75 @@
+﻿SR HRMS navigation isolation fix — 2026-12-05
+
+Scope
+Fix forced redirects introduced by SR HRMS. Frappe, ERPNext and Frappe HRMS
+remain supported dependencies. No native app permissions are granted or removed.
+No live deployment or User/default-app changes were made.
+
+Changes
+- Native HRMS launcher no longer rewritten to /hro for HRO members.
+- Native HR workspace no longer redirected to SR HRMS.
+- Native Employee ListFactory no longer intercepted for Employee HRO users.
+  Own-profile links in SR self service remain, with server permissions intact.
+- When Frappe resolves another app's launcher to an SR-owned workspace because
+  no suitable workspace is available, return /apps instead. This prevents
+  capture without inventing an Agent URL or granting unauthorized ERP access.
+  Valid native HR, ERP, Agent and CRM destinations remain unchanged. This
+  protection no longer depends on identity_only_user_sync being enabled.
+- Only the owned HR Home HRO legacy alias continues redirecting to our home.
+- Fixed a test-only import-order leak: importing access.policies while company()
+  was mocked caused the mock to remain bound in later tests. Permission code
+  was not weakened to make the regression pass.
+
+Fresh site
+sr-routing-uat-20261205.localhost in the local integrated bench.
+Created an empty database and installed Frappe, ERPNext, HRMS and SR HRMS.
+Outgoing mail and scheduler are disabled on this disposable site.
+Environment recovery: fresh site inherited a stale relative Redis socket; only
+this site's configuration was pointed at the existing local TCP Redis services.
+The normal SR installer attempted GitHub name resolution despite dependencies
+already being installed; network was unavailable. The local installation harness
+resolved those two verified installed names locally, then ran full schema sync
+and install hooks. It did not skip schemas, hooks or dependency existence checks.
+
+Deployment
+Deploy matching backend and frontend code, migrate, build SR assets, clear cache,
+and restart web/workers through the existing DevOps process. Existing open tabs
+need a full reload to discard the previously loaded ListFactory monkey-patch.
+A backend-only deployment does not remove already-loaded JavaScript.
+
+Limits
+This is navigation isolation, not the full architecture extraction discussed in
+the prior audit. Shared company/email/scheduler concerns are separate work.
+Explicitly selected User default applications/workspaces are preserved. Lack of
+ERP/Agent permissions is not repaired by granting new roles: the app chooser is
+shown for an SR-owned fallback. Real Agent/CRM products are not installed on this
+new site; their URLs are covered by route tests, not their business workflows.
+Validation results are recorded in the accompanying outputs JSON/log files.
+
+Verified results
+- Existing configured site: 24/24 Python launcher and User-sync regressions pass.
+- Fresh site: 10/10 Python tests pass, including real User creation/saves,
+  Employee/HR/Admin role changes and removal, preservation of Sales User role,
+  enabled/user_type/default_app, and native/app-picker destinations.
+- Remaining temporary routing test Users: 0 (rolled back).
+- Frontend: 4 Node test files pass, including 80 role/company/route combinations
+  on initial load and repeated navigation, 32 native-list role/link combinations,
+  self-service own-profile links and legacy route compatibility.
+- Fresh-site WSGI HTTP: login, native frappe.apps.get_apps API (override path),
+  SR launcher API and /apps HTML page pass. This uses the real request stack;
+  it is not a visual browser or installed CRM/Agent business-flow test.
+- JavaScript bundle build, Python compilation and scoped diff whitespace checks
+  pass. No live deployment or GitLab push was performed.
+
+Evidence
+outputs/routing-existing-site-tests.json
+outputs/routing-fresh-site-results.json
+outputs/routing-http-results.json
+outputs/routing-fresh-install-sr-local.log
+outputs/routing-build/sr_hrms.bundle.js
+
+The initial combined regression failure was reproduced and isolated to a mock
+captured during access.policies import. The corrected combined suite passed
+24/24. The fresh installer emitted a setuptools deprecation warning; PowerShell
+reported stderr as NativeCommandError, but installation completed, and the
+installed-app set plus subsequent real-site tests independently verified it.

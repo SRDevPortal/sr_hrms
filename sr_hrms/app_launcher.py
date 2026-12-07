@@ -23,15 +23,22 @@ def company_title():
 
 
 def brand_apps(apps):
-    """Route both HR launchers into the custom workspace for its users."""
-    can_open_hrms = has_app_permission()
+    """Brand our launcher without taking over another application's entry."""
     result = []
     for app in apps:
         entry = dict(app)
         if entry.get("name") == "sr_hrms":
             entry.update(title=company_title(), route="/hro")
-        elif entry.get("name") == "hrms" and can_open_hrms:
-            entry["route"] = "/hro"
+        # Frappe can fall back to the first allowed workspace of another app.
+        # Only neutralise a route owned by SR HRMS; never grant ERP permissions
+        # or guess an Agent/CRM URL. Membership must never capture other apps.
+        if (entry.get("name") != "sr_hrms"
+                and str(entry.get("route", "")).startswith("/app/")):
+            from frappe.utils import slug
+            route = entry["route"].split("?", 1)[0].rstrip("/")
+            workspaces = frappe.get_all("Workspace", filters={"module": "SR HRMS"}, pluck="name")
+            if route in {"/app/" + slug(name.lower()) for name in workspaces}:
+                entry["route"] = "/apps"
         result.append(entry)
     return result
 

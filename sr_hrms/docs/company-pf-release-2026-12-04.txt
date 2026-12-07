@@ -1,0 +1,68 @@
+Company-specific PF configuration -- release handoff, 4 December 2026
+
+Scope
+Separate approved Employee PF and Employer PF rules configure wage expression,
+rate, calculation method and maximum monthly contribution. Salary assignments
+can select "Approved company rules" while independently choosing who bears
+the employer cost. Existing Percentage and Fixed total amount methods remain.
+
+Compatibility
+No data migration rewrites rules, assignments, profiles or historical slips.
+New cap mode defaults to Existing limit, preserving existing maximum_amount.
+Company Payroll Settings defaults to Use existing setup. Only explicitly opting
+a company into Approved company rules suggests that method on new assignments;
+saved assignments and explicit user choices are preserved. API clients must
+explicitly select the assignment method; the company field is a UI default.
+No global change replaces Basic + HRA on other companies' legacy calculations.
+
+Bharat configuration after deployment
+1. Back up database/assets; deploy backend and frontend from the same revision.
+2. Run normal site migrate (DocTypes and assignment contract fields), build
+   sr_hrms assets, restart web/workers and clear cache. Validate on staging first.
+3. Create effective-dated approved versions of each Bharat PF rule as required:
+   calculation Percentage; PF wage base and calculation base basic + bhao
+   (verify bhao is the linked Other Allowance abbreviation); rate 12;
+   cap mode Maximum monthly contribution; maximum_amount 3000 per rule.
+   Employee rule deducts net; employer rule adds CTC. Attendance proration.
+   Do not add an additional employer recovery rule when assignment cost sharing
+   already recovers it. Use standard existing conflict validation.
+4. Bharat Company Payroll Settings: opt into Approved company rules for new
+   assignment forms. For applicable assignments choose Monthly Gross,
+   Company Rule, Approved company rules and Both shares from salary explicitly.
+   Review saved assignments individually; do not overwrite finalized history.
+5. Preview and generate a disposable payroll before handover, then clean up
+   only that test data. Verify exported PF and recovery match slip and preview.
+
+Expected full-attendance examples (50% Basic, 25% Other, 25% HRA)
+Gross 20000: PF wages15000; employee1800; employer1800; net16400 before ESI/TDS.
+Gross 40000: PF wages30000; employee3000; employer3000; net34000 before ESI/TDS.
+Gross 60000: PF wages45000; employee3000; employer3000; net54000 before ESI/TDS.
+The monthly contribution cap applies BEFORE attendance proration; half payable
+month at the cap gives1500 each. Wage ceiling and contribution cap differ.
+No maximum disables only the separate maximum; a min() inside a custom formula
+still caps that formula. Review formulas when changing cap behavior.
+
+Verification completed
+21 Python PF calculation/validation tests passed (includes matrix subtests).
+Covered independent rates/caps, below/at/above cap, HRA excluded with unequal
+Other allowance, both cost modes, zero/half/full attendance, invalid caps,
+legacy fixed/percentage calculations and effective-date aggregation.
+Three JavaScript suites passed: company PF forms/default isolation/escaping,
+direct salary setup, and approved salary formula display.
+
+Database test follow-up (4 December)
+The isolated test MariaDB instance on3308 and Redis13004/11004 were stopped.
+Started the local instances, verified email mute, and loaded current workspace
+code explicitly. Backend test runner uses rollback fixtures.
+Initial database suite:93 tests,89 passed,1 error,3 skips. The error was an
+incomplete test migration: installing master layout alone does not update
+existing Select options. The normal native_transaction_schema installer does.
+Updated the runner to use the normal transaction migration, including a repeat
+install check. Logs: outputs/pf-integration.log and outputs/pf-extra.log.
+Final rerun results are recorded in docs/company-pf-local-test-results-2026-12-04.txt.
+
+Deployment requirements still apply
+No live deployment, live configuration changes, production payroll or manual
+browser visual UAT performed. Deploy matching backend/assets and run full site
+migrate; a Python file copy alone leaves form options stale. Replay representative
+payrolls on existing staging sites with unchanged settings before enabling Bharat.

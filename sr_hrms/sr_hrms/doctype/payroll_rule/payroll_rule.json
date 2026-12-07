@@ -35,6 +35,7 @@
   "controls_section",
   "proration_method",
   "minimum_amount",
+  "pf_cap_mode",
   "maximum_amount",
   "rounding_method",
   "affects_gross",
@@ -217,7 +218,8 @@
   {
    "fieldname": "maximum_amount",
    "fieldtype": "Currency",
-   "label": "Maximum Amount"
+   "label": "Maximum Amount",
+   "description": "Maximum contribution for this rule only: employee and employer limits are separate. For configured PF, choose the cap mode above. This is not a wage ceiling."
   },
   {
    "default": "Company Default",
@@ -371,6 +373,15 @@
    "options": "Salary Component",
    "depends_on": "eval:doc.recover_from_salary",
    "mandatory_depends_on": "eval:doc.recover_from_salary"
+  },
+  {
+   "fieldname": "pf_cap_mode",
+   "fieldtype": "Select",
+   "label": "PF contribution maximum",
+   "options": "Existing limit\nNo maximum\nMaximum monthly contribution",
+   "default": "Existing limit",
+   "depends_on": "eval:doc.pf_configurable_policy",
+   "description": "Per share, per month. The cap applies before the selected attendance/calendar proration. Existing limit preserves previous rules."
   }
  ],
  "links": [],

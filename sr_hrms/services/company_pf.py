@@ -17,9 +17,27 @@ def monthly_pf(context):
     return flt((flt(context.get('basic')) + flt(context.get('hra'))) * 0.12, 2)
 
 
+def contribution_cap(rule):
+    """Blank/new fields preserve the historic maximum_amount behavior."""
+    mode = rule.get('pf_cap_mode') or 'Existing limit'
+    if not rule.get('pf_configurable_policy') or mode == 'Existing limit':
+        return flt(rule.get('maximum_amount'), 6) or None
+    if mode == 'No maximum':
+        return None
+    if mode != 'Maximum monthly contribution':
+        frappe.throw('Choose a valid PF contribution cap option.')
+    amount = flt(rule.get('maximum_amount'))
+    if not math.isfinite(amount) or amount <= 0:
+        frappe.throw('Enter a positive maximum monthly PF contribution for this share.')
+    return amount
+
+
 def validate_policy(rule, allowed):
     if not rule.get('pf_configurable_policy'):
         return
+    cap = contribution_cap(rule)
+    if cap is not None and (cap < 0 or flt(rule.get('minimum_amount')) > cap):
+        frappe.throw('PF maximum must be non-negative and at least the minimum contribution.')
     from sr_hrms.services.payroll_rules import validate_expression, expression_names
     employee = rule.template_code == 'EPF_EMPLOYEE'
     if rule.template_code not in ('EPF_EMPLOYEE', 'EPF_EMPLOYER'):
@@ -175,14 +193,16 @@ def policy_summary(employee, salary_structure, on_date, method='Company Rule'):
         policies.append(dict(name=rule.name,side='Employee' if rule.template_code=='EPF_EMPLOYEE' else 'Employer',
             configured=bool(rule.get('pf_configurable_policy')),base=rule.get('pf_wage_base') or rule.calculation_base,
             formula=rule.formula,rate=rule.percentage,method=rule.calculation_method,
-            fixed=rule.fixed_amount,proration=rule.proration_method,maximum=rule.maximum_amount,
+            fixed=rule.fixed_amount,proration=rule.proration_method,maximum=contribution_cap(rule),
+            cap_mode=rule.get('pf_cap_mode') or 'Existing limit',
             rounding=rule.rounding_method,effective_from=str(rule.effective_from),effective_to=str(rule.effective_to or '')))
     configured=any(r['side']=='Employee' and r['configured'] for r in policies)
     profiles = frappe.get_all('Employee Payroll Profile', filters={'employee': employee,
         'company': person.company, 'status': 'Active', 'effective_from': ['<=', on_date]}, fields=['effective_to'])
     from frappe.utils import getdate
     has_profile = any(not row.effective_to or getdate(row.effective_to) >= getdate(on_date) for row in profiles)
-    return dict(has_employee_pf_component=employee_component,
+    defaults = frappe.db.get_value('Company Payroll Settings', {'company': person.company}, 'pf_cost_sharing_default')
+    return dict(pf_cost_sharing_default=defaults or 'Use existing setup', has_employee_pf_component=employee_component,
         has_employer_pf_rule=any(r['side']=='Employer' for r in policies), has_payroll_profile=has_profile,
         employee_source=method if method!='Company Rule' else
         'Configured Company PF Policy' if configured else 'Legacy preset: 12% of Basic + HRA',

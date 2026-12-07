@@ -1,0 +1,56 @@
+LOCAL PF TEST RESULTS -- 4 December 2026
+
+Scope: configurable company PF base/rates, independent employee/employer caps,
+explicit salary cost sharing, existing payroll behavior and migration metadata.
+Site: sriaas-policy-uat.localhost (local database3308). Current workspace code.
+Email mute confirmed. No live site configuration, emails or deployment changed.
+
+Results
+1. Initial database-backed suite:93 executed,89 passed,1 error,3 skips.
+   Error: local test setup ran only the master-layout installer; existing PF
+   Select options did not include Approved company rules. No calculation failed.
+   Corrected runner to use normal native_transaction_schema.install, which is
+   already part of the deployment migration. Repeated installation succeeded.
+2. Three skips were inherited copies of the same31-day CTC rounding case.
+   Replayed the case with October2026 fixture: PASS, not skipped.
+3. Added unequal-HRA/Other preview regression initially lacked a mock for the
+   independent approved-rule lookup used by cost-sharing validation. Corrected
+   the fixture to provide the approved rules to both lookup paths; no permission
+   or validation check was disabled to make this test pass.
+4. Final targeted rerun:7 tests,7 passed,0 errors,0 failures,0 skips.
+   - Approved company rules: real salary slip caps900/700 independently,
+     one employer recovery row, net18400, CTC20000.
+   - Legacy Percentage: both shares from salary and employer paid extra.
+   - Legacy Fixed total: both shares from salary and employer paid extra.
+   - New salary preview: Basic50%, Other40%, HRA10%; gross20000/40000/60000;
+     employee/employer PF2160/3000/3000 each, correct recovery/net/CTC.
+   -31-day CTC rounding rejection without increasing agreed budget.
+5. Three frontend JavaScript suites passed: company PF forms (including new
+   versus saved assignments, company opt-in default and HTML escaping), direct
+   salary setup, and approved-rule formula display. Syntax checks passed.
+
+Other successful initial regression coverage
+Different wage bases/rates; below/at/above contribution caps; no maximum and
+legacy limits; invalid caps; zero/half/full attendance; effective-date changes;
+salary and rate revisions; full payroll generation and export reconciliation;
+actual cost recovery and CTC; duplicate PF rejection; employee override priority;
+HR/company scope and employee-access denial; approved-rule/history protection;
+four salary-annexure preview combinations and cross-company recovery rejection.
+
+Cleanup
+Tests ran with transaction rollback. Post-run audit found0 new Test companies
+and0 new Test employees since this run's start window. Email mute remains1.
+Approved company rules and both legacy options are present in local metadata.
+
+Evidence
+outputs/pf-integration.log -- initial93-case run, including original error.
+outputs/pf-extra-final.log -- final7/7 targeted result.
+outputs/pf-cleanup.log -- metadata and rollback checks.
+
+Conclusion / boundary
+No unresolved PF functional defect observed in this scope after corrected setup.
+This is not a fresh whole-HRMS or manual browser visual certification. No live
+deployment performed. DevOps must run full migrate and build matching assets;
+do not deploy only Python files. Existing sites retain their saved selections
+and rules; enable Bharat's company option and assignments explicitly after the
+deployment smoke check. See company-pf-release-2026-12-04.txt for rollout steps.

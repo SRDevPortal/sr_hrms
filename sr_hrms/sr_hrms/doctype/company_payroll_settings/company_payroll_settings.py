@@ -25,6 +25,7 @@ class CompanyPayrollSettings(Document):
             'esi_coverage_mode': ('Contribution Period','Current Salary'),
             'tax_projection_mode': ('Remaining Employment','Annualized Current Month'),
             'legacy_employer_pf_policy': ('Employee Profile','Explicit Rules Only'),
+            'pf_cost_sharing_default': ('Use existing setup','Approved company rules'),
         }.items():
             if self.get(field) and self.get(field) not in options:
                 frappe.throw(_('Invalid payroll calculation setting: {0}').format(field))

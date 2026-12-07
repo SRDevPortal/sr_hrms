@@ -37,6 +37,19 @@ class PFShareMath(unittest.TestCase):
     def test_empty_legacy_settings_unchanged(self):validate_inputs(frappe._dict())
 
 class PFShareIntegration(PFPolicyIntegration):
+    def test_approved_company_rules_cap_both_shares_and_recover_once(self):
+        self.policy(maximum_amount=900,pf_cap_mode='Maximum monthly contribution')
+        self.policy(True,maximum_amount=700,pf_cap_mode='Maximum monthly contribution')
+        self.assignment.update(dict(from_date=self.f.period_start,pf_cost_mode=BOTH,
+            pf_share_method='Approved company rules',pf_share_base='Basic + HRA',pf_share_rate=12))
+        self.assignment.save()
+        _,slips=self.generate();s=slips[0]
+        self.assertEqual((s.pf_employee_contribution,s.pf_employer_contribution),(900,700))
+        self.assertEqual((s.net_pay,s.total_ctc),(18400,20000))
+        recovery=[r for r in s.deductions if r.salary_component==self.assignment.pf_cost_component]
+        self.assertEqual(len(recovery),1)
+        self.assertEqual(recovery[0].amount,700)
+
     def configure(self,mode,method='Percentage'):
         self.policy();self.policy(True)
         self.assignment.update(dict(from_date=self.f.period_start,pf_cost_mode=mode,pf_share_method=method,pf_share_base='Basic',

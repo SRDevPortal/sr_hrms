@@ -148,7 +148,9 @@ def validate_rule_document(rule):
 
     if flt(rule.minimum_amount) < 0 or flt(rule.maximum_amount) < 0:
         frappe.throw(_("Minimum and Maximum Amount cannot be negative."))
-    if rule.maximum_amount and flt(rule.minimum_amount) > flt(rule.maximum_amount):
+    from sr_hrms.services.company_pf import contribution_cap
+    cap = contribution_cap(rule)
+    if cap is not None and flt(rule.minimum_amount) > cap:
         frappe.throw(_("Minimum Amount cannot exceed Maximum Amount."))
     _validate_slabs(rule)
 
@@ -720,8 +722,10 @@ def calculate_rule(rule, context, assignment, employee, start_date, end_date, se
             frappe.throw('PF policy must produce a finite, non-negative contribution.')
     if rule.minimum_amount is not None:
         monthly = max(monthly, flt(rule.minimum_amount, 6))
-    if rule.maximum_amount:
-        monthly = min(monthly, flt(rule.maximum_amount, 6))
+    from sr_hrms.services.company_pf import contribution_cap
+    cap = contribution_cap(rule)
+    if cap is not None:
+        monthly = min(monthly, cap)
 
     factor = 1
     if rule.proration_method == "Attendance":
@@ -949,6 +953,10 @@ def _result(rule, monthly, amount, explanation, context, settings):
             "post_calculation_formula": rule.post_calculation_formula,
             "result_period": rule.result_period,
             "proration_method": rule.proration_method,
+            **({'pf_cap_mode': rule.get('pf_cap_mode') or 'Existing limit',
+                'pf_maximum_amount': rule.get('maximum_amount'),
+                'pf_wage_base': rule.get('pf_wage_base')}
+               if rule.get('pf_configurable_policy') else {}),
             "context": {key: value for key, value in context.items() if key in CORE_VARIABLES},
             "monthly_amount": rounded_monthly,
             "amount": rounded_amount,

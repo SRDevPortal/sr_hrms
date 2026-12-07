@@ -9,6 +9,39 @@ from sr_hrms.tests.payroll.test_senior_payroll_audit import TestSeniorPayrollAud
 from sr_hrms.services import employee_gateway as g
 
 class PFPolicyMath(unittest.TestCase):
+    def test_explicit_caps_and_no_cap_preserve_legacy_limit(self):
+        self.assertEqual(self.calc(self.rule(maximum_amount=1000)).amount,500)
+        self.assertEqual(self.calc(self.rule(maximum_amount=1000,pf_cap_mode='Existing limit')).amount,500)
+        self.assertEqual(self.calc(self.rule(maximum_amount=1000,pf_cap_mode='No maximum')).amount,600)
+        self.assertEqual(self.calc(self.rule(maximum_amount=1000,pf_cap_mode='Maximum monthly contribution')).amount,500)
+
+    def test_invalid_explicit_caps(self):
+        from sr_hrms.services.company_pf import contribution_cap
+        for amount in (0,-1,float('inf'),float('nan')):
+            with self.subTest(amount=amount),self.assertRaises(frappe.ValidationError):
+                contribution_cap(self.rule(pf_cap_mode='Maximum monthly contribution',maximum_amount=amount))
+
+    def test_company_rules_use_other_allowance_not_hra_with_separate_caps(self):
+        from sr_hrms.services.pf_cost_sharing import BOTH, EXTRA, COMPANY_RULES, recovery_amount
+        for mode in (BOTH,EXTRA):
+            for wages in (10000,25000,40000):
+                for factor in (0,.5,1):
+                    results=[]
+                    for employer in (False,True):
+                        cap,rate=(2500,10) if employer else (3000,12)
+                        rule=self.rule(template_code='EPF_EMPLOYER' if employer else 'EPF_EMPLOYEE',
+                            category='Employer Contribution' if employer else 'Employee Deduction',
+                            affects_net_pay=not employer,affects_ctc=employer,
+                            pf_wage_base='basic + other',calculation_base='basic + other',percentage=rate,
+                            pf_cap_mode='Maximum monthly contribution',maximum_amount=cap)
+                        a=frappe._dict(salary_basis='Monthly Gross',pf_cost_mode=mode,pf_share_method=COMPANY_RULES,
+                            pf_override_method='Company Rule',rule_overrides=[],pf_share_base='Basic + HRA',pf_share_rate=99)
+                        ctx=frappe._dict(basic=wages*.6,other=wages*.4,hra=99999,salary_proration_factor=factor)
+                        result=calculate_rule(rule,ctx,a,'TEST','2026-11-01','2026-11-30',frappe._dict(rounding_method='Half Up',decimal_precision=2))
+                        self.assertEqual(result.amount,min(wages*rate/100,cap)*factor)
+                        results.append(result.amount)
+                    self.assertEqual(recovery_amount(a,results[1]),results[1] if mode==BOTH else 0)
+
     def rule(self,**kw):
         r=frappe._dict(name='PF',rule_name='PF policy',company='TEST',salary_component='PF',template_code='EPF_EMPLOYEE',
             pf_configurable_policy=1,pf_wage_base='basic',category='Employee Deduction',calculation_method='Percentage',

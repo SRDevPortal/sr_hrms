@@ -1,0 +1,79 @@
+Dev SR / Bharat regression check - 7 December 2026
+Target: https://dev-sr.butest.tech
+Assignment: fe1dfbe8e1 (synthetic BH UAT13 10 HR, HR-EMP-00039)
+
+Method: authenticated read-only HTTP API calls and served asset inspection.
+No employee, assignment, rule, attendance or payroll records were saved, activated,
+submitted or deleted. Preview inputs were transient. No email was sent.
+This is not browser visual UAT or a complete end-to-end certification.
+
+CONFIRMED GAPS
+1. Latest configurable company PF feature is not fully deployed.
+   Salary Structure Assignment metadata pf_share_method options are only
+   Percentage / Fixed total amount. Approved company rules is missing.
+   Payroll Rule metadata lacks pf_cap_mode. Company Payroll Settings metadata
+   lacks pf_cost_sharing_default. recover_from_salary DOES exist.
+   Served native_salary_structure_assignment_form.js lacks Approved company rules.
+   Preview using Monthly Gross=20000, Both shares from salary and Approved company
+   rules fails: ValidationError: Choose Percentage or Fixed total amount for PF.
+   This confirms missing functionality across schema, frontend and backend;
+   deploying only an asset or only migrating would not establish parity.
+
+2. Native Frappe HR launcher still routes to /hro, same as SR HRMS.
+   sr_hrms.app_launcher.get_apps returns hrms route /hro.
+   ERPNext /app/home and CRM /crm are correct for this API account.
+   The December 5 native-HR navigation isolation fix is not reflected here.
+   Other accounts/Agent-only sessions were not exercised.
+
+3. Attendance API exposes inconsistent period-closed state.
+   manual_attendance.get_rows(date=2026-10-15) returns closed=false while all
+   20 rows have blocked='Attendance period is closed.'.
+   This is a response consistency/UI-contract gap. No evidence of write bypass:
+   writes were not attempted and individual rows correctly advertise a block.
+
+PASS / OBSERVED WORKING
+- Linked assignment and its existing salary preview load successfully.
+- Full-month October 2026 legacy Annual CTC previews:
+  Case             Monthly CTC  Gross     Deductions Employer Net
+  PF + ESI         20000        17550     1950       2450     15600
+  PF only          20000        18200     1800       1800     16400
+  ESI only         20000        19350      150        650     19200
+  Neither          25000        25000        0          0     25000
+  PF cap           40000        37000     3000       3000     34000
+  PF cap           60000        57000     3000       3000     54000
+  These match the documented legacy CTC examples. They do NOT validate the newer
+  Monthly Gross / Basic+Other configurable-rule design; that mode failed above.
+- Preview PF summary and payroll profile lookup succeeded.
+- October 15 Mark Attendance API returns 20 synthetic rows, including all 10
+  BH-UAT13 employees. The linked HR-EMP-00039 is visible.
+- half_day_before_short_leave field exists; three policies have 1, one has 0.
+  This validates configuration presence, not a fresh five-hour recalculation.
+- Daily workspace overview succeeds without assigned-company exception for
+  the supplied account.
+- Existing linked employee October slip 1798089f63: gross 17906.45,
+  deductions 1741.94, net 16164.51, matching historical UAT expected values.
+  It is DRAFT (docstatus=0); this is not evidence of submitted payroll.
+
+CONFIGURATION OBSERVATIONS
+- Linked assignment uses Annual CTC 240000, pf_cost_mode Use existing setup.
+- PF policy summary describes legacy Basic+HRA; both rules configured=false.
+  Its October rules are dated through October 31; historical preview is valid.
+- Current overview reports one missing schedule/shift/salary/payment setup and
+  two missing leave policies. These are setup gaps, not proven software defects.
+- Company internal ID differs from Bharat display name, consistent with prior
+  UAT setup; this alone is not a cross-company bug.
+
+NOT RE-TESTED / NO PASS CLAIM
+- Notification Settings failure on employee create/save and orphan-user rollback.
+- Identity sync, role preservation, repeated sync, restricted HR/Agent sessions.
+- Actual browser rendering, navigation click-through and Kanban UI errors.
+- Fresh five-hour attendance, short leave quotas, Sales full-week/premium cases,
+  off-day processing, recalculation idempotency, new payroll and submission.
+- Invitation branding/email delivery and activation login.
+These require isolated disposable scenarios, suitable test roles and a mail-safe
+test setup. Existing historical records do not replace fresh execution evidence.
+
+Recommended next work: deploy matching reviewed backend/assets, run normal site
+migration/build/restart, verify PF metadata again, then replay isolated UAT cases.
+Preserve historical salary rules and assignments; do not rewrite October history
+to enable December functionality.

@@ -99,6 +99,7 @@ async function render_full_salary_breakdown(frm) {
 const salary_preview_events = {};
 for (const name of ['pf_cost_mode','pf_share_method','pf_share_base','pf_share_rate','pf_share_fixed_total','pf_share_wage_limit']) {
     salary_preview_events[name] = async frm => {
+        if (name === 'pf_share_method' && !frm._applying_pf_company_default) frm._pf_company_default_checked = true;
         if (name === 'pf_cost_mode' && ['Both shares from salary','Employer share paid extra'].includes(frm.doc.pf_cost_mode)) await frm.set_value('pf_override_method','Company Rule');
         show_salary_cost_help(frm); setup_pf_override_toggle(frm); render_company_pf_summary(frm); render_full_salary_breakdown(frm);
     };
@@ -131,9 +132,10 @@ frappe.ui.form.on("Salary Structure Assignment", {onload(frm) { if(frm.is_new())
 function salary_pf_summary_html(data, doc) {
     const esc = value => frappe.utils.escape_html(String(value ?? ''));
     if (['Both shares from salary','Employer share paid extra'].includes(doc.pf_cost_mode)) {
-        const formula = doc.pf_share_method === 'Fixed total amount' ?
+        const formula = doc.pf_share_method === 'Approved company rules' ?
+            (data.policies || []).filter(r => ['Employee','Employer'].includes(r.side)).map(r => `${r.side}: ${r.formula || ((r.base || 'Configured base') + ' x ' + (r.rate || 0) + '%')}${Number(r.maximum) > 0 ? '; maximum monthly contribution ' + r.maximum : '; no separate contribution cap'}`).join('; ') || 'Select a salary template with approved company PF rules' : doc.pf_share_method === 'Fixed total amount' ?
             `Total monthly PF ${doc.pf_share_fixed_total || 0}, split equally between employee and employer` :
-            `${doc.pf_share_base || 'Basic + HRA'} x ${doc.pf_share_rate || 0}% for each share${Number(doc.pf_share_wage_limit) ? '; wage ceiling ' + doc.pf_share_wage_limit : ''}`;
+            `${doc.pf_share_base || 'Choose a PF wage base'} x ${doc.pf_share_rate || 0}% for each share${Number(doc.pf_share_wage_limit) ? '; wage ceiling ' + doc.pf_share_wage_limit : ''}`;
         return `<div class="sr-salary-pf-summary"><h5>PF cost sharing</h5><p>${esc(formula)}</p><strong>${esc(doc.pf_cost_mode)}</strong><p>${doc.pf_cost_mode === 'Both shares from salary' ? 'Employee PF plus employer PF cost recovery reduce take-home. Company pays no extra PF above the agreed amount.' : 'Only employee PF reduces take-home. Employer PF is paid in addition by the company.'}</p><p>Both shares are prorated using attendance. See the full salary breakdown below.</p>${data.has_payroll_profile === false ? '<p class="sr-pf-notice">Payroll profile missing: enable Save payment and deduction settings with this salary before saving.</p>' : ''}</div>`;
     }
     const method = doc.pf_override_method || 'Company Rule';
@@ -173,6 +175,16 @@ async function render_company_pf_summary(frm) {
         const {message: data} = await frappe.call({method:'sr_hrms.services.company_pf.policy_summary',
             args:{employee, salary_structure, on_date:from_date, method:pf_override_method || 'Company Rule'}});
         if (frm._company_pf_preview_key !== key) return;
+        if (frm.is_new() && data.pf_cost_sharing_default === 'Approved company rules' && !frm._pf_company_default_checked && (!frm.doc.pf_share_method || frm.doc.pf_share_method === 'Percentage')) {
+            const pf = (data.policies || []).filter(r => ['Employee','Employer'].includes(r.side));
+            if (pf.some(r => r.side === 'Employee') && pf.some(r => r.side === 'Employer') && pf.every(r => r.configured)) {
+                frm._pf_company_default_checked = true;
+                frm._applying_pf_company_default = true;
+                try { await frm.set_value('pf_share_method', 'Approved company rules'); }
+                finally { frm._applying_pf_company_default = false; }
+                return render_company_pf_summary(frm);
+            }
+        }
         field.$wrapper.html(salary_pf_summary_html(data, frm.doc));
     } catch (error) {
         if (frm._company_pf_preview_key === key) field.$wrapper.html('<div class="text-danger">PF policy preview could not be loaded. Check the effective rule dates and salary structure.</div>');

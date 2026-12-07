@@ -43,7 +43,7 @@
                 dialog.get_primary_btn().prop('disabled', active);
                 let html = `<p>${__('Total eligible users')}: <b>${summary.total}</b> · ${__('Already linked')}: <b>${summary.already_linked}</b> · ${__('Pending mapping')}: <b>${summary.pending}</b></p>
                     <p>${ownedAccess
-                        ? __('Sync includes system users, including disabled accounts. Administrator, Guest and website accounts are excluded. Existing employees and access are preserved; new employees are Pending Onboarding. Other app roles, passwords and login status remain unchanged.')
+                        ? __('Sync includes enabled system users. Administrator, Guest and website accounts are excluded. Existing employees and access are preserved; new employees are Pending Onboarding. With identity-only sync enabled, new profiles have No access until Admin explicitly assigns HRMS access. Other app roles, passwords and login status remain unchanged.')
                         : __('Sync runs in the background. Existing profiles are reused. New profiles are Pending Onboarding. HR/Admin HRO, disabled and website accounts are excluded.')}</p>`;
                 if (state.status !== 'idle') {
                     html += `<p><b>${esc(__(state.status))}</b> — ${Number(state.processed || 0)} / ${Number(state.total || 0)}</p>

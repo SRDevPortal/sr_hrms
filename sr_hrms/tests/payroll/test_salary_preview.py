@@ -35,6 +35,23 @@ class SalaryPreviewTest(unittest.TestCase):
         self.assertEqual(data['totals'], dict(gross=27000, deductions=2430, employer=2430, additions=0, recovery=0, net=24570, ctc=29430))
         self.assertTrue(data['notices'])
 
+    def test_approved_company_caps_preview_and_recovery(self):
+        # Unequal HRA/Other makes an accidental Basic+HRA substitution visible.
+        self.structure.earnings[1].formula='base_salary * .1'
+        self.structure.earnings[2].formula='base_salary * .4'
+        for rule in self.rules.values():
+            rule.update(pf_wage_base='basic + other',calculation_base='basic + other',
+                pf_cap_mode='Maximum monthly contribution',maximum_amount=3000)
+        for gross,each in [(20000,2160),(40000,3000),(60000,3000)]:
+            with patch('sr_hrms.services.payroll_rules.approved_rule',side_effect=lambda company,name,day:self.rules[name]):
+                data=preview.assignment_breakdown(dict(self.values,monthly_gross=gross,
+                    pf_cost_mode='Both shares from salary',pf_share_method='Approved company rules',
+                    pf_share_base='Basic + HRA',pf_share_rate=99))
+            self.assertEqual(data['totals']['deductions'],2*each)
+            self.assertEqual(data['totals']['recovery'],each)
+            self.assertEqual(data['totals']['net'],gross-2*each)
+            self.assertEqual(data['totals']['ctc'],gross)
+
     def test_opt_out_and_employee_override_preserve_employer_rule(self):
         for mode, employee, employer, extra in [('Not Applicable',0,0,{}), ('Fixed Employee Contribution',1800,2430,dict(pf_override_amount=1800)),
                 ('Percentage of Basic',1620,2430,dict(pf_override_rate=12))]:

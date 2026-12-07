@@ -10,6 +10,9 @@ requires-python = ">=3.10"
 dynamic = ["version"]
 dependencies = ["setuptools>=61,<81", "reportlab>=4.0,<5"]
 
+[tool.bench.frappe-dependencies]
+frappe = ">=15.0.0,<16.0.0"
+
 [tool.setuptools.dynamic]
 version = {attr = "sr_hrms.__version__"}
 

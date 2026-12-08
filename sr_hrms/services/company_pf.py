@@ -192,7 +192,7 @@ def policy_summary(employee, salary_structure, on_date, method='Company Rule'):
             esi_policies.append(dict(name=rule.name,
                 side='Employee' if rule.template_code == 'ESI_EMPLOYEE' else 'Employer',
                 method=rule.calculation_method, base=rule.calculation_base,
-                formula=rule.formula, rate=rule.percentage,
+                formula=rule.formula, rate=rule.percentage, eligibility=rule.condition_expression,
                 recover_from_salary=bool(rule.get('recover_from_salary')),
                 recovery_component=rule.get('salary_recovery_component'),
                 effective_from=str(rule.effective_from), effective_to=str(rule.effective_to or '')))

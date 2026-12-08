@@ -78,7 +78,7 @@ function statutory_configuration_html(data, doc) {
     const link = (name, label) => `<a href="/app/payroll-rule/${encodeURIComponent(name)}">${esc(label)}</a>`;
     const groups = [['PF', data.policies || []], ['ESIC', data.esi_policies || []]];
     return `<h5>Configure salary, PF and ESIC</h5><p>${doc.salary_structure ? `<a href="/app/salary-structure/${encodeURIComponent(doc.salary_structure)}">Open salary template</a> — configure Basic, HRA and Other Allowance using its earning rules.` : 'Select a salary template first.'}</p>` +
-        groups.map(([label, rules]) => `<h6>${label} rules effective on ${esc(doc.from_date)}</h6>${rules.length ? '<ul>' + rules.map(rule => `<li>${link(rule.name, rule.side)}: ${esc(rule.method === 'Formula' ? rule.formula : (rule.base || 'Configured base') + ' × ' + rule.rate + '%')}${label === 'ESIC' && rule.side === 'Employer' ? '; ' + (doc.esi_cost_mode === 'Both shares from salary' ? 'employer cost included in salary' : doc.esi_cost_mode === 'Employer share paid extra' ? 'employer share paid extra' : rule.recover_from_salary ? 'salary cost recovery configured: ' + esc(rule.recovery_component) : 'employer contribution paid separately') : ''}</li>`).join('') + '</ul>' : '<p>No matching rules in this template. Add approved employee/employer rules before expecting a calculation.</p>'}`).join('') +
+        groups.map(([label, rules]) => `<h6>${label} rules effective on ${esc(doc.from_date)}</h6>${rules.length ? '<ul>' + rules.map(rule => `<li>${link(rule.name, rule.side)}: ${esc(rule.method === 'Formula' ? rule.formula : (rule.base || 'Configured base') + ' × ' + rule.rate + '%')}${label === 'ESIC' ? '; eligibility: ' + esc(rule.eligibility || 'Check inline formula; an explicit eligibility condition is required') : ''}${label === 'ESIC' && rule.side === 'Employer' ? '; ' + (doc.esi_cost_mode === 'Both shares from salary' ? 'employer cost included in salary' : doc.esi_cost_mode === 'Employer share paid extra' ? 'employer share paid extra' : rule.recover_from_salary ? 'salary cost recovery configured: ' + esc(rule.recovery_component) : 'employer contribution paid separately') : ''}</li>`).join('') + '</ul>' : '<p>No matching rules in this template. Add approved employee/employer rules before expecting a calculation.</p>'}`).join('') +
         '<p>Use dated Payroll Rule versions to configure rates, wage bases and applicable limits. PF and ESIC cost sharing are selected independently. New assignments default to both shares from salary. ESIC applicability is controlled by the payroll profile; cost sharing does not override eligibility.</p>';
 }
 
@@ -112,13 +112,6 @@ async function render_full_salary_breakdown(frm) {
     if (!frm.doc.employee || !frm.doc.salary_structure || !frm.doc.from_date) { box.html('<p>Select employee, salary template and start date to see the breakdown.</p>'); return; }
     const amount = frm.doc.salary_basis === 'Annual CTC' ? frm.doc.annual_ctc : (frm.doc.monthly_gross || frm.doc.base_salary);
     if (!(Number(amount) > 0)) { box.html('<p>Enter a positive salary amount to see Basic, HRA, allowances, deductions and take-home.</p>'); return; }
-    if (['Both shares from salary','Employer share paid extra'].includes(frm.doc.pf_cost_mode)) {
-        let prompt = '';
-        if (frm.doc.salary_basis !== 'Monthly Gross') prompt = 'Choose Monthly Gross for explicit PF cost sharing.';
-        else if (frm.doc.pf_share_method === 'Fixed total amount' && !(Number(frm.doc.pf_share_fixed_total) > 0)) prompt = 'Enter the total monthly PF amount to see both shares and take-home.';
-        else if (frm.doc.pf_share_method === 'Percentage' && !(Number(frm.doc.pf_share_rate) > 0)) prompt = 'Enter the PF rate for each share to see the breakdown.';
-        if (prompt) { box.html(`<p class="text-muted">${prompt}</p>`); return; }
-    }
     try {
         const {message} = await frappe.call({method:'sr_hrms.services.salary_preview.assignment_breakdown', args:{values:key}});
         if (frm.__salary_preview_key === key) box.html(full_salary_breakdown_html(message));
@@ -127,7 +120,7 @@ async function render_full_salary_breakdown(frm) {
     }
 }
 const salary_preview_events = {};
-for (const name of ['esi_cost_mode','pf_cost_mode','pf_share_method','pf_share_base','pf_other_allowance_component','pf_share_rate','pf_share_fixed_total','pf_share_wage_limit']) {
+for (const name of ['esi_cost_mode','pf_cost_mode','pf_share_method','pf_share_base','pf_other_allowance_component','pf_share_rate','pf_share_fixed_total','pf_share_wage_limit','pf_share_contribution_limit']) {
     salary_preview_events[name] = async frm => {
         if (name === 'pf_share_method' && !frm._applying_pf_company_default) frm._pf_company_default_checked = true;
         if (name === 'pf_cost_mode' && ['Both shares from salary','Employer share paid extra'].includes(frm.doc.pf_cost_mode)) await frm.set_value('pf_override_method','Company Rule');
@@ -171,12 +164,13 @@ frappe.ui.form.on("Salary Structure Assignment", {onload(frm) { if(frm.is_new())
 
 function salary_pf_summary_html(data, doc) {
     const esc = value => frappe.utils.escape_html(String(value ?? ''));
+    if (data.has_employee_pf_component === false && data.has_employer_pf_rule === false) return '<p>No PF components in this template. PF cost-sharing settings do not create a deduction.</p>';
     if (['Both shares from salary','Employer share paid extra'].includes(doc.pf_cost_mode)) {
         const formula = doc.pf_share_method === 'Approved company rules' ?
             (data.policies || []).filter(r => ['Employee','Employer'].includes(r.side)).map(r => `${r.side}: ${r.formula || ((r.base || 'Configured base') + ' x ' + (r.rate || 0) + '%')}${Number(r.maximum) > 0 ? '; maximum monthly contribution ' + r.maximum : '; no separate contribution cap'}`).join('; ') || 'Select a salary template with approved company PF rules' : doc.pf_share_method === 'Fixed total amount' ?
             `Total monthly PF ${doc.pf_share_fixed_total || 0}, split equally between employee and employer` :
             `${doc.pf_share_base || 'Choose a PF wage base'} x ${doc.pf_share_rate || 0}% for each share${Number(doc.pf_share_wage_limit) ? '; wage ceiling ' + doc.pf_share_wage_limit : ''}`;
-        return `<div class="sr-salary-pf-summary"><h5>PF cost sharing</h5><p>${esc(formula)}</p><strong>${esc(doc.pf_cost_mode)}</strong><p>${doc.pf_cost_mode === 'Both shares from salary' ? 'Employee PF plus employer PF cost recovery reduce take-home. Company pays no extra PF above the agreed amount.' : 'Only employee PF reduces take-home. Employer PF is paid in addition by the company.'}</p><p>Both shares are prorated using attendance. See the full salary breakdown below.</p>${data.has_payroll_profile === false ? '<p class="sr-pf-notice">Payroll profile missing: enable Save payment and deduction settings with this salary before saving.</p>' : ''}</div>`;
+        return `<div class="sr-salary-pf-summary"><h5>PF cost sharing</h5><p>${esc(formula)}</p>${doc.pf_share_method !== 'Approved company rules' ? '<p>Direct shares replace company formulas and caps. Assignment maximum per share: ' + esc(doc.pf_share_contribution_limit || 'No maximum') + '.</p>' : ''}<strong>${esc(doc.pf_cost_mode)}</strong><p>${doc.pf_cost_mode === 'Both shares from salary' ? 'Employee PF plus employer PF cost recovery reduce take-home. Company pays no extra PF above the agreed amount.' : 'Only employee PF reduces take-home. Employer PF is paid in addition by the company.'}</p><p>Both shares are prorated using attendance. See the full salary breakdown below.</p>${data.has_payroll_profile === false ? '<p class="sr-pf-notice">Payroll profile missing: enable Save payment and deduction settings with this salary before saving.</p>' : ''}</div>`;
     }
     const method = doc.pf_override_method || 'Company Rule';
     const off = method === 'Not Applicable';
@@ -208,7 +202,7 @@ async function render_company_pf_summary(frm) {
     if (!field) return;
     const {employee, salary_structure, from_date, pf_override_method} = frm.doc;
     const key = JSON.stringify([employee, salary_structure, from_date, pf_override_method,
-        frm.doc.esi_cost_mode, frm.doc.pf_override_rate, frm.doc.pf_override_amount, frm.doc.pf_override_wage_limit, frm.doc.manage_payroll_profile, frm.doc.pf_cost_mode, frm.doc.pf_share_method, frm.doc.pf_share_base, frm.doc.pf_other_allowance_component, frm.doc.pf_share_rate, frm.doc.pf_share_fixed_total, frm.doc.pf_share_wage_limit]);
+        frm.doc.esi_cost_mode, frm.doc.pf_override_rate, frm.doc.pf_override_amount, frm.doc.pf_override_wage_limit, frm.doc.manage_payroll_profile, frm.doc.pf_cost_mode, frm.doc.pf_share_method, frm.doc.pf_share_base, frm.doc.pf_other_allowance_component, frm.doc.pf_share_rate, frm.doc.pf_share_fixed_total, frm.doc.pf_share_wage_limit, frm.doc.pf_share_contribution_limit]);
     frm._company_pf_preview_key = key;
     if (!employee || !salary_structure || !from_date) { field.$wrapper.empty(); frm.fields_dict?.statutory_configuration?.$wrapper?.html('<p>Select employee, salary template and start date to inspect PF and ESIC configuration.</p>'); return; }
     try {
@@ -218,7 +212,7 @@ async function render_company_pf_summary(frm) {
         frm.fields_dict?.statutory_configuration?.$wrapper?.html(statutory_configuration_html(data, frm.doc));
         if (frm.is_new() && data.pf_cost_sharing_default === 'Approved company rules' && !frm._pf_company_default_checked && (!frm.doc.pf_share_method || frm.doc.pf_share_method === 'Percentage')) {
             const pf = (data.policies || []).filter(r => ['Employee','Employer'].includes(r.side));
-            if (pf.some(r => r.side === 'Employee') && pf.some(r => r.side === 'Employer') && pf.every(r => r.configured)) {
+            if (pf.some(r => r.side === 'Employee') && pf.some(r => r.side === 'Employer')) {
                 frm._pf_company_default_checked = true;
                 frm._applying_pf_company_default = true;
                 try { await frm.set_value('pf_share_method', 'Approved company rules'); }

@@ -35,6 +35,7 @@
   "pf_other_allowance_component",
   "pf_share_rate",
   "pf_share_wage_limit",
+  "pf_share_contribution_limit",
   "pf_share_fixed_total",
   "pf_cost_component",
   "pf_override_method",
@@ -442,7 +443,8 @@
    "label": "PF calculation for both shares",
    "options": "Approved company rules\nPercentage\nFixed total amount",
    "default": "Percentage",
-   "depends_on": "eval:['Both shares from salary','Employer share paid extra'].includes(doc.pf_cost_mode)"
+   "depends_on": "eval:['Both shares from salary','Employer share paid extra'].includes(doc.pf_cost_mode)",
+   "description": "Approved company rules preserve effective formulas, eligibility and contribution caps. Direct Percentage/Fixed shares replace them with the assignment settings."
   },
   {
    "fieldname": "pf_share_base",
@@ -524,6 +526,14 @@
    "depends_on": "eval:['Both shares from salary','Employer share paid extra'].includes(doc.pf_cost_mode) && doc.pf_share_method=='Percentage' && doc.pf_share_base=='Basic + Other Allowance'",
    "mandatory_depends_on": "eval:['Both shares from salary','Employer share paid extra'].includes(doc.pf_cost_mode) && doc.pf_share_method=='Percentage' && doc.pf_share_base=='Basic + Other Allowance'",
    "description": "Select the Other Allowance earning in this salary template. PF uses Basic plus this component only; HRA is excluded."
+  },
+  {
+   "fieldname": "pf_share_contribution_limit",
+   "label": "Maximum monthly PF contribution per share",
+   "fieldtype": "Currency",
+   "default": "0",
+   "depends_on": "eval:['Both shares from salary','Employer share paid extra'].includes(doc.pf_cost_mode) && ['Percentage','Fixed total amount'].includes(doc.pf_share_method)",
+   "description": "Zero means no contribution cap. Applied separately to each share before attendance proration. Direct shares replace company rule caps; use Approved company rules to retain company formulas and caps."
   }
  ],
  "links": [],

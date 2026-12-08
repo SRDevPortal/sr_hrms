@@ -48,10 +48,9 @@ def assignment_breakdown(values):
     a = frappe._dict({key: values.get(key) for key in fields})
     from sr_hrms.services.salary_inputs import normalize_monthly_salary
     normalize_monthly_salary(a)
-    from sr_hrms.services.pf_cost_sharing import FIELDS, validate_inputs, recovery_amount
+    from sr_hrms.services.pf_cost_sharing import FIELDS, recovery_amount
     from sr_hrms.services.esi_cost_sharing import FIELDS as ESI_FIELDS, validate_assignment as validate_esi
     a.update({key: values.get(key) for key in FIELDS + ESI_FIELDS})
-    validate_inputs(a)
     person = g.get_doc('Employee HRO', a.employee)
     require_company_payroll_manager(person.company)
     a.company = person.company
@@ -85,7 +84,14 @@ def assignment_breakdown(values):
         salary_proration_factor=1, calendar_proration_factor=1, ctc_preview=True,
         esi_applicable=int(bool(profile.get('esi_applicable'))), esi_eligibility_wages=a.monthly_gross,
         tds_applicable=int(bool(profile.get('tds_applicable'))))
+    from sr_hrms.services.payroll_statutory import preview_esi_wages
+    has_esi_rules = any(approved_rule(a.company, row.salary_component, day).template_code in ('ESI_EMPLOYEE', 'ESI_EMPLOYER')
+        for row in list(structure.earnings) + list(structure.deductions) if row.rule_mode == 'Approved Payroll Rule')
+    if context.esi_applicable and has_esi_rules:
+        context.esi_eligibility_wages = preview_esi_wages(a, settings)
     lines, notices = [], []
+    if a.get('pf_cost_mode') in ('Both shares from salary', 'Employer share paid extra') and a.get('pf_share_method') != 'Approved company rules':
+        notices.append('Direct PF shares replace company PF formulas and their caps. The assignment wage ceiling and contribution limit apply instead.')
     totals = dict(gross=0, deductions=0, employer=0, additions=0)
     incomplete = False
     basic_total, basic_complete, basic_found = 0, True, False
@@ -93,6 +99,7 @@ def assignment_breakdown(values):
     rule_recovery = 0
     recovery_lines = []
     from sr_hrms.services.company_pf import is_hra, contribution_cap
+    from sr_hrms.services.pf_cost_sharing import enabled as explicit_pf, COMPANY_RULES
     for table in ('earnings', 'deductions'):
         for row in ordered_rule_rows(structure.get(table), a.company, day):
             component = g.get_doc('Salary Component', row.salary_component)
@@ -145,7 +152,10 @@ def assignment_breakdown(values):
                 rule=rule.name if rule else None,
                 pf_wages=(result.pf_wages if rule and not (variable or unsupported)
                           and rule.template_code in ('EPF_EMPLOYEE', 'EPF_EMPLOYER') else None),
-                pf_cap=(contribution_cap(rule) if rule and rule.get('pf_configurable_policy') else None),
+                pf_cap=((flt(a.get('pf_share_contribution_limit')) or None)
+                        if explicit_pf(a) and a.get('pf_share_method') != COMPANY_RULES
+                        else contribution_cap(rule))
+                        if rule and rule.template_code in ('EPF_EMPLOYEE', 'EPF_EMPLOYER') else None,
                 amount=None if variable or unsupported else flt(amount, 2)))
     recovery = recovery_amount(a, employer_pf)
     if recovery:
@@ -155,7 +165,8 @@ def assignment_breakdown(values):
         totals['deductions'] += recovery
     lines.extend(recovery_lines)
     totals['deductions'] += rule_recovery
-    totals['recovery'] = recovery + rule_recovery
+    totals['deductions'] = flt(totals['deductions'], 2)
+    totals['recovery'] = flt(recovery + rule_recovery, 2)
     totals['gross'] = flt(context.gross, 2)
     totals['net'] = flt(totals['gross'] - totals['deductions'] + totals['additions'], 2)
     totals['ctc'] = flt(totals['gross'] + totals['employer'] - recovery - rule_recovery, 2)

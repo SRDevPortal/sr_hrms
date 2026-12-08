@@ -11,8 +11,6 @@ def validate_assignment(a, create_component=True):
         frappe.throw('Select a valid ESIC cost option.')
     if mode == LEGACY:
         return
-    if a.get('salary_basis') != 'Monthly Gross':
-        frappe.throw('Use Monthly Gross for explicit ESIC cost options.')
     from sr_hrms.services import employee_gateway as g
     from sr_hrms.services.payroll_rules import approved_rule
     structure = g.get_doc('Salary Structure', a.salary_structure)
@@ -24,6 +22,8 @@ def validate_assignment(a, create_component=True):
     codes = [code for code in codes if code in ('ESI_EMPLOYEE', 'ESI_EMPLOYER')]
     if not codes:
         return
+    if a.get('salary_basis') != 'Monthly Gross':
+        frappe.throw('Use Monthly Gross for explicit ESIC cost options.')
     if sorted(codes) != ['ESI_EMPLOYEE', 'ESI_EMPLOYER']:
         frappe.throw('Link exactly one Employee ESIC and one Employer ESIC approved rule.')
     if mode == BOTH and create_component:

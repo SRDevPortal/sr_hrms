@@ -225,5 +225,135 @@ class JoiningSalaryUnitTests(unittest.TestCase):
             a.pf_other_allowance_component=''
             with self.assertRaises(ValueError):pf.other_allowance_key(a,structure)
 
+    def pf_template(self, codes):
+        pf=self.load('services/pf_cost_sharing.py')
+        rules=types.ModuleType('sr_hrms.services.payroll_rules')
+        rule_docs={str(i):Values(template_code=code,proration_method='Attendance',pf_configurable_policy=0) for i,code in enumerate(codes)}
+        rules.approved_rule=lambda company,name,day:rule_docs[name]
+        structure=Values(company='C',earnings=[Values(salary_component=name,rule_mode='Approved Payroll Rule') for name in rule_docs],deductions=[])
+        gateway=Values(get_doc=lambda dt,name:structure if dt=='Salary Structure' else Values(is_basic=1,is_pf=0))
+        services=types.ModuleType('sr_hrms.services');services.employee_gateway=gateway
+        return pf,structure,rules,services
+
+    def test_no_pf_templates_ignore_pf_defaults_without_creating_component(self):
+        for codes in ([],['ESI_EMPLOYEE','ESI_EMPLOYER']):
+            pf,structure,rules,services=self.pf_template(codes)
+            a=Values(company='C',salary_structure='S',from_date='2026-12-01',pf_cost_mode=pf.BOTH,
+                     salary_basis='Monthly Gross',pf_share_method='Percentage',pf_share_base='Basic + Other Allowance')
+            with patch.dict(sys.modules,{'sr_hrms.services':services,'sr_hrms.services.payroll_rules':rules}), patch.object(pf,'ensure_cost_component',side_effect=AssertionError('No PF recovery allowed')):
+                pf.validate_assignment(a)
+                self.assertFalse(pf.template_has_pf(a))
+
+    def test_incomplete_pf_pair_still_rejected(self):
+        pf,structure,rules,services=self.pf_template(['EPF_EMPLOYEE'])
+        a=Values(company='C',salary_structure='S',from_date='2026-12-01',pf_cost_mode=pf.BOTH,
+            salary_basis='Monthly Gross',pf_share_method=pf.COMPANY_RULES)
+        with patch.dict(sys.modules,{'sr_hrms.services':services,'sr_hrms.services.payroll_rules':rules}):
+            with self.assertRaisesRegex(ValueError,'exactly one'):pf.validate_assignment(a,False)
+
+    def test_existing_approved_pf_formulas_can_be_used_without_configurable_flag(self):
+        pf,structure,rules,services=self.pf_template(['EPF_EMPLOYEE','EPF_EMPLOYER'])
+        a=Values(company='C',salary_structure='S',from_date='2026-12-01',pf_cost_mode=pf.BOTH,
+            salary_basis='Monthly Gross',pf_share_method=pf.COMPANY_RULES)
+        with patch.dict(sys.modules,{'sr_hrms.services':services,'sr_hrms.services.payroll_rules':rules}):
+            pf.validate_assignment(a,False)
+            self.assertIsNone(pf.share_result(Values(template_code='EPF_EMPLOYER'),Values(),a,{}))
+            self.assertTrue(pf.template_has_pf(a))
+
+    def test_direct_pf_contribution_cap_precedes_attendance_proration(self):
+        pf=self.load('services/pf_cost_sharing.py')
+        rules=types.ModuleType('sr_hrms.services.payroll_rules')
+        rules.round_amount=lambda value,*args:round(value,2)
+        rules._result=lambda rule,monthly,amount,explanation,*args:Values(monthly_amount=monthly,amount=amount,explanation=explanation,snapshot='{}')
+        a=Values(salary_basis='Monthly Gross',pf_cost_mode=pf.BOTH,pf_share_method='Percentage',pf_share_base='Basic',pf_share_rate=12,pf_share_contribution_limit=3000)
+        with patch.dict(sys.modules,{'sr_hrms.services.payroll_rules':rules}):
+            for code in ('EPF_EMPLOYEE','EPF_EMPLOYER'):
+                r=pf.share_result(Values(template_code=code),Values(basic=30000,salary_proration_factor=.5),a,{})
+                self.assertEqual((r.monthly_amount,r.amount),(3000,1500))
+            a.pf_share_method='Fixed total amount';a.pf_share_fixed_total=8000
+            self.assertEqual(pf.share_result(Values(template_code='EPF_EMPLOYEE'),Values(salary_proration_factor=1),a,{}).amount,3000)
+            a.pf_share_contribution_limit=-1
+            with self.assertRaises(ValueError):pf.validate_inputs(a)
+
+    def test_esi_requires_explicit_eligibility_or_inline_wage_condition(self):
+        tree=ast.parse((ROOT/'services/payroll_rules.py').read_text())
+        node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='has_esi_eligibility')
+        ns={'ast':ast};exec(compile(ast.Module(body=[node],type_ignores=[]),'eligibility','exec'),ns)
+        check=ns['has_esi_eligibility']
+        self.assertFalse(check(Values(formula='annual_ctc / 12 * .0325')))
+        self.assertTrue(check(Values(condition_expression='esi_eligibility_wages <= 21000')))
+        self.assertTrue(check(Values(formula='gross * .0075 if gross <= 21000 else 0')))
+        self.assertTrue(check(Values(condition_expression='1')))
+
+    def test_esi_preview_retains_covered_wages_and_handles_first_assignment(self):
+        from datetime import timedelta
+        utils=sys.modules['frappe.utils']
+        utils.getdate=lambda x:x if isinstance(x,date) else date.fromisoformat(x)
+        utils.add_days=lambda x,n:utils.getdate(x)+timedelta(days=n)
+        utils.add_months=lambda x,n:x.replace(year=x.year+(x.month-1+n)//12,month=(x.month-1+n)%12+1)
+        utils.get_first_day=lambda x:utils.getdate(x).replace(day=1)
+        history=[Values(from_date='2026-10-01',to_date=None)]
+        gateway=Values(get_value=lambda *args:'2026-10-01',get_all=lambda *args,**kwargs:history)
+        services=types.ModuleType('sr_hrms.services');services.employee_gateway=gateway
+        payroll=types.ModuleType('sr_hrms.services.payroll')
+        payroll.get_salary_assignment_segments=lambda *args:[Values(assignment=Values(monthly_gross=20000))]
+        a=Values(employee='E',company='C',from_date='2026-12-01',monthly_gross=36000)
+        with patch.dict(sys.modules,{'sr_hrms.services':services,'sr_hrms.services.payroll':payroll}):
+            statutory=self.load('services/payroll_statutory.py')
+            settings=Values(esi_coverage_mode='Contribution Period')
+            self.assertEqual(statutory.preview_esi_wages(a,settings),20000)
+            self.assertEqual(statutory.esi_wages('E','C',a.from_date,36000,settings),20000)
+            self.assertEqual(statutory.preview_esi_wages(a,Values(esi_coverage_mode='Current Salary')),36000)
+            history.clear()
+            self.assertEqual(statutory.preview_esi_wages(a,settings),36000)
+            history.append(Values(from_date='2026-10-01',to_date='2026-10-31'))
+            payroll.get_salary_assignment_segments=lambda *args:fail('Missing salary coverage')
+            with self.assertRaisesRegex(ValueError,'Missing salary coverage'):statutory.preview_esi_wages(a,settings)
+
+    def test_real_rule_engine_four_types_caps_and_esi_conditions(self):
+        utils=sys.modules['frappe.utils'];utils.getdate=lambda x:date.fromisoformat(x) if isinstance(x,str) else x
+        utils.add_days=lambda x,n:x;utils.date_diff=lambda a,b:0
+        self.frappe._=lambda message:message
+        services=types.ModuleType('sr_hrms.services');services.employee_gateway=Values()
+        pf=self.load('services/pf_cost_sharing.py');company_pf=self.load('services/company_pf.py')
+        recovery=self.load('services/employer_cost_recovery.py')
+        with patch.dict(sys.modules,{'sr_hrms.services':services,'sr_hrms.services.pf_cost_sharing':pf,'sr_hrms.services.company_pf':company_pf}):
+            rules=runpy.run_path(str(ROOT/'services/payroll_rules.py'))
+            rules_module=types.ModuleType('sr_hrms.services.payroll_rules');rules_module.__dict__.update(rules)
+            with patch.dict(sys.modules,{'sr_hrms.services.payroll_rules':rules_module}):
+                def rule(code):
+                    employer=code.endswith('EMPLOYER');esi=code.startswith('ESI')
+                    return Values(name=code,company='C',template_code=code,parameters=[],
+                        calculation_method='Formula',formula=('monthly_gross * '+('.0325' if employer else '.0075')) if esi else 'min((basic + other) * .12, 3000)',
+                        condition_expression='esi_eligibility_wages <= 21000' if esi else '',
+                        proration_method='Attendance',result_period='Monthly',
+                        category='Employer Contribution' if employer else 'Employee Deduction',
+                        affects_ctc=employer,affects_net_pay=not employer)
+                settings=Values(rounding_method='Half Up',decimal_precision=2)
+                a=Values(salary_basis='Monthly Gross',pf_cost_mode=pf.BOTH,pf_share_method=pf.COMPANY_RULES,pf_override_method='Company Rule',esi_cost_mode=pf.BOTH)
+                ctx=Values(monthly_gross=20000,basic=10000,other=5000,hra=99999,salary_proration_factor=1,esi_applicable=1,esi_eligibility_wages=20000)
+                calc=lambda code:rules['calculate_rule'](rule(code),ctx,a,'E','2026-12-01','2026-12-31',settings)
+                for has_pf,has_esi,net in [(1,0,16400),(0,1,19200),(1,1,15600),(0,0,20000)]:
+                    deductions=0
+                    for prefix,enabled in [('EPF',has_pf),('ESI',has_esi)]:
+                        if not enabled:continue
+                        employee=calc(prefix+'_EMPLOYEE').amount;employer=calc(prefix+'_EMPLOYER').amount
+                        deductions+=employee+employer
+                    self.assertEqual(20000-deductions,net)
+                # HRA intentionally differs from Other: the approved formula must win.
+                self.assertEqual(calc('EPF_EMPLOYEE').amount,1800)
+                ctx.basic=30000;ctx.other=10000;ctx.salary_proration_factor=.5
+                self.assertEqual(calc('EPF_EMPLOYEE').amount,1500)
+                self.assertEqual(calc('EPF_EMPLOYER').amount,1500)
+                ctx.salary_proration_factor=1;ctx.monthly_gross=36000
+                self.assertEqual(calc('ESI_EMPLOYEE').amount,270) # continuing coverage
+                ctx.esi_eligibility_wages=36000
+                self.assertEqual(calc('ESI_EMPLOYEE').amount,0) # new-entry wages
+                bad=rule('ESI_EMPLOYEE');bad.condition_expression=''
+                with self.assertRaisesRegex(ValueError,'eligibility condition'):
+                    rules['calculate_rule'](bad,ctx,a,'E','2026-12-01','2026-12-31',settings)
+                ctx.esi_applicable=0
+                self.assertEqual(rules['calculate_rule'](bad,ctx,a,'E','2026-12-01','2026-12-31',settings).amount,0)
+
 
 if __name__ == '__main__': unittest.main()

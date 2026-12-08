@@ -391,6 +391,42 @@ class JoiningTests(unittest.TestCase):
         self.assertEqual(employee.custom_sr_status, 'Pending Onboarding')
         self.assertEqual(j.convert(doc.name, doc.revision)['employee'], employee.name)
 
+    @patch.object(j, 'scanning_required', return_value=False)
+    def test_repeated_private_evidence_survives_conversion(self, required):
+        import io
+        from PIL import Image
+        stream = io.BytesIO()
+        Image.new('RGB', (4, 4), 'blue').save(stream, format='PNG')
+        session = self.login()
+        self.app = j.candidate_save(session, self.app['revision'], dict(first_name='Joining',
+            date_of_birth='2000-01-01', gender='Male', mobile_no='9999999999',
+            address='QA address', emergency_name='Friend', emergency_relationship='Friend',
+            emergency_phone='9999999998', pan_number='ABCDE1234F', aadhaar_number='234567890123'))
+        for code in ('pan', 'aadhaar'):
+            self.app = j.upload(session, self.app['revision'], code, 'fixture.png',
+                base64.b64encode(stream.getvalue()).decode())
+        doc = frappe.get_doc(j.APP, self.app['name'])
+        items = json.loads(doc.documents)
+        for item in items:
+            if item['code'] in ('pan', 'aadhaar'):
+                item['status'] = 'Verified'
+                file = frappe.get_doc('File', item['versions'][-1]['file'])
+                self.assertEqual(file.is_private, 1)
+                self.assertEqual(file.attached_to_name, doc.name)
+        doc.documents = json.dumps(items)
+        doc.status = 'Approved'
+        j.save(doc, 'QA fixture approval')
+        converted = j.convert(doc.name, doc.revision, employee_code='JOIN-' + frappe.generate_hash(length=6))
+        employee = frappe.get_doc('Employee', converted['employee'])
+        self.assertFalse(employee.user_id)
+        files = frappe.get_all('File', filters={'attached_to_doctype':'Employee',
+            'attached_to_name':employee.name}, fields=['name', 'is_private', 'file_url'])
+        self.assertTrue(files)
+        self.assertTrue(all(file.is_private for file in files))
+        for file in files:
+            self.assertEqual(frappe.get_doc('File', file.name).get_content(), stream.getvalue())
+        self.assertEqual(j.convert(doc.name, doc.revision)['employee'], employee.name)
+
     def test_guest_cannot_read_hr_records(self):
         session = self.login()
         frappe.set_user('Guest')

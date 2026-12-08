@@ -542,11 +542,10 @@ def store_upload(doc, code, filename, content, candidate):
     if sum(v.get('bytes', 0) for i in items for v in i.get('versions', [])) + len(raw) > 100 * 1024 * 1024:
         frappe.throw('This application has reached its 100 MB document quota. Contact HR.')
     scan_content(raw, filename)
-    from frappe.utils.file_manager import save_file
+    from sr_hrms.services.joining_files import create_private
     upload_token=WRITE.set(True)
     try:
-        file = save_file(secrets.token_hex(12) + Path(filename).suffix.lower(), raw, APP, doc.name,
-                         is_private=1, df='documents')
+        file = create_private(raw, filename, APP, doc.name, field='documents')
     finally:
         WRITE.reset(upload_token)
     item.setdefault('versions', []).append(dict(file=file.name, filename=Path(filename).name[:100],
@@ -802,19 +801,21 @@ def convert(name, revision, employee_code=None, existing_employee=None, overwrit
         for item in parse(doc.documents, []):
             if item['status'] == 'Verified' and item.get('versions'):
                 file = frappe.get_doc('File', item['versions'][-1]['file'])
-                if file.attached_to_doctype != APP or file.attached_to_name != doc.name or not file.is_private:
-                    frappe.throw('Document ownership mismatch. Review the application.')
-                employee.append('employee_documents', dict(document_type='Other', document_file=file.file_url,
-                    verification_status='Verified'))
-                verified_files.append(file)
+                from sr_hrms.services.joining_files import require_private
+                require_private(file, APP, doc.name, item.get('label') or item['code'])
+                verified_files.append((file, item.get('label') or item['code']))
         token = CONVERTING.set(True)
         try:
             employee.insert(ignore_permissions=True)
+            from sr_hrms.services.joining_files import copy_private
+            for file, label in verified_files:
+                copied = copy_private(file, doc.name, employee.name, label)
+                employee.append('employee_documents', dict(document_type='Other',
+                    document_file=copied.file_url, verification_status='Verified'))
+            if verified_files:
+                employee.save(ignore_permissions=True)
         finally:
             CONVERTING.reset(token)
-        for file in verified_files:
-            frappe.get_doc(dict(doctype='File', file_name=file.file_name, file_url=file.file_url,
-                is_private=1, attached_to_doctype='Employee', attached_to_name=employee.name)).insert(ignore_permissions=True)
     doc.employee, doc.status, doc.revoked = employee.name, 'Converted', 1
     doc.generation += 1
     save(doc, 'Linked existing employee' if existing_employee else 'Created employee without login')

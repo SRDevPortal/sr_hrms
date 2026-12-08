@@ -27,6 +27,7 @@ class JoiningSalaryUnitTests(unittest.TestCase):
     def setUp(self):
         fake = types.ModuleType('frappe')
         fake.throw = fail
+        fake.local = Values(response={})
         fake._dict = Values
         fake.whitelist = lambda **kwargs: lambda function: function
         fake.db = Values(get_value=lambda *args: 'Manual')
@@ -66,7 +67,7 @@ class JoiningSalaryUnitTests(unittest.TestCase):
     def cleaner(self):
         schema = runpy.run_path(str(ROOT / 'services/joining_schema.py'))
         tree = ast.parse((ROOT / 'services/joining.py').read_text(encoding='utf-8'))
-        funcs = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in ('parse', 'clean_details')]
+        funcs = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in ('parse', 'candidate_field_error', 'clean_details')]
         tables_tree = ast.parse((ROOT / 'services/joining_employee.py').read_text(encoding='utf-8'))
         tables = next(ast.literal_eval(node.value) for node in tables_tree.body if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'TABLES' for t in node.targets))
         mapping = types.ModuleType('sr_hrms.services.joining_employee')
@@ -99,11 +100,12 @@ class JoiningSalaryUnitTests(unittest.TestCase):
         for data in ({'pan_number':'bad'}, {'aadhaar_number':'123'}):
             with self.assertRaises(ValueError): clean(data)
 
-    def test_manual_codes_pending_activation_and_immutability(self):
+    def test_manual_codes_pending_activation_and_edit_permission(self):
         codes = self.load('services/employee_codes.py')
         self.assertEqual(codes.code_for_new_profile('C'), '')
         codes.validate_business_code('', True)
         codes.validate_business_code('BH-001', False)
+        codes.require_code_editor = lambda company: fail('HR or Admin required')
         for args in (('',False), ('bad code',True), ('BH-002',True,'BH-001')):
             with self.assertRaises(ValueError): codes.validate_business_code(*args)
 
@@ -356,4 +358,28 @@ class JoiningSalaryUnitTests(unittest.TestCase):
                 self.assertEqual(rules['calculate_rule'](bad,ctx,a,'E','2026-12-01','2026-12-31',settings).amount,0)
 
 
-if __name__ == '__main__': unittest.main()
+
+
+class JoiningFieldErrorTests(unittest.TestCase):
+    setUp = JoiningSalaryUnitTests.setUp
+    cleaner = JoiningSalaryUnitTests.cleaner
+    def test_validation_reports_exact_field(self):
+        cleaner, _ = self.cleaner()
+        for field, value in [('pin_code', 'abc'), ('ifsc_code', 'BAD'),
+                             ('pan_number', '123'), ('aadhaar_number', '123'),
+                             ('bank_account_number', 'abc'), ('emergency_phone', 'abc'),
+                             ('date_of_birth', '2099-01-01'), ('notes', 'x' * 4001)]:
+            with self.subTest(field=field):
+                self.frappe.local.response.clear()
+                with self.assertRaises(ValueError):
+                    cleaner({field: value}, draft=True)
+                self.assertEqual(list(self.frappe.local.response['joining_field_errors']), [field])
+
+    def test_history_error_reports_row_and_field(self):
+        cleaner, _ = self.cleaner()
+        with self.assertRaises(ValueError):
+            cleaner({'education_rows': [{'qualification': 'Degree', 'institution': 'College', 'from_year': 'bad'}]}, draft=True)
+        self.assertEqual(list(self.frappe.local.response['joining_field_errors']), ['education_rows.0.from_year'])
+
+if __name__ == '__main__':
+    unittest.main()

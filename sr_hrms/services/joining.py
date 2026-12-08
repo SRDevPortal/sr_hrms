@@ -372,8 +372,17 @@ def verify_code(token, code):
 
 
 @frappe.whitelist(allow_guest=True, methods=['POST'])
-def candidate_view(session):
-    return view(session_doc(session), True)
+def candidate_view(session, token=None):
+    doc = session_doc(session)
+    if token is not None and not hmac.compare_digest(digest(token), doc.token_hash or ''):
+        frappe.throw('Verify this invitation to continue.', frappe.PermissionError)
+    return view(doc, True)
+
+
+def candidate_field_error(field, message):
+    """Expose a stable field path alongside the normal Frappe validation message."""
+    frappe.local.response['joining_field_errors'] = {field: message}
+    frappe.throw(message)
 
 
 def clean_details(values, draft=False):
@@ -388,43 +397,47 @@ def clean_details(values, draft=False):
         if not isinstance(rows,list) or len(rows)>20:
             frappe.throw('Enter up to 20 structured records for '+FIELDS[key]+'.')
         data[key]=[]
-        for row in rows:
+        for row_index, row in enumerate(rows):
             if not isinstance(row,dict) or set(row)-set(allowed): frappe.throw('Unexpected history fields.')
             cleaned={k:str(v or '').strip() for k,v in row.items()}
-            if any(len(v)>500 for v in cleaned.values()): frappe.throw('History answers must be under 500 characters.')
+            for field, value in cleaned.items():
+                if len(value)>500: candidate_field_error(f'{key}.{row_index}.{field}', 'History answers must be under 500 characters.')
             if not any(cleaned.values()): continue
             required=('qualification','institution') if key=='education_rows' else ('employer','designation','from_date','to_date')
-            if not draft and any(not cleaned.get(k) for k in required): frappe.throw('Complete required fields in '+FIELDS[key]+'.')
+            if not draft:
+                for field in required:
+                    if not cleaned.get(field): candidate_field_error(f'{key}.{row_index}.{field}', 'Complete required fields in '+FIELDS[key]+'.')
             if key=='education_rows':
                 for year in ('from_year','to_year'):
-                    if cleaned.get(year) and (not re.fullmatch(r'\d{4}',cleaned[year]) or not 1900<=int(cleaned[year])<=getdate(today()).year+10): frappe.throw('Enter a valid education year.')
-                if cleaned.get('from_year') and cleaned.get('to_year') and cleaned['from_year']>cleaned['to_year']: frappe.throw('Education start year must precede end year.')
-            elif cleaned.get('from_date') and cleaned.get('to_date') and getdate(cleaned['from_date'])>getdate(cleaned['to_date']): frappe.throw('Employment start date must precede end date.')
+                    if cleaned.get(year) and (not re.fullmatch(r'\d{4}',cleaned[year]) or not 1900<=int(cleaned[year])<=getdate(today()).year+10): candidate_field_error(f'{key}.{row_index}.{year}', 'Enter a valid education year.')
+                if cleaned.get('from_year') and cleaned.get('to_year') and cleaned['from_year']>cleaned['to_year']: candidate_field_error(f'{key}.{row_index}.to_year', 'Education start year must precede end year.')
+            elif cleaned.get('from_date') and cleaned.get('to_date') and getdate(cleaned['from_date'])>getdate(cleaned['to_date']): candidate_field_error(f'{key}.{row_index}.to_date', 'Employment start date must precede end date.')
             data[key].append(cleaned)
-    if any(len(v) > 4000 for v in data.values() if isinstance(v,str)):
-        frappe.throw('Each answer must be under 4,000 characters.')
+    for key, value in data.items():
+        if isinstance(value, str) and len(value) > 4000:
+            candidate_field_error(key, 'Each answer must be under 4,000 characters.')
     if data.get('date_of_birth') and getdate(data['date_of_birth']) >= getdate(today()):
-        frappe.throw('Date of birth must be in the past.')
+        candidate_field_error('date_of_birth', 'Date of birth must be in the past.')
     from sr_hrms.services.gender_options import joining_choices
     if data.get('gender') and data['gender'] not in joining_choices():
-        frappe.throw('Select a supported gender option.')
+        candidate_field_error('gender', 'Select a supported gender option.')
     if data.get('pin_code') and not re.fullmatch(r'\d{6}', data['pin_code']):
-        frappe.throw('PIN code must contain six digits.')
+        candidate_field_error('pin_code', 'PIN code must contain six digits.')
     for key,pattern in (('pan_number',r'[A-Z]{5}[0-9]{4}[A-Z]'),('aadhaar_number',r'[2-9][0-9]{11}'),('uan',r'[0-9]{12}'),('pf_member_id',r'[A-Z0-9/-]{5,30}'),('esic_ip_number',r'[0-9]{10,17}')):
         if data.get(key):
             data[key]=re.sub(r'\s+','',data[key]).upper()
-            if not re.fullmatch(pattern,data[key]): frappe.throw('Enter a valid '+FIELDS[key]+'.')
+            if not re.fullmatch(pattern,data[key]): candidate_field_error(key, 'Enter a valid '+FIELDS[key]+'.')
     for key,choices in (('marital_status',('Single','Married','Divorced','Widowed','Prefer not to say')),('blood_group',('A+','A-','B+','B-','AB+','AB-','O+','O-','Unknown'))):
-        if data.get(key) and data[key] not in choices: frappe.throw('Choose a valid '+FIELDS[key]+'.')
+        if data.get(key) and data[key] not in choices: candidate_field_error(key, 'Choose a valid '+FIELDS[key]+'.')
     for field in ('mobile_no','alternate_mobile_no','emergency_phone','relative_phone'):
         if data.get(field) and not re.fullmatch(r'[+()\d\s-]{7,20}', data[field]):
-            frappe.throw('Enter a valid ' + FIELDS[field] + '.')
+            candidate_field_error(field, 'Enter a valid ' + FIELDS[field] + '.')
     if data.get('ifsc_code') and not re.fullmatch(r'[A-Z]{4}0[A-Z0-9]{6}', data['ifsc_code'].upper()):
-        frappe.throw('Enter a valid IFSC.')
+        candidate_field_error('ifsc_code', 'Enter a valid IFSC.')
     if data.get('relative_aadhaar') and not re.fullmatch(r'\d{12}', data['relative_aadhaar']):
-        frappe.throw('Blood relative Aadhaar ID must contain 12 digits.')
+        candidate_field_error('relative_aadhaar', 'Blood relative Aadhaar ID must contain 12 digits.')
     if data.get('bank_account_number') and not re.fullmatch(r'\d{6,20}', data['bank_account_number']):
-        frappe.throw('Account number must contain 6â€“20 digits.')
+        candidate_field_error('bank_account_number', 'Account number must contain 6–20 digits.')
     return data
 
 
@@ -569,13 +582,16 @@ def submit(session, revision):
     if int(revision) != doc.revision:
         frappe.throw('Refresh before submitting.')
     details = clean_details(parse(doc.details, {}))
-    missing = [FIELDS[k] for k in required_candidate_fields() if not details.get(k)]
+    field_errors = {k: 'Enter ' + FIELDS[k] + '.' for k in required_candidate_fields() if not details.get(k)}
+    missing = [FIELDS[k] for k in field_errors]
     for item in parse(doc.documents, []):
         alternative = item['code'] == 'bank' and all(details.get(k) for k in ('bank_holder','bank_account_number','ifsc_code'))
         alternative |= item['code'] == 'relative' and all(details.get(k) for k in ('relative_name','relative_phone','relative_aadhaar'))
         if item['required'] and item['stage'] != 'Joining' and item['status'] in ('Missing','Rejected') and not alternative and not item.get('candidate_reason'):
             missing.append(item['label'])
+            field_errors['document.' + item['code']] = 'Upload or explain missing evidence: ' + item['label']
     if missing:
+        frappe.local.response['joining_field_errors'] = field_errors
         frappe.throw('Complete these items or explain missing evidence: ' + ', '.join(missing))
     doc.status = 'Resubmitted' if doc.status == 'Changes Requested' else 'Submitted'
     save(doc, 'Candidate submitted', candidate=True)

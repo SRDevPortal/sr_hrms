@@ -36,10 +36,10 @@ class NativeEmployee(EmployeeMaster):
         self.employee_number = (self.employee_number or "").strip().upper()
         from sr_hrms.services.employee_codes import validate_business_code
         validate_business_code(self.employee_number, self.custom_sr_status == 'Pending Onboarding',
-                               old.employee_number if old else None)
+                               old.employee_number if old else None, company=company)
         if old and not old.employee_number and self.employee_number:
-            from sr_hrms.services.attendance.rules import require_company_hr_manager
-            require_company_hr_manager(company)
+            from sr_hrms.services.employee_codes import require_code_editor
+            require_code_editor(company)
         if self.custom_sr_status not in STATUSES:
             frappe.throw("Select a valid employee status.")
         self.status = STATUSES[self.custom_sr_status]

@@ -13,9 +13,19 @@ def code_for_new_profile(company, prefix='SYNC-EMP-'):
     return make_autoname(prefix + '.#####')
 
 
-def validate_business_code(code, pending, old_code=None):
+def require_code_editor(company):
+    from sr_hrms.single_company import is_admin
+    if is_admin():
+        return
+    from sr_hrms.services.attendance.rules import require_company_hr_manager
+    require_company_hr_manager(company)
+
+
+def validate_business_code(code, pending, old_code=None, company=None):
     if old_code and old_code != code:
-        frappe.throw('Employee code cannot be changed after assignment.')
+        require_code_editor(company)
+        if not code:
+            frappe.throw('An assigned Employee Code cannot be cleared. Enter a replacement code.')
     if not code and pending:
         return
     if not code:

@@ -168,8 +168,8 @@ def _save_employee(values, link_ids, name=None):
             value = _link(value, field, link_ids, company)
         doc.set(contract["mapping"][key]["target"], value)
     doc.employee_number = (doc.employee_number or "").strip().upper()
-    if name and doc.employee_number != old_code:
-        frappe.throw("Employee code cannot be changed after creation.")
+    from sr_hrms.services.employee_codes import validate_business_code
+    validate_business_code(doc.employee_number, False, old_code if name else None, company=company)
     if not doc.employee_number:
         frappe.throw("Employee code is required.")
     frappe.get_doc("Company", company, for_update=True)

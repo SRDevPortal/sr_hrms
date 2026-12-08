@@ -174,6 +174,8 @@ def assignment_breakdown(values):
         notices.append('Payroll profile is missing. Save payment and deduction settings before generating payroll.')
     if incomplete:
         notices.append('Some components require payroll-period data. Totals below are partial estimates.')
-    return dict(lines=lines, totals=totals, incomplete=incomplete, notices=notices,
+    from sr_hrms.services.salary_preview_checks import preview_warnings
+    warnings = preview_warnings(a, lines, totals, template_active=structure.get('is_active'))
+    return dict(lines=lines, totals=totals, incomplete=incomplete, notices=notices, warnings=warnings,
         monthly_basic=flt(basic_total, 2), basic_complete=bool(basic_found and basic_complete),
         currency=structure.currency, on_date=str(day))

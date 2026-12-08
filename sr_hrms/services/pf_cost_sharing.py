@@ -71,7 +71,9 @@ def validate_assignment(a, create_component=True):
             frappe.throw('Mark the Basic salary component as Basic before using this PF wage base.')
     if a.pf_share_method == 'Percentage' and a.pf_share_base == 'Basic + Other Allowance':
         other_allowance_key(a, structure)
-    if legacy_pf or sorted(codes) != ['EPF_EMPLOYEE', 'EPF_EMPLOYER']:
+    if legacy_pf:
+        frappe.throw('This template uses legacy PF amounts or formulas. Explicit PF cost sharing requires exactly one approved Employee PF and one Employer PF rule. Ask HR to review the template and payroll profile; do not disable PF to bypass this error.')
+    if sorted(codes) != ['EPF_EMPLOYEE', 'EPF_EMPLOYER']:
         frappe.throw('Link exactly one approved Employee PF and one Employer PF rule before choosing PF shares. Separate EPS/EDLI rules require the existing setup.')
     if any(r.salary_component in pf_components for r in a.get('rule_overrides') or []):
         frappe.throw('Remove custom PF rule overrides before selecting explicit PF shares.')

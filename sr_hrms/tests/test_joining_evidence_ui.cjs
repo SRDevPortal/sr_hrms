@@ -1,0 +1,16 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const source = fs.readFileSync(path.join(__dirname, '../public/js/joining_portal.js'), 'utf8');
+const fn = source.slice(source.indexOf('  function documents()'), source.indexOf('  function render()'));
+const render = new Function('app', 'editable', 'esc', fn + ';return documents();');
+const item = {code:'aadhaar',label:'Aadhaar',required:1,waivable:0,stage:'Approval',status:'Missing',versions:[]};
+const html = (updates={}) => render({status:'Draft',documents:[{...item,...updates}]},()=>true,String);
+assert.match(html(), /data-upload="aadhaar"/);
+assert.doesNotMatch(html(), /class="secondary explain"/);
+assert.match(html({waivable:1}), /class="secondary explain"/);
+assert.match(html({required:0}), /class="secondary explain"/);
+assert.doesNotMatch(html({waivable:1,status:'Waived'}), /data-upload=|class="secondary explain"/);
+assert.match(html(), /explanation alone does not allow submission/);
+assert.match(html(), /HR must first approve/);
+console.log('PASS: mandatory upload controls, permitted exception requests, locked HR decisions and submission guidance');

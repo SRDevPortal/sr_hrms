@@ -18,7 +18,7 @@ def require_private(file, doctype, name, label='Document'):
                      'Ask HR to request a replacement upload; do not change the privacy flag manually.')
 
 
-def create_private(content, filename, doctype, name, field=None):
+def create_private(content, filename, doctype, name, field=None, label='Upload'):
     """Run normal File/storage hooks, then verify the persisted attachment."""
     file = frappe.get_doc(dict(doctype='File',
         file_name=secrets.token_hex(12) + Path(filename).suffix.lower(),
@@ -26,7 +26,7 @@ def create_private(content, filename, doctype, name, field=None):
         attached_to_name=name, attached_to_field=field))
     file.insert(ignore_permissions=True)
     file.reload()  # Storage hooks may have changed the persisted document.
-    require_private(file, doctype, name, 'Upload')
+    require_private(file, doctype, name, label)
     return file
 
 
@@ -41,7 +41,7 @@ def copy_private(source, application, employee, label):
                      'Ask the administrator to check the private storage reader and retry.')
     if not content:
         frappe.throw(f'{label}: private document is empty. Request a replacement upload.')
-    return create_private(content, source.file_name, 'Employee', employee)
+    return create_private(content, source.file_name, 'Employee', employee, label=label)
 
 
 def audit(application):

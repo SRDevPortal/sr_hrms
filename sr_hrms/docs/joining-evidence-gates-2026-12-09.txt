@@ -1,0 +1,53 @@
+Joining evidence validation - 9 December 2026
+
+Problem
+Checklist status was sufficient for submission and HR approval even when the
+latest File was missing, non-private or attached to another application.
+Conversion caught this late. Candidate explanations could also substitute for
+mandatory evidence without an HR exception decision.
+
+Change
+- A shared validator checks the current uploaded version, File existence,
+  privacy, application ownership, URL/size and completed upload scan marker.
+- Submit, HR verify, approve, new/existing employee conversion and initial
+  activation use the same validation. Field errors identify document.<code>.
+- Candidate explanations alone no longer satisfy mandatory approval items.
+  A permitted exception can be decided by HR on a Draft/Changes Requested
+  application after the candidate requests it; reviewer and reason are retained.
+  Non-waivable required items cannot be excused. The candidate UI hides that option.
+- The explicit bank-details OR cheque alternative remains. Relative contact/ID
+  text does not substitute for required Aadhaar attachments.
+- Joining-day items remain deferred until activation; any uploaded bad evidence
+  is checked immediately. Existing active staff and historical physical-photo
+  counts are not re-gated. Only latest versions count; history is not deleted.
+- Upload/storage failure messages include the affected document label.
+
+Validation performed locally
+26 new evidence/transition unit tests, 8 private-file tests, 10 session timing
+tests, 23 joining/payroll validation tests: 67 passing Python tests.
+17 Playwright recovery/mobile fixture checks pass. Evidence UI controls, upload
+feedback/locking and CSRF Node suites pass; Python/JS syntax and git diff checks pass.
+The database-backed joining suite has updated fixtures and a new real-File
+regression covering submit/verify/approve/convert. It was NOT executed here:
+this Windows workspace has no Frappe bench. Browser checks use mocked APIs,
+not live production acceptance testing.
+
+Deployment / production acceptance
+Deploy the reviewed commit through the normal bench process, including asset
+build/cache refresh and process restart. No new schema or data migration is
+introduced by this commit; the dev-to-prod MR also includes the earlier pending
+dev commits, so run the normal migrate step for the whole release.
+On an isolated test site run:
+  bench --site <test-site> run-tests --app sr_hrms --module sr_hrms.tests.test_joining
+Then verify valid upload -> submit -> review -> approve -> create employee,
+duplicate-content private uploads, missing required evidence, denied private-file
+checks, approved exceptions, existing-employee linking and initial activation.
+
+Existing affected applications
+Do not flip is_private manually or bypass the evidence gate. For an Approved
+application: withdraw approval with a reason; reject the affected current items;
+request corrections; securely upload replacements; reverify and approve; retry
+conversion. Use actual required identity evidence, not unrelated files.
+This change does not rewrite company policies, employee records, historical files
+or remote-object ACLs. Metadata validation does not certify a storage provider's
+ACL; conversion additionally reads and copies content through the provider.

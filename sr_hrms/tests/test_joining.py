@@ -356,7 +356,18 @@ class JoiningTests(unittest.TestCase):
             j.submit(session, self.app['revision'])
         for row in self.app['documents']:
             if row['required'] and row['status'] == 'Missing' and (row['stage'] != 'Joining'):
-                self.app = j.candidate_exception(session, self.app['revision'], row['code'], 'Pending evidence')
+                if row.get('waivable'):
+                    self.app = j.candidate_exception(session, self.app['revision'], row['code'], 'Pending evidence')
+                else:
+                    with self.assertRaises(frappe.ValidationError):
+                        j.candidate_exception(session, self.app['revision'], row['code'], 'Pending evidence')
+        with self.assertRaises(frappe.ValidationError):
+            j.submit(session, self.app['revision'])
+        with patch.object(j, 'scan_content'):
+            for row in self.app['documents']:
+                if row['required'] and row['stage'] != 'Joining':
+                    self.app = j.upload(session, self.app['revision'], row['code'], 'synthetic.png',
+                        base64.b64encode(('evidence-' + row['code']).encode()).decode())
         self.app = j.submit(session, self.app['revision'])
         self.assertEqual(self.app['status'], 'Submitted')
         with self.assertRaises(frappe.ValidationError):
@@ -382,6 +393,8 @@ class JoiningTests(unittest.TestCase):
         session = self.login()
         self.app = j.candidate_save(session, self.app['revision'], dict(first_name='Joining', date_of_birth='2000-01-01', gender='Male', mobile_no='9999999999', address='Test address', emergency_name='Friend', emergency_relationship='Friend', emergency_phone='9999999998',pan_number='ABCDE1234F',aadhaar_number='234567890123'))
         doc = frappe.get_doc(j.APP, self.app['name'])
+        # This test isolates login/idempotency; full evidence conversion is below.
+        doc.documents = '[]'
         doc.status = 'Approved'
         j.save(doc, 'Test fixture approval')
         result = j.convert(doc.name, doc.revision, employee_code='JOIN-' + frappe.generate_hash(length=6))
@@ -402,13 +415,13 @@ class JoiningTests(unittest.TestCase):
             date_of_birth='2000-01-01', gender='Male', mobile_no='9999999999',
             address='QA address', emergency_name='Friend', emergency_relationship='Friend',
             emergency_phone='9999999998', pan_number='ABCDE1234F', aadhaar_number='234567890123'))
-        for code in ('pan', 'aadhaar'):
+        for code in [i['code'] for i in self.app['documents'] if i['required'] and i['stage'] != 'Joining']:
             self.app = j.upload(session, self.app['revision'], code, 'fixture.png',
                 base64.b64encode(stream.getvalue()).decode())
         doc = frappe.get_doc(j.APP, self.app['name'])
         items = json.loads(doc.documents)
         for item in items:
-            if item['code'] in ('pan', 'aadhaar'):
+            if item.get('versions'):
                 item['status'] = 'Verified'
                 file = frappe.get_doc('File', item['versions'][-1]['file'])
                 self.assertEqual(file.is_private, 1)
@@ -549,9 +562,33 @@ class JoiningTests(unittest.TestCase):
 
     def test_new_employee_activation_waits_for_joining_tasks(self):
         employee = frappe._dict(name='SYNTHETIC', custom_sr_status='Active')
-        with patch.object(frappe.db, 'exists', return_value=True), patch.object(frappe.db, 'get_value', side_effect=['application', json.dumps([{'code': 'bank', 'label': 'Bank details', 'required': 1, 'status': 'Missing'}])]):
+        app=frappe._dict(documents=json.dumps([{'code':'bank','label':'Bank details','required':1,'status':'Missing'}]), details='{}')
+        with patch.object(frappe.db, 'exists', return_value=True), patch.object(frappe.db, 'get_value', return_value='application'), patch.object(frappe, 'get_doc', return_value=app):
             with self.assertRaises(frappe.ValidationError):
                 j.employee_activation_guard(employee)
+
+    def test_public_upload_is_rejected_at_each_transition(self):
+        session=self.login()
+        self.app=j.candidate_save(session,self.app['revision'],dict(first_name='Evidence',date_of_birth='2000-01-01',gender='Male',mobile_no='9999999999',address='Synthetic address',emergency_name='Friend',emergency_relationship='Friend',emergency_phone='9999999998',pan_number='ABCDE1234F',aadhaar_number='234567890123'))
+        with patch.object(j,'scan_content'):
+            self.app=j.upload(session,self.app['revision'],'aadhaar','synthetic.png',base64.b64encode(b'isolated evidence test').decode())
+        doc=frappe.get_doc(j.APP,self.app['name'])
+        item=next(i for i in json.loads(doc.documents) if i['code']=='aadhaar')
+        doc.documents=json.dumps([item]);j.save(doc,'Isolated evidence test')
+        frappe.db.set_value('File',item['versions'][-1]['file'],'is_private',0)
+        with self.assertRaisesRegex(frappe.ValidationError,'Aadhaar'):
+            j.submit(session,doc.revision)
+        self.assertEqual(frappe.db.get_value(j.APP,doc.name,'status'),'Draft')
+        doc.status='Under Review';j.save(doc,'Isolated review fixture')
+        with self.assertRaisesRegex(frappe.ValidationError,'Aadhaar'):
+            j.review(doc.name,doc.revision,'verify',code='aadhaar')
+        item['status']='Verified';doc.documents=json.dumps([item]);j.save(doc,'Legacy verified fixture')
+        with self.assertRaisesRegex(frappe.ValidationError,'Aadhaar'):
+            j.review(doc.name,doc.revision,'approve')
+        doc.status='Approved';j.save(doc,'Legacy approved fixture')
+        with self.assertRaisesRegex(frappe.ValidationError,'Aadhaar'):
+            j.convert(doc.name,doc.revision,employee_code='JOIN-BLOCKED')
+        self.assertFalse(frappe.db.get_value(j.APP,doc.name,'employee'))
 
     def test_full_bank_alternative_review_and_conversion(self):
         session = self.login()

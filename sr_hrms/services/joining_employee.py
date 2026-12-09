@@ -3,6 +3,7 @@ import frappe
 from sr_hrms.services import employee_repository as employees
 
 SCALARS = {key:key for key in ('first_name','middle_name','last_name','preferred_name',
+    'father_name','mother_name',
     'date_of_birth','gender','mobile_no','alternate_mobile_no','pan_number','aadhaar_number','marital_status','blood_group','nationality','uan','pf_member_id','esic_ip_number','personal_email')}
 SCALARS.update(bank_holder='account_holder_name',bank_name='bank_name',
     bank_account_number='bank_account_number',ifsc_code='ifsc')
@@ -22,6 +23,10 @@ def values(data):
     if data.get('address') and data.get('city') and data.get('state'):
         result['addresses']=[dict(address_type='Current',is_primary=1,address_line_1=data['address'],
             city=data['city'],state=data['state'],country='India',pin_code=data.get('pin_code'))]
+    if all(data.get(k) for k in ('permanent_address','permanent_city','permanent_state')):
+        result.setdefault('addresses', []).append(dict(address_type='Permanent', is_primary=0,
+            address_line_1=data['permanent_address'], city=data['permanent_city'],
+            state=data['permanent_state'], country='India', pin_code=data.get('permanent_pin_code')))
     if data.get('emergency_name'):
         result['emergency_contacts']=[dict(contact_name=data['emergency_name'],
             relationship=data.get('emergency_relationship'),mobile_number=data.get('emergency_phone'),is_primary=1)]

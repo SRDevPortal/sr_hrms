@@ -100,6 +100,14 @@ class JoiningSalaryUnitTests(unittest.TestCase):
         for data in ({'pan_number':'bad'}, {'aadhaar_number':'123'}):
             with self.assertRaises(ValueError): clean(data)
 
+    def test_parent_names_and_separate_permanent_pin_validation(self):
+        clean, _ = self.cleaner()
+        details=dict(father_name='Father',mother_name='Mother',permanent_address='Home',permanent_city='City',permanent_state='State',permanent_pin_code='110001')
+        self.assertEqual(clean(details),details)
+        with self.assertRaisesRegex(ValueError,'Permanent PIN'):
+            clean(dict(details,permanent_pin_code='123'))
+        self.assertIn('permanent_pin_code',self.frappe.local.response['joining_field_errors'])
+
     def test_manual_codes_pending_activation_and_edit_permission(self):
         codes = self.load('services/employee_codes.py')
         self.assertEqual(codes.code_for_new_profile('C'), '')

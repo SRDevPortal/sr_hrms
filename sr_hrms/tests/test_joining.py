@@ -4,6 +4,19 @@ import frappe
 from sr_hrms.services import joining as j
 
 class JoiningTests(unittest.TestCase):
+    def test_template_required_details_are_frozen_per_invitation(self):
+        from sr_hrms.services.joining_schema import BHARAT_REQUIRED, bharat_requirements
+        title='QA Doctor '+frappe.generate_hash(length=8)
+        template=frappe.get_doc(dict(doctype='Joining Checklist Template',title=title,enabled=1,
+            requirements=json.dumps(bharat_requirements(True)),required_candidate_fields=json.dumps(BHARAT_REQUIRED))).insert(ignore_permissions=True)
+        app=j.create_invitation(dict(candidate_name='Template Test',email='template-'+frappe.generate_hash(length=8)+'@example.invalid',joining_date='2026-12-15',template=title))
+        self.assertEqual(set(app['required_fields']),set(BHARAT_REQUIRED))
+        self.assertEqual(len(app['documents']),9)
+        template.required_candidate_fields=json.dumps([f for f in BHARAT_REQUIRED if f!='mother_name'])
+        template.save(ignore_permissions=True)
+        self.assertIn('mother_name',j.get_application(app['name'])['required_fields'])
+        self.assertFalse(any(d['code']=='academic_degree' for d in bharat_requirements(False)))
+
     def test_candidate_activity_renews_idle_timeout(self):
         session=self.login();key='joining:session:'+j.digest(session)
         frappe.cache().expire(frappe.cache().make_key(key),2)

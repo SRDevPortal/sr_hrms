@@ -14,3 +14,12 @@ assert.doesNotMatch(html({waivable:1,status:'Waived'}), /data-upload=|class="sec
 assert.match(html(), /explanation alone does not allow submission/);
 assert.match(html(), /HR must first approve/);
 console.log('PASS: mandatory upload controls, permitted exception requests, locked HR decisions and submission guidance');
+const inputFn=source.slice(source.indexOf('  function input('),source.indexOf('  async function save()'));
+const input=new Function('app','editable','esc','field',inputFn+';return input(field);');
+const app={email:'review@example.invalid',details:{mother_name:'Example Mother'},required_fields:['mother_name','permanent_pin_code']};
+assert.match(input(app,()=>true,String,['mother_name',"Mother's name"]),/Mother's name \*/);
+assert.match(input(app,()=>true,String,['permanent_pin_code','Permanent PIN code']),/Permanent PIN code \*/);
+assert.doesNotMatch(input(app,()=>true,String,['gender','Gender *','gender']),/Gender \*/);
+const email=input(app,()=>true,String,['email','Email ID','verified-email']);
+assert.match(email,/review@example.invalid/);assert.match(email,/readonly/);assert.doesNotMatch(email,/name="email"/);
+console.log('PASS: template-specific required markers and immutable invitation email');

@@ -23,6 +23,7 @@
   "preferred_name",
   "full_name",
   "father_name",
+  "mother_name",
   "name_secondary_column",
   "date_of_birth",
   "gender",
@@ -703,6 +704,11 @@
    "options": "Employee HRO",
    "label": "Manager",
    "description": "Employee HRO who manages this person. Separate from Reports To; does not grant approval access."
+  },
+  {
+   "fieldname": "mother_name",
+   "fieldtype": "Data",
+   "label": "Mother's Name"
   }
  ],
  "links": [],

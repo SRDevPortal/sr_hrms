@@ -10,7 +10,7 @@ def bank_details_allowed(item, details):
         for key in ('bank_holder', 'bank_account_number', 'ifsc_code'))
 
 
-def errors(application, items, details, phase='submit'):
+def errors(application, items, details, phase='submit', category=None):
     result = {}
     for item in items:
         code = item['code']
@@ -22,6 +22,10 @@ def errors(application, items, details, phase='submit'):
         if code == 'physical_photos':
             continue  # Historical physical receipt is not a digital upload gate.
         if status in ('Waived', 'Not Applicable'):
+            if (status == 'Not Applicable' and category == 'Fresher'
+                    and item.get('applies') == 'Experienced' and item.get('reason') == 'Fresher checklist'
+                    and not item.get('versions')):
+                continue  # Template applicability, not a discretionary HR waiver.
             if ((required and not item.get('waivable')) or not item.get('verified_by')
                     or not str(item.get('reason') or '').strip()):
                 result[key] = label + ': HR must record a permitted exception with a reason.'
@@ -54,8 +58,8 @@ def errors(application, items, details, phase='submit'):
     return result
 
 
-def enforce(application, items, details, phase):
-    issues = errors(application, items, details, phase)
+def enforce(application, items, details, phase, category=None):
+    issues = errors(application, items, details, phase, category)
     if issues:
         frappe.local.response['joining_field_errors'] = issues
         frappe.throw('Resolve these joining documents: ' + '; '.join(issues.values()))

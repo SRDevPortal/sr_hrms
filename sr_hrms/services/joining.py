@@ -37,8 +37,9 @@ def settings():
     return frappe.get_single('Joining Settings')
 
 
-def required_candidate_fields():
-    return REQUIRED
+def required_candidate_fields(doc=None):
+    from sr_hrms.services.joining_schema import configured_required
+    return configured_required(doc.get('required_fields_snapshot') if doc else None)
 
 
 def require_hr():
@@ -162,7 +163,7 @@ def view(doc, candidate=False):
         revision=doc.revision, expires_on=doc.expires_on, revoked=doc.revoked,
         employee=doc.employee, feedback=doc.feedback,
         details=parse(doc.details, {}), documents=[i for i in parse(doc.documents, []) if i.get('code') != 'physical_photos'],
-        genders=joining_choices(), required_fields=required_candidate_fields(),
+        genders=joining_choices(), required_fields=required_candidate_fields(doc),
         upload_limit_mb=settings().upload_limit_mb or 10)
     for item in data['documents']:
         # Never expose storage URLs, internal scan paths or other applicants' IDs.
@@ -281,11 +282,13 @@ def create_invitation(values):
     category = values.get('category', 'Fresher')
     if category not in ('Fresher', 'Experienced'):
         frappe.throw('Choose Fresher or Experienced.')
+    from sr_hrms.services.joining_schema import configured_required
     items = checklist_snapshot(parse(template.requirements, []), category)
     doc = frappe.get_doc(dict(doctype=APP, company=company(), candidate_name=values['candidate_name'],
         email=email, category=category, joining_date=getdate(values['joining_date']),
         department=values.get('department'), designation=values.get('designation'), reviewer=reviewer,
         template=template.name, status='Draft', details='{}', documents=json.dumps(items),
+        required_fields_snapshot=json.dumps(configured_required(template.get('required_candidate_fields'))),
         generation=0, delivery_status='Not Sent'))
     save(doc, 'Invitation created')
     return view(doc)
@@ -421,8 +424,9 @@ def clean_details(values, draft=False):
     from sr_hrms.services.gender_options import joining_choices
     if data.get('gender') and data['gender'] not in joining_choices():
         candidate_field_error('gender', 'Select a supported gender option.')
-    if data.get('pin_code') and not re.fullmatch(r'\d{6}', data['pin_code']):
-        candidate_field_error('pin_code', 'PIN code must contain six digits.')
+    for key in ('pin_code', 'permanent_pin_code'):
+        if data.get(key) and not re.fullmatch(r'\d{6}', data[key]):
+            candidate_field_error(key, FIELDS[key] + ' must contain six digits.')
     for key,pattern in (('pan_number',r'[A-Z]{5}[0-9]{4}[A-Z]'),('aadhaar_number',r'[2-9][0-9]{11}'),('uan',r'[0-9]{12}'),('pf_member_id',r'[A-Z0-9/-]{5,30}'),('esic_ip_number',r'[0-9]{10,17}')):
         if data.get(key):
             data[key]=re.sub(r'\s+','',data[key]).upper()
@@ -583,9 +587,9 @@ def submit(session, revision):
     if int(revision) != doc.revision:
         frappe.throw('Refresh before submitting.')
     details = clean_details(parse(doc.details, {}))
-    field_errors = {k: 'Enter ' + FIELDS[k] + '.' for k in required_candidate_fields() if not details.get(k)}
+    field_errors = {k: 'Enter ' + FIELDS[k] + '.' for k in required_candidate_fields(doc) if not details.get(k)}
     from sr_hrms.services.joining_evidence import errors
-    field_errors.update(errors(doc.name, parse(doc.documents, []), details, 'submit'))
+    field_errors.update(errors(doc.name, parse(doc.documents, []), details, 'submit', doc.category))
     if field_errors:
         frappe.local.response['joining_field_errors'] = field_errors
         frappe.throw('Complete these items before submitting: ' + '; '.join(field_errors.values()))
@@ -679,7 +683,7 @@ def review(name, revision, action, code=None, reason='', value=None):
                 if action == 'verify':
                     data = parse(doc.details, {})
                     from sr_hrms.services.joining_evidence import enforce
-                    enforce(doc.name, [dict(item, status='Uploaded' if item.get('versions') else 'Missing')], data, 'verify')
+                    enforce(doc.name, [dict(item, status='Uploaded' if item.get('versions') else 'Missing')], data, 'verify', doc.category)
                 item['status'] = {'verify':'Verified','reject_item':'Rejected','waive':'Waived','not_applicable':'Not Applicable'}[action]
                 if action=='verify': item.update(correction_pending=False,correction_open=False)
             item.update(reason=reason, verified_by=frappe.session.user, verified_on=str(now_datetime()))
@@ -692,10 +696,12 @@ def review(name, revision, action, code=None, reason='', value=None):
             if doc.status != 'Under Review':
                 frappe.throw('Start review before approval.')
             details = clean_details(parse(doc.details, {}))
-            if any(not details.get(key) for key in required_candidate_fields()):
-                frappe.throw('Complete required candidate details, including PAN and Aadhaar, before approval.')
+            missing = {key:'Enter ' + FIELDS[key] + '.' for key in required_candidate_fields(doc) if not details.get(key)}
+            if missing:
+                frappe.local.response['joining_field_errors'] = missing
+                frappe.throw('Complete required candidate details: ' + '; '.join(missing.values()))
             from sr_hrms.services.joining_evidence import enforce
-            enforce(doc.name, parse(doc.documents, []), details, 'approve')
+            enforce(doc.name, parse(doc.documents, []), details, 'approve', doc.category)
             doc.status = 'Approved'
         elif action == 'withdraw_approval':
             require_hr()
@@ -757,10 +763,12 @@ def convert(name, revision, employee_code=None, existing_employee=None, overwrit
         frappe.throw('Refresh and approve the current application before conversion.')
     frappe.get_doc('Company', doc.company, for_update=True)
     data = clean_details(parse(doc.details, {}))
-    if any(not data.get(key) for key in required_candidate_fields()):
-        frappe.throw('Required personal details, including PAN and Aadhaar, are incomplete.')
+    missing = {key:'Enter ' + FIELDS[key] + '.' for key in required_candidate_fields(doc) if not data.get(key)}
+    if missing:
+        frappe.local.response['joining_field_errors'] = missing
+        frappe.throw('Complete required candidate details: ' + '; '.join(missing.values()))
     from sr_hrms.services.joining_evidence import enforce
-    enforce(doc.name, parse(doc.documents, []), data, 'convert')
+    enforce(doc.name, parse(doc.documents, []), data, 'convert', doc.category)
     if existing_employee:
         employee = frappe.get_doc('Employee', existing_employee, for_update=True)
         if employee.company != doc.company or employee.status == 'Left':
@@ -782,14 +790,14 @@ def convert(name, revision, employee_code=None, existing_employee=None, overwrit
         from sr_hrms.services import employee_gateway
         values = dict(doctype='Employee HRO', employee_code=str(employee_code).strip(), company=doc.company,
             status='Pending Onboarding', first_name=data['first_name'], last_name=data.get('last_name'),
-            date_of_birth=data['date_of_birth'], gender=data['gender'], personal_email=doc.email,
+            date_of_birth=data['date_of_birth'], gender=data.get('gender'), personal_email=doc.email,
             mobile_no=data['mobile_no'], department=doc.department, designation=doc.designation,
             current_company_joining_date=doc.joining_date, original_joining_date=doc.joining_date,
             login_email='', bank_account_number=data.get('bank_account_number'), ifsc=data.get('ifsc_code'),
             account_holder_name=data.get('bank_holder'),
             bank_name=data.get('bank_name'),
-            emergency_contacts=[dict(contact_name=data['emergency_name'], relationship=data['emergency_relationship'],
-                mobile_number=data['emergency_phone'], is_primary=1)])
+            emergency_contacts=[dict(contact_name=data['emergency_name'], relationship=data.get('emergency_relationship'),
+                mobile_number=data.get('emergency_phone'), is_primary=1)] if data.get('emergency_name') else [])
         employee = employee_gateway.get_doc(values)
         from sr_hrms.services.joining_employee import values as personal_values
         employee.update(personal_values(data))
@@ -833,6 +841,8 @@ def bootstrap():
     from sr_hrms.setup.joining_document_upgrade import execute, use_doctor_templates
     execute()
     use_doctor_templates()
+    from sr_hrms.setup.bharat_joining_templates import install
+    install()
 
 
 def validate_settings(doc, method=None):
@@ -857,12 +867,17 @@ def employee_activation_guard(doc, method=None):
         return
     application = frappe.get_doc(APP, name)
     from sr_hrms.services.joining_evidence import enforce
-    enforce(name, parse(application.documents, []), parse(application.details, {}), 'activate')
+    enforce(name, parse(application.documents, []), parse(application.details, {}), 'activate', application.category)
 
 
 def validate_template(doc, method=None):
     if not WRITE.get():
         require_hr()
+    from sr_hrms.services.joining_schema import configured_required
+    try:
+        configured_required(doc.get('required_candidate_fields'))
+    except (ValueError, TypeError) as exc:
+        frappe.throw(str(exc))
     rows = parse(doc.requirements, [])
     codes = set()
     for row in rows:

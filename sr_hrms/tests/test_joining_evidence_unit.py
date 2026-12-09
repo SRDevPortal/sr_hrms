@@ -126,7 +126,7 @@ class JoiningEvidenceTests(unittest.TestCase):
         scope=dict(frappe=self.frappe,json=json,APP='Joining Application',EDITABLE={'Draft','Changes Requested'},
             TERMINAL={'Rejected','Withdrawn','Converted'},session_doc=lambda *args:self.doc,
             application=lambda *args:self.doc,parse=lambda value,default=None:json.loads(value) if isinstance(value,str) else value,
-            clean_details=lambda value:value,required_candidate_fields=lambda:[],FIELDS={},
+            clean_details=lambda value:value,required_candidate_fields=lambda *args:[],FIELDS={},
             save=self.saved,view=lambda doc,*args:doc,notify_reviewer=self.notified,notify_candidate=self.notified,
             require_hr=Mock(),now_datetime=lambda:'2026-12-09',candidate_field_error=lambda key,message:self.frappe.throw(message))
         tree=ast.parse((ROOT/'services/joining.py').read_text(encoding='utf-8'))
@@ -186,6 +186,23 @@ class JoiningEvidenceTests(unittest.TestCase):
         self.item.update(status='Missing',versions=[],candidate_reason='Unavailable');w=self.workflow()
         with self.assertRaisesRegex(ValueError,'cannot be waived'):w['review']('APP',1,'waive',code=self.item['code'],reason='HR reviewed')
         self.saved.assert_not_called()
+
+    def test_template_experience_exclusion_is_not_an_unaudited_waiver(self):
+        item=dict(self.item,status='Not Applicable',applies='Experienced',reason='Fresher checklist',versions=[])
+        self.assertFalse(self.policy.errors('APP',[item],{},'approve',category='Fresher'))
+        self.assertTrue(self.policy.errors('APP',[item],{},'approve',category='Experienced'))
+        self.assertTrue(self.policy.errors('APP',[dict(item,applies='All')],{},'approve',category='Fresher'))
+
+    def test_template_fields_are_checked_before_submit_approve_and_convert(self):
+        self.item['status']='Verified'
+        for action,status in [('submit','Draft'),('approve','Under Review'),('convert','Approved')]:
+            w=self.workflow(status);w['required_candidate_fields']=lambda doc:['mother_name','permanent_city']
+            w['FIELDS']={'mother_name':"Mother's name",'permanent_city':'Permanent city'}
+            with self.assertRaisesRegex(ValueError,"Mother's name"):
+                if action=='submit':w['submit']('SESSION',1)
+                elif action=='approve':w['review']('APP',1,'approve')
+                else:w['convert']('APP',1,employee_code='TEST')
+            self.saved.assert_not_called()
 
 
 if __name__ == '__main__': unittest.main()

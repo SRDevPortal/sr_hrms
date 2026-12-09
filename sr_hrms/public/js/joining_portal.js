@@ -24,7 +24,7 @@
     lastActivity=lastHeartbeat=Date.now();render();notice('Session restored. Your saved progress is ready.');
   }
   const sections = [
-    ['Personal details', [['first_name','First name *'],['middle_name','Middle name'],['last_name','Last name'],['preferred_name','Preferred name'],['date_of_birth','Date of birth *','date'],['gender','Gender *','gender'],['mobile_no','Mobile number *','tel'],['alternate_mobile_no','Alternate mobile number','tel'],['pan_number','PAN number (e.g. ABCDE1234F)'],['aadhaar_number','Aadhaar number (12 digits)'],['marital_status','Marital status','marital'],['blood_group','Blood group','blood'],['nationality','Nationality'],['address','Current address *','textarea'],['city','City (required to copy address to profile)'],['state','State (required to copy address to profile)'],['pin_code','PIN code']]],
+    ['Personal details', [['first_name','First name *'],['middle_name','Middle name'],['last_name','Last name'],['father_name',"Father's name"],['mother_name',"Mother's name"],['email','Email ID','verified-email'],['preferred_name','Preferred name'],['date_of_birth','Date of birth *','date'],['gender','Gender *','gender'],['mobile_no','Mobile number *','tel'],['alternate_mobile_no','Alternate mobile number','tel'],['pan_number','PAN number (e.g. ABCDE1234F)'],['aadhaar_number','Aadhaar number (12 digits)'],['marital_status','Marital status','marital'],['blood_group','Blood group','blood'],['nationality','Nationality'],['address','Current address *','textarea'],['city','City (required to copy address to profile)'],['state','State (required to copy address to profile)'],['pin_code','Current PIN code'],['permanent_address','Permanent address','textarea'],['permanent_city','Permanent city'],['permanent_state','Permanent state'],['permanent_pin_code','Permanent PIN code']]],
     ['Contacts & background', [['emergency_name','Emergency contact name *'],['emergency_relationship','Relationship *'],['emergency_phone','Emergency phone *','tel'],['relative_name','Blood relative name'],['relative_phone','Blood relative phone','tel'],['relative_aadhaar','Blood relative Aadhaar ID'],['education','Education details','textarea'],['previous_employment','Previous employment details','textarea']]],
     ['Bank details', [['bank_holder','Account holder'],['bank_name','Bank name'],['bank_account_number','Account number'],['ifsc_code','IFSC'],['uan','UAN (if applicable)'],['pf_member_id','PF member ID (if applicable)'],['esic_ip_number','ESIC IP number (if applicable)'],['notes','Notes for HR','textarea']]],
     ['Documents', []], ['Review & submit', []]
@@ -187,7 +187,9 @@
     content.querySelectorAll('[data-history]').forEach(el=>details[el.dataset.history][Number(el.dataset.row)][el.dataset.field]=el.value);
   }
   function input([key,label,type]) {
-    if ((app.required_fields || []).includes(key) && !label.includes('*')) label += ' *';
+    if(type==='verified-email')return `<label>Email ID *<input type="email" value="${esc(app.email)}" readonly aria-label="Verified invitation email"></label>`;
+    label=label.replace(/ \*$/, '');
+    if ((app.required_fields || []).includes(key)) label += ' *';
     const val=app.details[key]||'', disabled=editable()?'':'disabled';
     if(type==='marital'||type==='blood'){
       const choices=type==='marital'?['Single','Married','Divorced','Widowed']:['A+','A-','B+','B-','AB+','AB-','O+','O-'];

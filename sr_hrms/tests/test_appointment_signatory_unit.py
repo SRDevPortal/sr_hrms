@@ -62,7 +62,7 @@ class SignatoryTests(unittest.TestCase):
         source = Path(__file__).parents[1] / 'services' / 'appointments.py'
         node = next(n for n in ast.parse(source.read_text(encoding='utf-8')).body if isinstance(n, ast.FunctionDef) and n.name == 'second_generation_html')
         details = dict(template_snapshot=dict(self.template(), layout_version=3, logo_data='', company_address='Office', accent_color='#123456', font_size=14, footer_text='Confidential'), values=dict(employee_name='Demo Employee', issue_date='2026-12-11'), body='Test appointment', policies='')
-        namespace = dict(data=lambda doc: details, cint=int, escape=escape)
+        namespace = dict(data=lambda doc: details, cint=lambda v: int(v or 0), escape=escape)
         exec(compile(ast.Module(body=[node], type_ignores=[]), str(source), 'exec'), namespace)
         with patch.dict('sys.modules', {'sr_hrms.services.appointment_signatory': signatory}):
             markup = namespace['second_generation_html'](SimpleNamespace(company='Test Company', status='Draft', name='DEMO-LETTER', employee='EMP-DEMO', get=lambda key: 'EMP-DEMO'))

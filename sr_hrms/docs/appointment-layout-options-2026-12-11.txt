@@ -1,0 +1,18 @@
+Appointment layout options - 11 December 2026
+
+Template editor: Hide employee code on letter (default off) and Appointment
+and salary heading alignment (Left/Center/Right, default Left).
+The automatic employee-code metadata line is omitted when requested; employee
+records and explicit employee_id tokens in user-authored wording are unchanged.
+Alignment applies only to the main letter and salary-annexure headings, not
+policy headings or table cells. Settings are frozen in each letter snapshot.
+Existing issued snapshots and templates without options keep existing behavior.
+
+One-time migrate hook configures only Bharat Homeopathy Private Limited's
+Bharat Appointment Letter - Khushboo Mishra template: hide code, center headings.
+The marker prevents later migrations from undoing HR's subsequent choices.
+Existing drafts must be explicitly saved/refreshed to use current template settings.
+
+Verified: four real-renderer option combinations; six signatory regression checks;
+existing appointment editor field checks; Chromium screen/print alignment and
+hidden code checks; Python/JS syntax and diff checks. Live deployment pending.

@@ -23,6 +23,8 @@
     "footer_text",
     "font_size",
     "page_size",
+    "hide_employee_code",
+    "heading_alignment",
     "policies",
     "policies_heading",
     "layout_version",
@@ -152,6 +154,20 @@
       "fieldtype": "Long Text",
       "label": "Signatory artwork",
       "description": "Signature/stamp artwork only; electronic approval remains required."
+    },
+    {
+      "fieldname": "hide_employee_code",
+      "fieldtype": "Check",
+      "label": "Hide employee code on letter",
+      "default": "0",
+      "description": "Hides the automatic employee-code line. Employee records and explicit wording placeholders remain unchanged."
+    },
+    {
+      "fieldname": "heading_alignment",
+      "fieldtype": "Select",
+      "label": "Appointment and salary heading alignment",
+      "options": "Left\nCenter\nRight",
+      "default": "Left"
     }
   ],
   "permissions": [

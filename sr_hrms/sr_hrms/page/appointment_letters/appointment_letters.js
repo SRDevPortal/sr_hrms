@@ -104,6 +104,8 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       {fieldname:'logo_upload',fieldtype:'HTML',options:'<label>Company logo</label><input type="file" accept="image/png,image/jpeg" class="al-logo-input"><button type="button" class="btn btn-default al-remove-logo">Remove logo</button><small class="al-logo-status">PNG or JPEG, up to 500 KB. Optional.</small>'},
       {fieldname:'letter_heading',fieldtype:'Data',label:'Letter heading',reqd:1},
       {fieldname:'footer_text',fieldtype:'Small Text',label:'Footer text'},
+      {fieldname:'hide_employee_code',fieldtype:'Check',label:'Hide employee code on letter',default:0,description:'Hides the automatic code line. Does not change employee records or codes explicitly included in letter wording.'},
+      {fieldname:'heading_alignment',fieldtype:'Select',label:'Appointment and salary heading alignment',options:'Left\nCenter\nRight',default:'Left'},
       {fieldname:'font_size',fieldtype:'Int',label:'Font size (10–18)',reqd:1},
       {fieldname:'page_size',fieldtype:'Select',options:'A4\nLetter',label:'Paper size',reqd:1},
       {fieldtype:'Section Break',label:'Letter wording'},

@@ -1,0 +1,26 @@
+Appointment signature placement - 11 December 2026
+
+Cause: Bharat signature/stamp artwork was baked into the full-page letterhead
+background and appeared in the footer rather than the company signature cell.
+
+The template now supports optional signatory artwork and printed name, configured
+in the appointment-template editor. Artwork is normalized to PNG, size limited,
+and included in each letter snapshot. It flows with the company signature cell
+above its line. Employee acknowledgement remains separate; artwork does not
+create electronic approval. Unsigned samples explicitly say approval pending.
+Templates without artwork retain their existing appearance.
+
+Validation: six image/render unit tests and existing appointment-editor field
+checks pass; Python compile, JS syntax and diff checks pass. The full Frappe
+appointment workflow suite requires a bench and was not run here.
+
+Bharat review sample: two pages generated locally from the saved dummy draft,
+with the original blank brand and supplied stamp, both visually inspected.
+The actual production PDF renderer remains unchanged until deployment.
+
+Deployment: migrate/build/restart, then configure the Bharat appointment template
+with the supplied signature PNG and Khushboo Mishra as the printed name. Use a
+separate appointment letterhead made from the original blank brand (without a
+footer signature), so unrelated uses of the existing letterhead remain intact.
+Refresh only the demo draft to capture the new template snapshot; verify the
+live PDF before issuing new employee letters. Do not rewrite issued snapshots.

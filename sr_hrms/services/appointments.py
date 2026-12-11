@@ -208,7 +208,7 @@ def get_template(name):
     doc = frappe.get_doc(TEMPLATE, name)
     if doc.company != company():
         frappe.throw('Access denied.', frappe.PermissionError)
-    result = {k:doc.get(k) for k in ('name','title','body','company_address','signatory','signatory_title','accent_color','expiry_days','email_notifications','approved_wording','revision','logo_data','letter_heading','footer_text','font_size','page_size','policies','policies_heading','layout_version','letter_kind','custom_letter_head')}
+    result = {k:doc.get(k) for k in ('name','title','body','company_address','signatory','signatory_title','signatory_image','signatory_display_name','accent_color','expiry_days','email_notifications','approved_wording','revision','logo_data','letter_heading','footer_text','font_size','page_size','policies','policies_heading','layout_version','letter_kind','custom_letter_head')}
     from sr_hrms.services import letterheads
     result['letterhead_snapshot']=letterheads.snapshot(doc.get('custom_letter_head') or letterheads.default_name())
     from sr_hrms.services.appointment_salary import normalize
@@ -241,6 +241,12 @@ def save_template(values, name=None, revision=None):
     unknown = set(re.findall(r'{{\s*(.*?)\s*}}', wording)) - set(TOKENS)
     if unknown or re.search(r'{[%#]',wording):
         frappe.throw('Use only the supported placeholders shown in the editor.')
+    from sr_hrms.services.appointment_signatory import normalize_image
+    try:
+        doc.signatory_image = normalize_image(v.get('signatory_image', doc.get('signatory_image')))
+    except ValueError as exc:
+        frappe.throw(str(exc))
+    doc.signatory_display_name = clean(v.get('signatory_display_name', doc.get('signatory_display_name')), 'Signatory display name', False, 200)
     doc.signatory = clean(v.get('signatory'), 'Signatory')
     if not frappe.db.get_value('User',doc.signatory,'enabled') or not hr(doc.signatory):
         frappe.throw('Signatory must be an enabled HR or Admin user.')
@@ -630,7 +636,11 @@ def second_generation_html(doc):
     signatures = []
     for key,label in [('company_signature','For '+doc.company),('employee_signature','Employee acknowledgement')]:
         sig = d.get(key)
-        signatures.append('<td><b>'+escape(label)+'</b><div class="signature">'+escape(sig['name'] if sig else 'Awaiting electronic acknowledgement')+'</div><small>'+escape((t['signatory_title'] if key=='company_signature' else d['values']['employee_name']))+'</small>'+('<small>'+escape(sig['user'])+'<br>'+escape(sig['at'])+'</small>' if sig else '')+'</td>')
+        from sr_hrms.services.appointment_signatory import company_cell
+        if key == 'company_signature' and t.get('signatory_image'):
+            signatures.append(company_cell(t, sig, label))
+        else:
+            signatures.append('<td><b>'+escape(label)+'</b><div class="signature">'+escape(sig['name'] if sig else 'Awaiting electronic acknowledgement')+'</div><small>'+escape((t['signatory_title'] if key=='company_signature' else d['values']['employee_name']))+'</small>'+('<small>'+escape(sig['user'])+'<br>'+escape(sig['at'])+'</small>' if sig else '')+'</td>')
     footer = '<footer>'+escape(t.get('footer_text') or 'Private and confidential | '+doc.company)+'<br>Reference: '+escape(doc.name)+'<br><span class="hash">Terms SHA-256: '+escape(d.get('hash','Draft - not issued'))+'</span></footer>'
     meta = '<div class="meta"><b>'+escape(d['values']['employee_name'])+'</b><span>Employee: '+escape(doc.employee if doc.get('employee') else d['values']['employee_id'])+'</span><span>Issued: '+escape(d['values'].get('issue_date') or '-')+' | '+escape(doc.status)+'</span></div>'
     acceptance = 'Acknowledgement applies to this appointment letter and the employment policies on the following page.' if policies else 'Acknowledgement applies to the terms in this appointment letter.'

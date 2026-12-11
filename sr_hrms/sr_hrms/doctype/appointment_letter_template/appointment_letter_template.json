@@ -11,6 +11,8 @@
     "company_address",
     "signatory",
     "signatory_title",
+    "signatory_display_name",
+    "signatory_image",
     "accent_color",
     "expiry_days",
     "email_notifications",
@@ -139,6 +141,17 @@
       "fieldtype": "Long Text",
       "label": "Salary breakup defaults (JSON)",
       "hidden": 1
+    },
+    {
+      "fieldname": "signatory_display_name",
+      "fieldtype": "Data",
+      "label": "Printed signatory name"
+    },
+    {
+      "fieldname": "signatory_image",
+      "fieldtype": "Long Text",
+      "label": "Signatory artwork",
+      "description": "Signature/stamp artwork only; electronic approval remains required."
     }
   ],
   "permissions": [

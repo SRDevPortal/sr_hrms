@@ -7,6 +7,7 @@
  "field_order": [
   "title",
   "enabled",
+  "required_candidate_fields",
   "requirements"
  ],
  "fields": [
@@ -28,6 +29,13 @@
    "label": "Requirements",
    "options": "JSON",
    "reqd": 1
+  },
+  {
+   "fieldname": "required_candidate_fields",
+   "fieldtype": "Code",
+   "label": "Mandatory candidate details",
+   "options": "JSON",
+   "description": "JSON list of candidate field keys. Blank keeps the standard requirements. Invitation email is always mandatory and verified separately."
   }
  ],
  "permissions": [

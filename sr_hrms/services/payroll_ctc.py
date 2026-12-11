@@ -46,6 +46,11 @@ def resolve_monthly_gross(assignment, on_date, profile=None, period_end=None):
                        payable_days=days, salary_proration_factor=1, calendar_proration_factor=1,
                        esi_applicable=int(bool(profile.get('esi_applicable'))),
                        esi_eligibility_wages=gross, ctc_preview=True)
+        if context.esi_applicable and any(rule and rule.template_code in ('ESI_EMPLOYEE', 'ESI_EMPLOYER') for _, _, rule, _ in prepared):
+            from sr_hrms.services.payroll_statutory import preview_esi_wages
+            candidate = frappe._dict(employee=assignment.employee, company=assignment.company,
+                from_date=on_date, monthly_gross=gross)
+            context.esi_eligibility_wages = preview_esi_wages(candidate, settings)
         employer = 0
         from sr_hrms.services.company_pf import is_hra
         from sr_hrms.services.payroll import component_monthly_amount

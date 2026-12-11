@@ -1,6 +1,6 @@
 """Company-scoped payroll decisions. Never cache policy state across sites."""
 import frappe
-from frappe.utils import getdate, flt, add_months, get_first_day
+from frappe.utils import getdate, flt, add_months, get_first_day, add_days
 from sr_hrms.services import employee_gateway as gateway
 
 
@@ -17,6 +17,14 @@ def esi_wages(employee, company, day, current_wages, settings):
     if settings.get('esi_coverage_mode') == 'Current Salary':
         return current_wages
     from sr_hrms.services.payroll import get_salary_assignment_segments
+    start = esi_period_start(employee, company, day, settings)
+    segments = get_salary_assignment_segments(employee, company, start, day)
+    # The lowest covered-period salary retains eligibility after a raise. Rates
+    # and ceilings remain in the employee's effective, configurable Payroll Rule.
+    return min(flt(s.assignment.monthly_gross or s.assignment.base_salary) for s in segments)
+
+
+def esi_period_start(employee, company, day, settings):
     day = getdate(day)
     month = int(settings.get('esi_period_start_month') or 4)
     duration = int(settings.get('esi_period_months') or 6)
@@ -25,10 +33,30 @@ def esi_wages(employee, company, day, current_wages, settings):
         start = getdate(add_months(start, duration))
     joined = gateway.get_value('Employee HRO', employee, 'current_company_joining_date')
     start = max(start, getdate(joined)) if joined else start
-    segments = get_salary_assignment_segments(employee, company, start, day)
-    # The lowest covered-period salary retains eligibility after a raise. Rates
-    # and ceilings remain in the employee's effective, configurable Payroll Rule.
-    return min(flt(s.assignment.monthly_gross or s.assignment.base_salary) for s in segments)
+    return start
+
+
+def preview_esi_wages(assignment, settings):
+    """Overlay a proposed revision on the same historical coverage used by payroll."""
+    current = flt(assignment.monthly_gross)
+    if settings.get('esi_coverage_mode') == 'Current Salary':
+        return current
+    day = getdate(assignment.from_date)
+    start = esi_period_start(assignment.employee, assignment.company, day, settings)
+    if start >= day:
+        return current
+    rows = gateway.get_all('Salary Structure Assignment', filters={
+        'employee': assignment.employee, 'company': assignment.company,
+        'status': ['in', ['Active', 'Approved']], 'from_date': ['<', day]},
+        fields=['from_date', 'to_date'], order_by='from_date asc', limit_page_length=0)
+    history = [r for r in rows if not r.to_date or getdate(r.to_date) >= start]
+    if not history:
+        return current  # Initial assignment, with no covered-period salary history.
+    from sr_hrms.services.payroll import get_salary_assignment_segments
+    history_start = max(start, min(getdate(r.from_date) for r in history))
+    segments = get_salary_assignment_segments(assignment.employee, assignment.company,
+        history_start, add_days(day, -1))
+    return min([current] + [flt(s.assignment.monthly_gross or s.assignment.base_salary) for s in segments])
 
 
 def deduction_sources(structure, company, day, settings):

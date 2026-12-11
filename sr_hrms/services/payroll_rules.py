@@ -594,6 +594,20 @@ def assignment_override(assignment, salary_component):
     return None
 
 
+def has_esi_eligibility(rule):
+    if (rule.get('condition_expression') or '').strip():
+        return True
+    # Existing rules can encode eligibility inline; retain those explicit conditions.
+    try:
+        tree = ast.parse(rule.get('formula') or '', mode='eval')
+    except SyntaxError:
+        return False
+    wage_names = {'gross', 'monthly_gross', 'base_salary', 'annual_ctc', 'esi_eligibility_wages'}
+    return any(isinstance(node, ast.Compare) and any(
+        isinstance(child, ast.Name) and child.id in wage_names for child in ast.walk(node))
+        for node in ast.walk(tree))
+
+
 def calculate_rule(rule, context, assignment, employee, start_date, end_date, settings=None):
     settings = settings or company_payroll_settings(rule.company)
     from sr_hrms.services.pf_cost_sharing import share_result
@@ -620,6 +634,8 @@ def calculate_rule(rule, context, assignment, employee, start_date, end_date, se
     is_esi = rule.template_code in {'ESI_EMPLOYEE', 'ESI_EMPLOYER'}
     if is_esi and 'esi_applicable' in local_context and not local_context.esi_applicable:
         return _result(rule, 0, 0, 'ESI disabled in the employee payroll profile.', local_context, settings)
+    if is_esi and not has_esi_eligibility(rule):
+        frappe.throw('Configure and approve an explicit ESIC eligibility condition for rule ' + rule.name + '. Use esi_eligibility_wages and the company-approved threshold; cost sharing does not define eligibility.')
     if rule.template_code in {'EPF_EMPLOYER', 'EPS_EMPLOYER', 'EDLI_EMPLOYER'} and assignment.get('pf_override_method') == 'Not Applicable':
         return _result(rule, 0, 0, 'PF not applicable on the salary assignment.', local_context, settings)
     if rule.get('pf_configurable_policy') and rule.template_code == 'EPF_EMPLOYEE':
@@ -765,7 +781,9 @@ def employee_statutory_override(rule, assignment, context, settings):
 
     if template_code == "EPF_EMPLOYEE":
         mode = assignment.get("pf_override_method") or "Company Rule"
-        if mode == 'Company Rule' and rule.get('pf_configurable_policy'):
+        if mode == 'Company Rule' and (rule.get('pf_configurable_policy') or (
+                assignment.get('pf_cost_mode') in ('Both shares from salary', 'Employer share paid extra')
+                and assignment.get('pf_share_method') == 'Approved company rules')):
             return None  # Use the approved rule's actual base, rate/formula and controls.
         if mode == "Company Rule":
             from sr_hrms.services.company_pf import monthly_pf

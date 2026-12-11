@@ -1,0 +1,108 @@
+BHARAT LIVE PAYROLL AUDIT - 8 December 2026
+Site: https://dev-sr.butest.tech
+Scope: authenticated, read-only salary preview API and configuration/metadata inspection.
+No salary assignment, payroll profile, company rule, payslip or Payroll Entry was saved/submitted.
+No employee email was sent. API credentials are not included in this report.
+
+VERDICT: NOT READY FOR UNCONDITIONAL SIGN-OFF.
+48 preview requests: 41 returned calculations, 7 returned validation errors.
+32 configured scenarios independently reconciled against decimal arithmetic.
+This verifies the full-month salary illustration, not attendance-driven submitted payroll.
+
+FOUR TYPES, MONTHLY GROSS 20,000, EFFECTIVE 2026-12-01
+Basic 10,000; HRA 5,000; Other Allowance 5,000.
+Current live Percentage base: Basic + HRA (not Basic + Other Allowance).
+ESIC applicable explicitly enabled for ESIC cases. No TDS/other adjustments.
+
+Type         EmployeePF EmployerPF EmployeeESI EmployerESI Net-both-in Net-employer-extra
+PF only      1800       1800       0           0           16400       18200
+ESIC only    0          0          150         650         19200       19850
+PF + ESIC    1800       1800       150         650         15600       18050
+Neither      0          0          0           0           20000       20000
+Both-in CTC remains20,000. Extra-mode CTC:21800 /20650 /22450 /20000.
+ESIC-only and Neither require PF cost mode Use existing setup, override Not Applicable.
+
+CONFIRMED GAPS
+1. No-PF templates blocked by new-form defaults (HIGH).
+   Metadata defaults PF cost mode to Both shares from salary for every template.
+   ESI-only d58a0d0fcf and neither2c1f24bd10 then fail:
+   Link exactly one approved Employee PF and one Employer PF rule before choosing PF shares.
+   Read-only preview succeeds when PF cost mode=Use existing setup and PF override=Not Applicable.
+   Both templates must work without requiring HR to discover this workaround.
+
+2. Required Basic + Other Allowance support is not deployed (HIGH).
+   Live metadata options remain Basic + HRA / Basic / Monthly Gross.
+   pf_other_allowance_component is absent. Passing new base to live API returns Select the PF wage base.
+   Thus this is not only a browser cache problem: live backend rejects it too.
+   HRA=Other in the current templates masks the wrong base numerically.
+   Repository fix e8e981d must be deployed and schema migrated before verifying it live.
+
+3. PF cap differs by selected mode (HIGH configuration risk).
+   Approved company PF formulas: min(annual_ctc /12 *0.09,3000).
+   At gross36,000, Use existing setup produces PF3000 per share.
+   Default direct Percentage produces3240 per share; it bypasses the rule formula cap.
+   Wage ceiling15,000 correctly gives1800 per share, but this is not a3000 contribution cap.
+   Approved company rules selection fails: Approve a configurable company PF policy for both shares first.
+   Current rules have pf_configurable_policy=0. Configure/approve the intended policy rather
+   than assuming the old cap applies in direct Percentage mode.
+
+4. ESIC eligibility is not bounded by current rule conditions (configuration review needed).
+   Approved employee/employer ESIC formulas are annual_ctc /12 *0.0075 and *0.0325.
+   condition_expression is blank on both. With applicability ON, ESIC is charged at20,000,
+   21,000,21,001 and36,000. At36,000: employee270, employer1170.
+   Applicability OFF correctly zeroes both. Settings select Contribution Period (April start,6 months),
+   but blank rule conditions do not use an eligibility threshold.
+   This is not a claim that all salaries above21,000 are ineligible: continuation/history must
+   be considered. New-entry threshold and contribution-period continuation need explicit validation.
+   Salary preview uses current salary, while actual payroll resolves contribution-period wages;
+   parity for employees with raises remains untested.
+
+PASSED / OBSERVED
+- Full-month split and net/CTC math at20,000 /21,000 /21,001 /36,000 for all four types,
+  with both employer-cost modes, after explicit PF opt-out on no-PF templates.
+- Employer recoveries counted once; employee/employer contributions separately displayed.
+- Independent mode combinations at20,000: PF-in +ESIC-extra net16250/CTC20650;
+  PF-extra +ESIC-in net17400/CTC21800.
+- ESIC OFF with both template leaves only PF deductions.
+- PF rate10% and Fixed total3600 respected.
+- PF wage ceiling15000 respected at gross36000.
+- Zero salary and negative PF rate rejected.
+- 2026-09-01 rejected because earning rules begin2026-10-01; intentional coverage guard.
+- Legacy contribution cap3000 retained in legacy setup.
+
+LIMITS / NEXT VALIDATION
+Actual payslip generation/submission, attendance/LOP/partial-month proration, mid-month salary
+changes, ESIC continuation after raises, loans/TDS/professional tax, adjustments, journals/payment,
+permissions with an employee account, and save/activation flows were not exercised in this audit.
+Browser runtime could not start; these are live backend preview/configuration results, not a UI pass.
+No production-readiness claim is made for untested paths. Fix/configure the gaps first, then run
+isolated test employee payroll through draft and submission in an approved test environment.
+
+Evidence files (local, ignored outputs): payroll_audit_default_cases.json,
+payroll_audit_matrix.json, payroll_audit_extra.json, payroll_audit_rules.json,
+payroll_audit_templates.json. These contain real configuration/record IDs, no API credential.
+
+LOCAL CODE FOLLOW-UP - 8 December 2026 (requires deployment)
+- Templates without PF ignore PF cost-sharing defaults; managed profiles mark PF off.
+- New assignments use Approved company rules, preserving effective formulas and caps,
+  including older approved rules without the configurable-policy flag.
+- Direct Percentage/Fixed PF has an explicit contribution limit per share before
+  attendance proration. Zero means no cap; UI explains that direct shares replace rule caps.
+- Basic + Other Allowance remains selectable; preview shows the calculation and cap.
+- ESIC preview/CTC calculation considers covered-period assignment history after raises.
+- Applicable ESIC rules now require an explicit condition or inline wage comparison.
+  Missing eligibility fails with an actionable message, rather than silently charging all wages.
+- ESIC rule conditions are displayed next to rates and independent cost-sharing options.
+
+ROLLOUT REQUIREMENTS
+Deploy the pushed code, run the site's schema migration, rebuild assets and clear cache.
+Before ESIC payroll, HR must configure and approve effective employee/employer ESIC rule
+conditions using the company-approved eligibility policy and esi_eligibility_wages where
+appropriate. Current live blank-condition ESIC rules will be blocked by this release.
+No live rules, rates, thresholds or assignments were changed by this code release.
+Existing assignments retain their stored PF method/base; review existing direct overrides
+explicitly. Selecting Approved company rules does not rewrite the approved formula itself.
+Run Frappe integration tests and isolated draft/submitted payroll for all four types after
+migration and policy configuration. Local validation: 21 Python unit tests and 4 Node UI
+suites passed. Frappe/database integration tests require the deployed bench and were not run.
+These local results do not replace the live payroll limitations documented above.

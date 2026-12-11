@@ -1,0 +1,58 @@
+BHARAT READ-ONLY FIX VERIFICATION — 8 December 2026
+Site: https://bhomeo.buopso.net
+Company: Bharat Homeopathy Private Limited
+
+Scope: read-only configuration/metadata/served-asset inspection and transient
+salary previews. No Employee, salary template, Payroll Rule, company setting,
+salary assignment, invitation or payroll record was created or updated here.
+Do not confuse this site with the earlier dev-erp.buopso.care QA environment.
+
+NOT YET DEPLOYED / NOT FIXED LIVE
+- Served joining_portal.js lacks resumeSession and join-action-message.
+- Served native_employee_form.js lacks canEditCode.
+- No-PF and ESIC-only templates still fail the approved PF-pair validation when
+  the form's PF cost-sharing defaults are supplied, at both 20,000 and 36,000.
+- Salary metadata still defaults pf_share_method to Percentage and lacks
+  pf_share_contribution_limit. Basic + Other Allowance is present in metadata.
+  This is partial/older deployment, not proof that latest code is fully live.
+
+WHAT PASSED
+- PF-only transient previews: 20,000 gross -> 1,800 per PF share, 16,400 take-home
+  with employer PF included; 36,000 -> 3,000 per share, 30,000 take-home.
+- Bharat's approved PF formula is min((basic + bhao) * 0.12, 3000), so the Buopso
+  33,600-threshold discontinuity does not exist in the inspected Bharat PF formula.
+- Both-PF-and-ESIC preview calculates, but this does not certify eligibility:
+  approved ESIC rules have blank condition_expression and unconditional salary
+  percentage formulas. At 36,000 they still return employee 270 / employer 1,170.
+  Appropriate eligibility/continuation policy remains a company decision.
+
+UNCHANGED CONFIGURATION BLOCKERS
+- Four managed salary templates are inactive: 23eeb7cd78, 273505f9ab,
+  2ec35f275f, bc1a7832dc (custom_sr_is_active=0, is_active=No).
+- No Salary Structure Assignments were returned for this account.
+- Previews are partial estimates because TDS requires payroll-period data.
+- No payroll generation/submission or real-time 60-minute session test was run
+  on Bharat during this read-only check.
+
+CODE-ONLY FOLLOW-UP
+- Add prominent read-only salary preview warnings for mismatched Monthly Gross
+  vs calculated earnings and inactive templates.
+- Improve the legacy-PF error without changing or disabling PF automatically.
+- Existing company policies, formulas, caps and saved assignment values are not
+  rewritten; there is no migration/data patch in this follow-up.
+- Existing earlier commits already contain the joining/session, employee-code,
+  no-PF default handling and explicit contribution-cap fixes; Bharat still needs
+  a complete, verified release rollout to receive them.
+- Policy/data changes (activating templates, changing ESIC eligibility, mapping
+  legacy PF templates) are intentionally not applied under the user's constraint.
+
+DEV SITE CLARIFICATION
+The prior dev-erp audit did write clearly identified synthetic QA records.
+Retained employees HR-EMP-00052 and HR-EMP-00054 are Pending Onboarding/inactive.
+Payroll a6d6664486 is Reversed; slip f257c31ea1 is Cancelled; no payment occurred.
+Joining application kc05705kr8 is Converted and its invitation revoked. The
+unused second QA employee/login were deleted. Existing company configuration
+and real employees were not changed. The employer PF recovery component used
+by the test already existed (created/modified 30 November 2026), so the test
+did not create or edit that shared component.
+The current verification/follow-up performed no further live writes on dev.

@@ -208,7 +208,7 @@ def get_template(name):
     doc = frappe.get_doc(TEMPLATE, name)
     if doc.company != company():
         frappe.throw('Access denied.', frappe.PermissionError)
-    result = {k:doc.get(k) for k in ('name','title','body','company_address','signatory','signatory_title','accent_color','expiry_days','email_notifications','approved_wording','revision','logo_data','letter_heading','footer_text','font_size','page_size','policies','policies_heading','layout_version','letter_kind','custom_letter_head')}
+    result = {k:doc.get(k) for k in ('name','title','body','company_address','signatory','signatory_title','signatory_image','signatory_display_name','accent_color','expiry_days','email_notifications','approved_wording','revision','logo_data','letter_heading','footer_text','font_size','page_size','hide_employee_code','heading_alignment','policies','policies_heading','layout_version','letter_kind','custom_letter_head')}
     from sr_hrms.services import letterheads
     result['letterhead_snapshot']=letterheads.snapshot(doc.get('custom_letter_head') or letterheads.default_name())
     from sr_hrms.services.appointment_salary import normalize
@@ -241,6 +241,12 @@ def save_template(values, name=None, revision=None):
     unknown = set(re.findall(r'{{\s*(.*?)\s*}}', wording)) - set(TOKENS)
     if unknown or re.search(r'{[%#]',wording):
         frappe.throw('Use only the supported placeholders shown in the editor.')
+    from sr_hrms.services.appointment_signatory import normalize_image
+    try:
+        doc.signatory_image = normalize_image(v.get('signatory_image', doc.get('signatory_image')))
+    except ValueError as exc:
+        frappe.throw(str(exc))
+    doc.signatory_display_name = clean(v.get('signatory_display_name', doc.get('signatory_display_name')), 'Signatory display name', False, 200)
     doc.signatory = clean(v.get('signatory'), 'Signatory')
     if not frappe.db.get_value('User',doc.signatory,'enabled') or not hr(doc.signatory):
         frappe.throw('Signatory must be an enabled HR or Admin user.')
@@ -256,6 +262,10 @@ def save_template(values, name=None, revision=None):
     doc.footer_text = clean(v.get('footer_text'),'Footer',False,1000)
     doc.font_size = cint(v.get('font_size') or 14)
     doc.page_size = v.get('page_size') or 'A4'
+    doc.hide_employee_code = cint(v.get('hide_employee_code', doc.get('hide_employee_code') or 0))
+    doc.heading_alignment = v.get('heading_alignment', doc.get('heading_alignment')) or 'Left'
+    if doc.hide_employee_code not in (0, 1) or doc.heading_alignment not in ('Left', 'Center', 'Right'):
+        frappe.throw('Choose a valid employee-code visibility and heading alignment.')
     if not 10 <= doc.font_size <= 18 or doc.page_size not in ('A4','Letter'):
         frappe.throw('Choose a font size from 10 to 18 and A4 or Letter paper.')
     logo = v.get('logo_data') or ''
@@ -630,9 +640,14 @@ def second_generation_html(doc):
     signatures = []
     for key,label in [('company_signature','For '+doc.company),('employee_signature','Employee acknowledgement')]:
         sig = d.get(key)
-        signatures.append('<td><b>'+escape(label)+'</b><div class="signature">'+escape(sig['name'] if sig else 'Awaiting electronic acknowledgement')+'</div><small>'+escape((t['signatory_title'] if key=='company_signature' else d['values']['employee_name']))+'</small>'+('<small>'+escape(sig['user'])+'<br>'+escape(sig['at'])+'</small>' if sig else '')+'</td>')
+        from sr_hrms.services.appointment_signatory import company_cell
+        if key == 'company_signature' and t.get('signatory_image'):
+            signatures.append(company_cell(t, sig, label))
+        else:
+            signatures.append('<td><b>'+escape(label)+'</b><div class="signature">'+escape(sig['name'] if sig else 'Awaiting electronic acknowledgement')+'</div><small>'+escape((t['signatory_title'] if key=='company_signature' else d['values']['employee_name']))+'</small>'+('<small>'+escape(sig['user'])+'<br>'+escape(sig['at'])+'</small>' if sig else '')+'</td>')
     footer = '<footer>'+escape(t.get('footer_text') or 'Private and confidential | '+doc.company)+'<br>Reference: '+escape(doc.name)+'<br><span class="hash">Terms SHA-256: '+escape(d.get('hash','Draft - not issued'))+'</span></footer>'
-    meta = '<div class="meta"><b>'+escape(d['values']['employee_name'])+'</b><span>Employee: '+escape(doc.employee if doc.get('employee') else d['values']['employee_id'])+'</span><span>Issued: '+escape(d['values'].get('issue_date') or '-')+' | '+escape(doc.status)+'</span></div>'
+    employee_code = '' if cint(t.get('hide_employee_code')) else '<span>Employee: '+escape(doc.employee if doc.get('employee') else d['values']['employee_id'])+'</span>'
+    meta = '<div class="meta"><b>'+escape(d['values']['employee_name'])+'</b>'+employee_code+'<span>Issued: '+escape(d['values'].get('issue_date') or '-')+' | '+escape(doc.status)+'</span></div>'
     acceptance = 'Acknowledgement applies to this appointment letter and the employment policies on the following page.' if policies else 'Acknowledgement applies to the terms in this appointment letter.'
     first = header+'<div class="eyebrow">YOUR APPOINTMENT</div><h1>'+escape(t.get('letter_heading') or 'Appointment letter')+'</h1>'+meta+paragraphs(d['body'])+'<div class="acceptance">'+acceptance+'</div><table class="signatures"><tr>'+''.join(signatures)+'</tr></table>'+footer
     second = ''
@@ -758,6 +773,12 @@ p{font-size:inherit;margin-bottom:17px}.terms-table{border-collapse:collapse;wid
         compact=soup.new_tag('style')
         compact.string='.sheet{line-height:1.45}.sheet h1{font-size:29px;margin-bottom:14px}.sheet .eyebrow{margin-top:10px}.sheet .meta{padding-bottom:10px;margin-bottom:14px}.sheet>p{margin-bottom:11px}.sheet .policy{padding-bottom:7px;margin-bottom:8px}.sheet .policy h3{margin:0 0 4px}.sheet .policy p,.sheet .document-list{font-size:12px;line-height:1.45}.sheet .document-list{margin-top:6px}.sheet .document-list li{padding:0}.sheet .acceptance{padding-top:7px;margin-top:6px}'
         soup.head.append(compact)
+    alignment = data(doc)['template_snapshot'].get('heading_alignment') or 'Left'
+    if alignment in ('Left', 'Center', 'Right'):
+        headings = [soup.select_one('.sheet > h1'), soup.select_one('.salary-annexure > h1')]
+        for heading in headings:
+            if heading:
+                heading['style'] = heading.get('style', '') + ';text-align:' + alignment.lower() + ';'
     from sr_hrms.services.letterheads import decorate
     return decorate(str(soup),data(doc).get('letterhead_snapshot',data(doc)['template_snapshot'].get('letterhead_snapshot')))
 

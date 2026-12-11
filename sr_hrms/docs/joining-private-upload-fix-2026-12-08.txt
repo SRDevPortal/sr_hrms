@@ -1,0 +1,41 @@
+Joining private attachment fix — 8 December 2026
+
+Reproduction on SRIAAS dev: six identical QA images uploaded; five File records
+became non-private and conversion failed. Frappe v15.79 File.set_is_private derives
+privacy from a supplied URL. A remote storage URL fails the /private prefix check.
+Reference: https://github.com/frappe/frappe/blob/v15.79.0/frappe/core/doctype/file/file.py
+
+Change
+Insert upload bytes with is_private=1 and no preset URL through the normal File
+controller/storage hooks. Reload and verify persisted privacy and ownership before
+recording upload success. Conversion also copies bytes through the configured
+storage reader/writer, verifies the destination and records the destination URL in
+the employee documents. Original records are not relabelled or modified.
+Errors identify the affected checklist item and request replacement evidence or
+storage-reader repair. Existing access checks remain. No schema/data migration.
+Non-whitelisted joining_files.audit(application) provides read-only inspection.
+
+Validation completed locally
+- 8 new isolated regression tests, including the old remote-URL downgrade,
+  repeated/distinct content, cross-application scope, failed storage postconditions,
+  private conversion copy and unavailable/empty private storage.
+- 10 existing session timing and 23 joining/salary unit tests.
+- 17 browser recovery/field-error/session checks with routed fixture APIs.
+- Upload feedback tests, Python compilation and git diff --check.
+
+Not yet certified
+Frappe database integration and live post-deployment UAT require the target bench.
+Added integration test test_repeated_private_evidence_survives_conversion in
+sr_hrms.tests.test_joining. Run with the normal site's integration test fixtures.
+Storage provider must support private writing AND File.get_content. A metadata
+flag is not proof of remote-object ACLs. Validate unauthenticated object access and
+authorized download on the deployed provider before production release.
+
+Live UAT after deployment
+Use QA application qd3o88tblp only. Its old non-private attachments must be replaced
+through HR correction/reverification, not repaired by flipping is_private.
+Test repeated and distinct uploads, matching/foreign session downloads, conversion,
+private employee-document copies and conversion replay; verify no partial employee
+remains after a failed conversion. Keep existing SRIAAS employee/application intact.
+An actual 60-minute session run remains separate from controlled-clock tests.
+No claim of completed live UAT or automatic production rollout is made here.

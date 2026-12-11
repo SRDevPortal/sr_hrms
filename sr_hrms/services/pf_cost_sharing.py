@@ -10,7 +10,7 @@ BOTH = 'Both shares from salary'
 EXTRA = 'Employer share paid extra'
 COMPANY_RULES = 'Approved company rules'
 FIELDS = ('pf_cost_mode', 'pf_share_method', 'pf_share_base', 'pf_share_rate',
-          'pf_share_fixed_total', 'pf_share_wage_limit', 'pf_cost_component', 'pf_other_allowance_component')
+          'pf_share_fixed_total', 'pf_share_wage_limit', 'pf_cost_component', 'pf_other_allowance_component', 'pf_share_contribution_limit')
 
 
 def enabled(assignment):
@@ -29,7 +29,7 @@ def validate_inputs(a):
         frappe.throw('Turn off the previous employee PF override before using the PF cost options.')
     if a.get('pf_share_method') not in ('Percentage', 'Fixed total amount', COMPANY_RULES):
         frappe.throw('Choose Approved company rules, Percentage or Fixed total amount for PF.')
-    for key in ('pf_share_rate', 'pf_share_fixed_total', 'pf_share_wage_limit'):
+    for key in ('pf_share_rate', 'pf_share_fixed_total', 'pf_share_wage_limit', 'pf_share_contribution_limit'):
         if not math.isfinite(flt(a.get(key))) or flt(a.get(key)) < 0:
             frappe.throw('PF rates, amounts and wage limits must be finite and non-negative.')
     if a.pf_share_method == 'Percentage':
@@ -42,37 +42,59 @@ def validate_inputs(a):
 
 
 def validate_assignment(a, create_component=True):
-    validate_inputs(a)
     if not enabled(a):
+        validate_inputs(a)
         return
     from sr_hrms.services import employee_gateway as g
     from sr_hrms.services.payroll_rules import approved_rule
     structure = g.get_doc('Salary Structure', a.salary_structure)
     if structure.company != a.company:
         frappe.throw('Salary structure belongs to another company.', frappe.PermissionError)
-    if a.pf_share_method == 'Percentage' and a.pf_share_base in ('Basic', 'Basic + HRA', 'Basic + Other Allowance'):
-        if not any(g.get_doc('Salary Component', r.salary_component).is_basic for r in structure.earnings):
-            frappe.throw('Mark the Basic salary component as Basic before using this PF wage base.')
-    if a.pf_share_method == 'Percentage' and a.pf_share_base == 'Basic + Other Allowance':
-        other_allowance_key(a, structure)
     codes = []
     pf_components = set()
+    legacy_pf = False
     for row in list(structure.earnings) + list(structure.deductions):
+        if row.rule_mode != 'Approved Payroll Rule':
+            legacy_pf = legacy_pf or bool(g.get_doc('Salary Component', row.salary_component).is_pf)
         if row.rule_mode == 'Approved Payroll Rule':
             rule = approved_rule(a.company, row.salary_component, a.from_date)
             if rule.template_code in ('EPF_EMPLOYEE', 'EPF_EMPLOYER', 'EPS_EMPLOYER', 'EDLI_EMPLOYER'):
                 codes.append(rule.template_code)
                 pf_components.add(row.salary_component)
-                if a.pf_share_method == COMPANY_RULES and not rule.get('pf_configurable_policy'):
-                    frappe.throw('Approve a configurable company PF policy for both shares first.')
                 if rule.proration_method != 'Attendance':
                     frappe.throw('Explicit PF shares require attendance-prorated PF rules.')
+    if not codes and not legacy_pf:
+        return  # Cost-sharing defaults do not make PF applicable to a no-PF template.
+    validate_inputs(a)
+    if a.pf_share_method == 'Percentage' and a.pf_share_base in ('Basic', 'Basic + HRA', 'Basic + Other Allowance'):
+        if not any(g.get_doc('Salary Component', r.salary_component).is_basic for r in structure.earnings):
+            frappe.throw('Mark the Basic salary component as Basic before using this PF wage base.')
+    if a.pf_share_method == 'Percentage' and a.pf_share_base == 'Basic + Other Allowance':
+        other_allowance_key(a, structure)
+    if legacy_pf:
+        frappe.throw('This template uses legacy PF amounts or formulas. Explicit PF cost sharing requires exactly one approved Employee PF and one Employer PF rule. Ask HR to review the template and payroll profile; do not disable PF to bypass this error.')
     if sorted(codes) != ['EPF_EMPLOYEE', 'EPF_EMPLOYER']:
         frappe.throw('Link exactly one approved Employee PF and one Employer PF rule before choosing PF shares. Separate EPS/EDLI rules require the existing setup.')
     if any(r.salary_component in pf_components for r in a.get('rule_overrides') or []):
         frappe.throw('Remove custom PF rule overrides before selecting explicit PF shares.')
     if a.pf_cost_mode == BOTH and create_component:
         a.pf_cost_component = ensure_cost_component(a.company)
+
+
+def template_has_pf(a):
+    from sr_hrms.services import employee_gateway as g
+    from sr_hrms.services.payroll_rules import approved_rule
+    structure = g.get_doc('Salary Structure', a.salary_structure)
+    if structure.company != a.company:
+        frappe.throw('Salary structure belongs to another company.', frappe.PermissionError)
+    for row in list(structure.earnings) + list(structure.deductions):
+        if row.rule_mode == 'Approved Payroll Rule':
+            rule = approved_rule(a.company, row.salary_component, a.from_date)
+            if rule.template_code in ('EPF_EMPLOYEE', 'EPF_EMPLOYER', 'EPS_EMPLOYER', 'EDLI_EMPLOYER'):
+                return True
+        elif g.get_doc('Salary Component', row.salary_component).is_pf:
+            return True
+    return False
 
 
 def other_allowance_key(a, structure=None):
@@ -117,8 +139,6 @@ def share_result(rule, context, a, settings):
         return None
     validate_inputs(a)
     if a.pf_share_method == COMPANY_RULES:
-        if not rule.get('pf_configurable_policy'):
-            frappe.throw('Approve a configurable company PF policy for both shares first.')
         # Continue through the existing effective-dated rule engine. Cost recovery
         # remains controlled by pf_cost_mode, not by a second wage-base override.
         return None
@@ -141,6 +161,10 @@ def share_result(rule, context, a, settings):
         if cap: wages = min(wages, cap)
         monthly = round_amount(wages * flt(a.pf_share_rate) / 100, rule.rounding_method, settings)
         formula = f'{a.pf_share_base} ({wages}) x {flt(a.pf_share_rate)}% per share'
+    contribution_limit = flt(a.get('pf_share_contribution_limit'))
+    if contribution_limit:
+        monthly = min(monthly, contribution_limit)
+        formula += f'; maximum monthly contribution per share {contribution_limit}'
     factor = flt(context.salary_proration_factor)
     result = _result(rule, monthly, monthly * factor, f'{formula}; attendance factor {factor}; {a.pf_cost_mode}', context, settings)
     result.pf_wages = flt(wages * factor, 6)

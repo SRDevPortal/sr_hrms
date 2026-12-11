@@ -54,6 +54,9 @@ def profile_document(assignment):
         doc.update(dict(pf_applicable=1, pf_percent=assignment.get('pf_override_rate'),
                         pf_wage_limit=assignment.get('pf_override_wage_limit') or 0,
                         pf_wage_limit_applicable=int(flt(assignment.get('pf_override_wage_limit')) > 0)))
+    from sr_hrms.services.pf_cost_sharing import template_has_pf
+    if not template_has_pf(assignment):
+        doc.pf_applicable = 0
     doc.update(dict(employee=assignment.employee, company=assignment.company,
                effective_from=assignment.from_date, effective_to=assignment.to_date, status='Active'))
     return doc

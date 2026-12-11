@@ -4,7 +4,7 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../public/js/joining_portal.js'), 'utf8');
 const logic = source.slice(source.indexOf('  async function run(action)'), source.indexOf('  function gate()'));
 const build = new Function('root','document','content','FileReader','call','render','notice','initial',
-  'let busy=false, app=initial; const session="synthetic";'+logic+';return {run,uploadDocument,getApp:()=>app};');
+  'let busy=false, app=initial; const clearErrors=()=>{}, showError=e=>notice(e.message,true), showRecovery=()=>{}; const session="synthetic";'+logic+';return {run,uploadDocument,getApp:()=>app};');
 
 function fixture(response) {
   const messages=[], requests=[], feedback=[];

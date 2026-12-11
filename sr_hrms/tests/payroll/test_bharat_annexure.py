@@ -24,7 +24,8 @@ class TestBharatAnnexure(FrappeTestCase):
             rule=gateway.get_doc(dict(doctype='Payroll Rule',company=f.company.name,rule_name='Annexure '+label,
                 salary_component=component.name,category=category,effective_from=f.period_start,
                 calculation_method='Formula',formula=formula,result_period='Monthly',proration_method='Attendance',
-                maximum_amount=cap,template_code=template,affects_gross=int(earning),
+                maximum_amount=cap,template_code=template,
+                condition_expression='esi_eligibility_wages <= 21000' if template.startswith('ESI_') else '',affects_gross=int(earning),
                 affects_net_pay=int(earning or deduction),affects_ctc=int(not deduction),
                 affects_taxable_income=int(earning),change_reason='Synthetic annexure reconciliation')).insert()
             rule.activate();components[label]=component.name

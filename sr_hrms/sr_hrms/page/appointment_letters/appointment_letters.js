@@ -104,6 +104,8 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       {fieldname:'logo_upload',fieldtype:'HTML',options:'<label>Company logo</label><input type="file" accept="image/png,image/jpeg" class="al-logo-input"><button type="button" class="btn btn-default al-remove-logo">Remove logo</button><small class="al-logo-status">PNG or JPEG, up to 500 KB. Optional.</small>'},
       {fieldname:'letter_heading',fieldtype:'Data',label:'Letter heading',reqd:1},
       {fieldname:'footer_text',fieldtype:'Small Text',label:'Footer text'},
+      {fieldname:'hide_employee_code',fieldtype:'Check',label:'Hide employee code on letter',default:0,description:'Hides the automatic code line. Does not change employee records or codes explicitly included in letter wording.'},
+      {fieldname:'heading_alignment',fieldtype:'Select',label:'Appointment and salary heading alignment',options:'Left\nCenter\nRight',default:'Left'},
       {fieldname:'font_size',fieldtype:'Int',label:'Font size (10–18)',reqd:1},
       {fieldname:'page_size',fieldtype:'Select',options:'A4\nLetter',label:'Paper size',reqd:1},
       {fieldtype:'Section Break',label:'Letter wording'},
@@ -116,6 +118,9 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       {fieldtype:'Section Break',label:'Approval & delivery'},
       {fieldname:'signatory',fieldtype:'Link',options:'User',label:'Authorized HR / Admin signatory',reqd:1},
       {fieldname:'signatory_title',fieldtype:'Data',label:'Signatory designation',reqd:1},
+      {fieldname:'signatory_display_name',fieldtype:'Data',label:'Printed signatory name'},
+      {fieldname:'signatory_image',fieldtype:'Long Text',hidden:1},
+      {fieldname:'signatory_upload',fieldtype:'HTML',options:'<label>Company signature / stamp</label><input type="file" accept="image/png,image/jpeg" class="al-signatory-input"><button type="button" class="btn btn-default al-remove-signatory">Remove artwork</button><small class="al-signatory-status">PNG or JPEG, up to 500 KB. Appears in the company signature box. Electronic approval is still required.</small>'},
       {fieldname:'expiry_days',fieldtype:'Int',label:'Employee signing window (days)',reqd:1,depends_on:'eval:doc.letter_kind!=="Letter of Intent"'},
       {fieldtype:'HTML',options:'<p>Letters of Intent expire exactly 24 hours after issue. Resending does not extend this deadline.</p>',depends_on:'eval:doc.letter_kind==="Letter of Intent"'},
       {fieldname:'email_notifications',fieldtype:'Check',label:'Email employee when letter is issued'},
@@ -125,6 +130,9 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     const d=dialog(name?'Edit company template':'Create company template',fields,async v=>{v.salary_breakup=salaryValue(d);await api('save_template',{values:v,name,revision:t.revision});overview=await api('overview');if(current)await open(current.name);frappe.show_alert({message:'Template saved',indicator:'green'});});
     d.$wrapper.addClass('al-salary-template');salarySummary(d);d.$wrapper.on('input change click','.form-control,.grid-remove-rows,.grid-add-row',()=>setTimeout(()=>salarySummary(d),100));
     if(t.logo_data)d.$wrapper.find('.al-logo-status').text('A company logo is configured.');
+    if(t.signatory_image)d.$wrapper.find('.al-signatory-status').text('Company signature artwork is configured.');
+    d.$wrapper.on('change','.al-signatory-input',e=>{const f=e.target.files[0];if(!f)return;if(f.size>500000||!['image/png','image/jpeg'].includes(f.type)){frappe.msgprint('Choose a PNG or JPEG below 500 KB.');return;}const r=new FileReader();r.onload=()=>{d.set_value('signatory_image',r.result);d.$wrapper.find('.al-signatory-status').text('Artwork ready to save: '+f.name);};r.readAsDataURL(f);});
+    d.$wrapper.on('click','.al-remove-signatory',()=>{d.set_value('signatory_image','');d.$wrapper.find('.al-signatory-status').text('Artwork removed. Save to apply.');});
     d.$wrapper.on('change','.al-logo-input',e=>{const f=e.target.files[0];if(!f)return;if(f.size>500000||!['image/png','image/jpeg'].includes(f.type)){frappe.msgprint('Choose a PNG or JPEG below 500 KB.');return;}const r=new FileReader();r.onload=()=>{d.set_value('logo_data',r.result);d.$wrapper.find('.al-logo-status').text('Logo ready to save: '+f.name);};r.readAsDataURL(f);});
     d.$wrapper.on('click','.al-remove-logo',()=>{d.set_value('logo_data','');d.$wrapper.find('.al-logo-status').text('Logo removed. Save to apply.');});
   }

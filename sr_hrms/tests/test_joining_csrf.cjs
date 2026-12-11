@@ -6,7 +6,7 @@ const source = fs.readFileSync(path.join(__dirname, '../public/js/joining_portal
 async function check(csrf, rejected = false) {
   const handlers = {}, calls = [], message = {};
   const button = {addEventListener: (_, fn) => { handlers.send = fn; }};
-  const content = {innerHTML: '', querySelector: selector => selector === '#request-code' ? button : {}};
+  const content = {innerHTML: '', querySelectorAll:()=>[], querySelector: selector => selector === '#request-code' ? button : ['#join-action-message','#resume-session'].includes(selector) ? null : {}};
   const root = {addEventListener(){},classList: {add() {}, remove() {}}, setAttribute() {}, removeAttribute() {}, querySelectorAll:()=>[], querySelector: selector => selector === '#join-content' ? content : message};
   const context = {
     AbortController,setTimeout,clearTimeout,setInterval:()=>0,window:{addEventListener(){}},DOMParser:class{parseFromString(){return {querySelector:()=>null};}},

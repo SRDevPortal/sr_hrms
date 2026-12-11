@@ -1,6 +1,9 @@
 """Stable joining requirement codes and candidate field contract."""
 
 FIELDS = {
+    'father_name': "Father's name", 'mother_name': "Mother's name",
+    'permanent_address': 'Permanent address', 'permanent_city': 'Permanent city',
+    'permanent_state': 'Permanent state', 'permanent_pin_code': 'Permanent PIN code',
     'middle_name': 'Middle name', 'preferred_name': 'Preferred name',
     'pan_number': 'PAN number', 'aadhaar_number': 'Aadhaar number',
     'uan': 'UAN (if applicable)', 'pf_member_id': 'PF member ID (if applicable)', 'esic_ip_number': 'ESIC IP number (if applicable)',
@@ -19,6 +22,36 @@ FIELDS = {
 REQUIRED = ('first_name', 'date_of_birth', 'gender', 'mobile_no', 'address',
             'emergency_name', 'emergency_relationship', 'emergency_phone',
             'pan_number', 'aadhaar_number')
+
+BHARAT_REQUIRED = ('first_name', 'father_name', 'mother_name', 'mobile_no',
+    'alternate_mobile_no', 'date_of_birth', 'aadhaar_number', 'pan_number',
+    'address', 'city', 'state', 'pin_code', 'permanent_address', 'permanent_city',
+    'permanent_state', 'permanent_pin_code', 'bank_account_number', 'ifsc_code', 'bank_name')
+
+
+def bharat_requirements(doctor=False):
+    rows = [('academic_10', '10th Marksheet'), ('academic_12', '12th Marksheet'),
+        ('aadhaar_front', 'Aadhaar card - front'), ('aadhaar_back', 'Aadhaar card - back'),
+        ('pan', 'PAN Card'), ('photo', 'Passport Size Photo'),
+        ('relative_aadhaar_front', 'Family Aadhaar card - front'),
+        ('relative_aadhaar_back', 'Family Aadhaar card - back')]
+    if doctor:
+        rows.append(('academic_degree', 'Doctor Degree'))
+    return [dict(code=code, label=label, applies='All', required=1,
+                 stage='Approval', waivable=0) for code, label in rows]
+
+
+def configured_required(value):
+    import json
+    fields = json.loads(value) if isinstance(value, str) and value.strip() else value
+    if fields is None or fields == '':
+        return tuple(REQUIRED)
+    if not isinstance(fields, list) or not fields or any(not isinstance(k, str) or k not in FIELDS for k in fields):
+        raise ValueError('Required candidate fields must be a non-empty JSON list of supported field names.')
+    essential = {'first_name', 'date_of_birth', 'mobile_no', 'address', 'pan_number', 'aadhaar_number'}
+    if not essential.issubset(fields):
+        raise ValueError('Keep name, date of birth, contact, address, PAN and Aadhaar mandatory.')
+    return tuple(dict.fromkeys(fields))
 
 
 def starter_requirements():

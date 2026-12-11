@@ -1,0 +1,47 @@
+Bharat Sales and Doctor joining templates - 9 December 2026
+
+Requested configuration
+Both templates require name, father/mother names, contact/alternate contact,
+date of birth, Aadhaar/PAN numbers, separate current and permanent addresses
+with city/state/PIN, and bank account number, IFSC and bank name. Email is the
+mandatory OTP-verified invitation email, displayed read-only in the form.
+Sales: 10th, 12th, Aadhaar front/back, PAN, photo, family Aadhaar front/back.
+Doctor: the same eight documents plus degree. All are Approval-stage,
+required and non-waivable, for freshers and experienced candidates alike.
+
+Live preparation
+Created Bharat - Sales Joining and Bharat - Doctor Joining as DISABLED
+checklists on Bharat. They must not be used with the old portal, which does
+not collect/enforce the complete requested personal-details contract.
+No existing template or application was changed.
+
+Release behavior
+- Required fields are configured on Joining Checklist Template and frozen
+  onto each new Joining Application. Legacy applications retain standard
+  requirements; later template edits do not rewrite existing invitations.
+- Parent names and permanent address are collected; both parent names and
+  both addresses map to Employee. Mother name is added to native mapping.
+- Required markers follow the snapshot; optional gender/emergency fields
+  are not falsely marked mandatory for these two templates.
+- Only the Bharat company installs these named templates. Migration finishes
+  the exact prepared disabled checklists, configures required fields and
+  enables them once. Conflicting existing configuration blocks overwriting.
+  Standard Joining and other companies are not reconfigured.
+- Preserve automatic Experienced-document exclusions for Fresher checklists
+  separately from discretionary HR waivers in the evidence validator.
+
+Deployment
+Merge/deploy the reviewed dev release, run normal migrate, asset build and
+process/cache refresh. No separate manual template configuration is required.
+The templates remain disabled until this migration runs successfully.
+Select the Sales/Doctor template when sending each new joining invitation.
+
+Validation
+13 template/configuration tests, 28 evidence/transition tests, 24 joining/payroll
+validation tests, 8 private-file tests, 10 session tests pass (83 Python tests).
+17 Playwright recovery fixture checks and evidence/form UI checks pass.
+Bench integration coverage includes freezing required fields per invitation,
+but has not run locally (no Frappe bench on this Windows machine).
+Post-deployment verify required detail errors and all 8/9 mandatory uploads on
+an isolated QA invitation before sending real invitations. Existing applications
+are intentionally not retrofitted with the new requirements.

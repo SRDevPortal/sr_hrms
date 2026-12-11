@@ -32,6 +32,8 @@ def install():
                 # Preserve stored legacy values; metadata defaults apply only to new documents.
                 if name in ('pf_cost_mode', 'esi_cost_mode'):
                     make_property_setter(dt, name, 'default', 'Both shares from salary', 'Text')
+                if name == 'pf_share_method':
+                    make_property_setter(dt, name, 'default', 'Approved company rules', 'Text')
                 if 'description' in field:
                     make_property_setter(dt, name, 'description', field['description'], 'Text')
                 if field['fieldtype'] == 'Section Break':

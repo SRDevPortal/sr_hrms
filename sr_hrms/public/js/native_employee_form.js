@@ -151,8 +151,10 @@ frappe.ui.form.on("Employee", {
     for (const key of ["naming_series", "gender"]) frm.set_df_property(key, "hidden", 1);
     frm.set_df_property("custom_sr_original_joining_date", "hidden", 1);
     frm.set_df_property("date_of_joining", "label", __("Joining Date"));
-    frm.set_df_property("employee_number", "read_only", !frm.is_new() && !!frm.doc.employee_number);
-    frm.set_df_property("employee_number", "description", 'Company Employee Code is assigned manually unless automatic codes are enabled in Company settings. Required before activation.');
+    const canEditCode = frappe.session.user === 'Administrator' || frappe.boot.hrms_system_admin ||
+      ['HR HRO', 'Admin HRO', 'HR Manager HRO'].some(role => frappe.user.has_role(role));
+    frm.set_df_property("employee_number", "read_only", !frm.is_new() && !canEditCode);
+    frm.set_df_property("employee_number", "description", 'HR or Admin can correct the Company Employee Code. It must be unique within the company and is required before activation.');
     frm.set_df_property("custom_sr_login_email", "read_only", !!frm.doc.user_id);
     frm.set_df_property("custom_sr_login_email", "reqd", frm.is_new());
     frm.trigger("custom_sr_status");

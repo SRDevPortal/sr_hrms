@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const source = fs.readFileSync('public/js/native_employee_form.js', 'utf8');
 function fixture(roles, systemAdmin=false) {
   const handlers=[], buttons=new Map(), calls=[], messages=[]; let dialog;
-  const frappe={boot:{employee_owned_hrms_access:true,hro_company:'UAT',hrms_system_admin:systemAdmin},
+  const frappe={db:{get_value:async()=>({message:{custom_sr_training_enabled:0}})},boot:{employee_owned_hrms_access:true,hro_company:'UAT',hrms_system_admin:systemAdmin},
     session:{user:'actor@example.invalid'},user:{has_role:r=>roles.includes(r)},
     msgprint:m=>messages.push(m),call:async request=>{calls.push(request);return {message:{delivery:'Not Sent'}};},
     utils:{escape_html:String},ui:{form:{on:(_,h)=>handlers.push(h)},Dialog:function(options){dialog=options;this.show=()=>{};this.hide=()=>{};this.disable_primary_action=()=>{};this.enable_primary_action=()=>{};}}};
@@ -14,6 +14,19 @@ function fixture(roles, systemAdmin=false) {
     dashboard:{add_indicator:()=>{}},add_custom_button:(label,fn)=>buttons.set(label,fn),reload_doc:async()=>{}};
   vm.runInNewContext(source,{frappe,__:x=>x});
   return {handlers,buttons,calls,messages,frm,getDialog:()=>dialog};
+}
+for (const role of ['HR HRO', 'Admin HRO', 'HR Manager HRO', 'Employee HRO']) {
+  test(`${role} employee code edit permission`, async () => {
+    const f = fixture([role]);
+    const properties = {};
+    f.frm.meta = {fields: [{fieldname: 'custom_sr_ui_profile_tab'}]};
+    f.frm.doc.employee_number = 'OLD-001';
+    f.frm.set_df_property = (field, property, value) => { properties[`${field}.${property}`] = value; };
+    f.frm.trigger = () => {};
+    const handler = f.handlers.find(h => String(h.refresh).includes('canEditCode'));
+    await handler.refresh(f.frm);
+    assert.equal(properties['employee_number.read_only'], role === 'Employee HRO');
+  });
 }
 for (const role of ['HR HRO','Admin HRO','Employee HRO']) {
   test(`${role} login-link visibility and account-invite restriction`,async()=>{
@@ -46,7 +59,7 @@ test('System Manager without HR roles retains the explicit invitation action',as
 for (const systemAdmin of [false,true]) {
   test(`User editing UI preserves native permissions, System Admin: ${systemAdmin}`,()=>{
     let handler; let disabled=false;
-    const frappe={boot:{employee_owned_hrms_access:true,hrms_system_admin:systemAdmin},
+    const frappe={db:{get_value:async()=>({message:{custom_sr_training_enabled:0}})},boot:{employee_owned_hrms_access:true,hrms_system_admin:systemAdmin},
       ui:{form:{on:(_,h)=>handler=h}}};
     vm.runInNewContext(fs.readFileSync('public/js/native_user_form.js','utf8'),{frappe,__:x=>x});
     handler.refresh({set_df_property:()=>{},disable_save:()=>disabled=true,set_intro:()=>{}});

@@ -267,6 +267,10 @@
     "manager": {
       "target": "custom_sr_manager",
       "storage": "custom"
+    },
+    "mother_name": {
+      "target": "custom_sr_mother_name",
+      "storage": "custom"
     }
   },
   "custom_fields": [
@@ -511,6 +515,11 @@
       "fieldtype": "Data",
       "label": "Father's Name",
       "fieldname": "custom_sr_father_name"
+    },
+    {
+      "fieldtype": "Data",
+      "label": "Mother's Name",
+      "fieldname": "custom_sr_mother_name"
     },
     {
       "fieldtype": "Link",
@@ -1088,6 +1097,7 @@
       "preferred_name",
       "full_name",
       "father_name",
+      "mother_name",
       "name_secondary_column",
       "date_of_birth",
       "gender",

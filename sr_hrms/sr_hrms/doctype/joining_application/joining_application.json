@@ -18,6 +18,7 @@
     "status",
     "employee",
     "details",
+    "required_fields_snapshot",
     "documents",
     "feedback",
     "internal_notes",
@@ -177,6 +178,14 @@
       "label": "Invitation email queue",
       "read_only": 1,
       "hidden": 1
+    },
+    {
+      "fieldname": "required_fields_snapshot",
+      "fieldtype": "Code",
+      "label": "Required candidate fields snapshot",
+      "options": "JSON",
+      "hidden": 1,
+      "read_only": 1
     }
   ],
   "permissions": [

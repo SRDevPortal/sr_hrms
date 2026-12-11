@@ -11,6 +11,9 @@ vm.runInNewContext(fs.readFileSync('public/js/native_salary_structure_assignment
  await ctx.render_full_salary_breakdown(frm);
  assert.equal(calls,1);assert(html.includes('15500'));assert(html.includes('25420'));assert(html.includes('View configured rule'));assert(!html.includes('<unsafe>'));
  assert(html.includes('(basic + bhoa) x 12%'));assert(html.includes('PF wage base amount: 23250'));assert(html.includes('Maximum monthly contribution for this share: 3000'));
+ const flagged=ctx.full_salary_breakdown_html({...data,warnings:[{code:'gross_mismatch',message:'Review <template>: 20,000 entered, 10,000 earnings.'}]});
+ assert(flagged.includes('role="alert"'));assert(flagged.includes('&lt;template&gt;'));
+ assert(flagged.indexOf('Review &lt;template&gt;')<flagged.indexOf('Salary breakdown'));
  frm.doc.monthly_gross=0;await ctx.render_full_salary_breakdown(frm);assert.equal(calls,1);assert(html.includes('positive salary'));
  frm.doc.monthly_gross=31000;
  ctx.frappe.call=async()=>{throw {responseJSON:{_server_messages:JSON.stringify([JSON.stringify({message:'Approve <b>company PF</b> first.'})])}}};
@@ -27,5 +30,14 @@ vm.runInNewContext(fs.readFileSync('public/js/native_salary_structure_assignment
  assert(extra.includes('employer share paid extra'));assert(!extra.includes('Old recovery'));
  assert(handlers.some(([dt,h])=>dt==='Salary Structure Assignment'&&h.esi_cost_mode));
  assert(handlers.some(([dt,h])=>dt==='Salary Assignment Override'&&h.override_amount&&h.override_percentage));
+ assert(handlers.some(([dt,h])=>dt==='Salary Structure Assignment'&&h.pf_share_contribution_limit));
+ const noPf=ctx.salary_pf_summary_html({has_employee_pf_component:false,has_employer_pf_rule:false},{pf_cost_mode:'Both shares from salary'});
+ assert(noPf.includes('No PF components'));assert(!noPf.includes('Employee PF plus'));
+ const capped=ctx.salary_pf_summary_html({}, {pf_cost_mode:'Both shares from salary',pf_share_method:'Percentage',pf_share_base:'Basic + Other Allowance',pf_share_rate:12,pf_share_contribution_limit:3000});
+ assert(capped.includes('Basic + Other Allowance x 12%'));assert(capped.includes('Assignment maximum per share: 3000'));
+ assert(config.includes('explicit eligibility condition is required'));
+ frm.doc.monthly_gross=20000;frm.doc.pf_cost_mode='Both shares from salary';frm.doc.pf_share_method='Percentage';frm.doc.pf_share_rate=0;
+ ctx.frappe.call=async()=>{calls++;return {message:data}};
+ const before=calls;await ctx.render_full_salary_breakdown(frm);assert.equal(calls,before+1); // Backend decides applicability from template, not irrelevant PF inputs.
  console.log('PASS: new-form preview without change_reason, missing inputs, actionable errors, stale-response isolation, ESIC configuration and override refresh');
 })().catch(e=>{console.error(e);process.exitCode=1});

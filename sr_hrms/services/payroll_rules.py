@@ -102,6 +102,8 @@ def allowed_names_for_rule(rule):
 
 
 def validate_rule_document(rule):
+    if rule.get('status') == 'Approved':
+        validate_esi_eligibility(rule)
     from sr_hrms.services.employer_cost_recovery import validate as validate_recovery
     validate_recovery(rule)
     method = rule.calculation_method
@@ -606,6 +608,15 @@ def has_esi_eligibility(rule):
     return any(isinstance(node, ast.Compare) and any(
         isinstance(child, ast.Name) and child.id in wage_names for child in ast.walk(node))
         for node in ast.walk(tree))
+
+
+def validate_esi_eligibility(rule):
+    if rule.template_code not in ('ESI_EMPLOYEE', 'ESI_EMPLOYER') or has_esi_eligibility(rule):
+        return
+    message = ('Enter an explicit ESIC eligibility condition before activating this rule. '
+               'Use esi_eligibility_wages and the company-approved limit, or an explicit wage condition in the formula.')
+    frappe.local.response['payroll_rule_field_errors'] = {'condition_expression': message}
+    frappe.throw(message)
 
 
 def calculate_rule(rule, context, assignment, employee, start_date, end_date, settings=None):

@@ -44,6 +44,15 @@ vm.runInNewContext(fs.readFileSync('public/js/native_salary_structure_assignment
    await context.render_company_pf_summary(f);
    assert.equal(f.doc.pf_share_method,optIn&&!saved?'Approved company rules':'Percentage');
  }
+ const legacyRule={policies:[{side:'Employee',configured:false,method:'Formula',formula:'basic * 0.07',maximum:3000}]};
+ const legacySummary=context.salary_pf_summary_html(legacyRule,{pf_override_method:'Company Rule'});
+ assert(legacySummary.includes('Legacy preset: (Basic + HRA) x 12%'));
+ assert(legacySummary.includes('monthly cap 3000'));
+ assert(legacySummary.includes('not the formula shown in the linked rule'));
+ const incomplete=context.statutory_configuration_html({esi_policies:[{name:'ESI-MISSING',side:'Employer',eligibility_configured:false}]},{from_date:'2026-11-01'});
+ assert(incomplete.includes('eligibility is missing'));
+ const explicit=context.statutory_configuration_html({esi_policies:[{name:'ESI-OK',side:'Employee',eligibility_configured:true,eligibility:'esi_eligibility_wages <= 21000'}]},{from_date:'2026-11-01'});
+ assert(!explicit.includes('eligibility is missing'));
  const approved=context.salary_pf_summary_html(configured,{pf_cost_mode:'Both shares from salary',pf_share_method:'Approved company rules'});
  assert(approved.includes('basic + other'));assert(approved.includes('3000'));assert(!approved.includes('Basic + HRA'));
  let resolve;

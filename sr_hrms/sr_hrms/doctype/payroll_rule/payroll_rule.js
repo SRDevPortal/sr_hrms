@@ -19,3 +19,11 @@ frappe.ui.form.on('Payroll Rule', {
         frappe.msgprint(__('Configure base/formula, percentage or amount, caps, proration and rounding. After activation, link this component as an Approved Payroll Rule in the salary structure. Employee-specific PF choices take priority over the Company Rule.'));
     }
 });
+
+// Keep incomplete drafts editable; show the same activation requirement next to the field.
+function sr_esi_rule_hint(frm) {
+    if (!['ESI_EMPLOYEE','ESI_EMPLOYER'].includes(frm.doc.template_code)) return;
+    frm.set_df_property('condition_expression', 'description',
+        'Required before activation unless the formula already contains an explicit wage eligibility condition. Use esi_eligibility_wages and the company-approved limit.');
+}
+frappe.ui.form.on('Payroll Rule', {refresh: sr_esi_rule_hint, template_code: sr_esi_rule_hint});

@@ -174,7 +174,7 @@ def calculate_dated(row, structure, assignments, context, slip, settings):
 def policy_summary(employee, salary_structure, on_date, method='Company Rule'):
     from sr_hrms.services import employee_gateway as gateway
     from sr_hrms.services.payroll import require_company_payroll_manager
-    from sr_hrms.services.payroll_rules import approved_rule
+    from sr_hrms.services.payroll_rules import approved_rule, has_esi_eligibility
     person = gateway.get_doc('Employee HRO', employee)
     require_company_payroll_manager(person.company)
     structure = gateway.get_doc('Salary Structure',salary_structure)
@@ -193,6 +193,7 @@ def policy_summary(employee, salary_structure, on_date, method='Company Rule'):
                 side='Employee' if rule.template_code == 'ESI_EMPLOYEE' else 'Employer',
                 method=rule.calculation_method, base=rule.calculation_base,
                 formula=rule.formula, rate=rule.percentage, eligibility=rule.condition_expression,
+                eligibility_configured=has_esi_eligibility(rule),
                 recover_from_salary=bool(rule.get('recover_from_salary')),
                 recovery_component=rule.get('salary_recovery_component'),
                 effective_from=str(rule.effective_from), effective_to=str(rule.effective_to or '')))

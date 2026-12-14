@@ -12,8 +12,17 @@ def bank_details_allowed(item, details):
 
 def errors(application, items, details, phase='submit', category=None):
     result = {}
-    for item in items:
-        code = item['code']
+    if not isinstance(items, list):
+        return {'document.__checklist': 'The document checklist is invalid. Ask HR to review the application before continuing.'}
+    for position, item in enumerate(items, 1):
+        code = item.get('code') if isinstance(item, dict) else None
+        if not isinstance(code, str) or not code.strip() or code != code.strip():
+            # Do not skip or infer a requirement from its label/status: that could
+            # allow a malformed mandatory document to bypass a workflow gate.
+            result[f'document.__row_{position}'] = (
+                f'Document row {position}: the document code is missing or invalid. '
+                'Ask HR to review the application before continuing.')
+            continue
         label = item.get('label') or code
         key = 'document.' + code
         status = item.get('status')

@@ -1,5 +1,6 @@
 """Approved fractional leave with monthly reservations and reversible ledger evidence."""
 import json
+from datetime import datetime
 from contextvars import ContextVar
 import frappe
 from frappe.utils import flt, getdate, get_datetime, get_first_day, get_last_day, today
@@ -13,6 +14,18 @@ calculation_write = ContextVar('short_leave_calculation_write', default=False)
 CALCULATED_FIELDS = ('calculation_origin', 'calculated_minutes', 'credited_minutes',
                      'calculation_evidence', 'calculation_fingerprint')
 DERIVED = ('allowance_used', 'deduction_days', 'paid_days', 'unpaid_days', 'leave_type', 'allocation', 'grace_exempt')
+
+
+def validated_absence_time(value, field):
+    # Reject time-only input before MariaDB can coerce it to an unreadable zero-date.
+    try:
+        stamp = value if isinstance(value, datetime) else datetime.fromisoformat(value)
+        if stamp.tzinfo is not None:
+            raise ValueError()
+    except (TypeError, ValueError):
+        label = 'Absence Starts' if field == 'from_time' else 'Absence Ends'
+        frappe.throw('Enter a valid date and time for ' + label + '.')
+    return stamp
 
 
 def active_rows(employee, start, end, statuses=('Approved',), for_update=False):
@@ -53,6 +66,8 @@ class ShortLeaveRequest(PolicyRequest):
             if (self.is_new() and (calculated or any(self.get(k) for k in CALCULATED_FIELDS))) or (
                     old and any(old.get(k) != self.get(k) for k in CALCULATED_FIELDS)):
                 frappe.throw('Calculated shortage evidence can only be created by attendance processing.')
+        for field in ('from_time', 'to_time'):
+            self.set(field, validated_absence_time(self.get(field), field))
         self.requested_minutes = (flt(self.calculated_minutes) if calculated else
             (get_datetime(self.to_time) - get_datetime(self.from_time)).total_seconds() / 60)
         if not self.flags.get('policy_action'):

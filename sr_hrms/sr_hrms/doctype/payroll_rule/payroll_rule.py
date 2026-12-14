@@ -95,6 +95,8 @@ class PayrollRule(Document):
         assert_history_safe(self)
         if self.status not in {"Draft", "Rejected", "Pending Approval"}:
             frappe.throw(_("Only Draft, Rejected or Pending rules can be activated."))
+        from sr_hrms.services.payroll_rules import validate_esi_eligibility
+        validate_esi_eligibility(self)
         validate_rule_document(self)
         self.flags.workflow_action = True
         try:

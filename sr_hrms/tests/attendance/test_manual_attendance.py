@@ -37,6 +37,35 @@ class TestManualAttendance(FrappeTestCase):
         result.update(kw)
         return result
 
+    def test_malformed_times_return_row_errors_without_saving_or_notifying(self):
+        bad_values = ['not-a-date', self.day+' 25:00:00', '2026-02-30 10:00:00',
+                      '17:00:00', self.day, self.day+' 10:00:00+05:30', {'time': '10:00'}, 123]
+        with patch('frappe.sendmail') as email, patch('sr_hrms.services.people_notifications.send_once') as notify:
+            for field, label in [('manual_in', 'IN'), ('manual_out', 'OUT')]:
+                for value in bad_values:
+                    for save in (0, 1):
+                        with self.subTest(field=field, value=value, save=save):
+                            args=self.change(manual_in=self.day+' 09:00:00', manual_out=self.day+' 18:00:00')
+                            args[field]=value
+                            result=review_changes(self.day, [args], save)
+                            self.assertEqual(result['saved'], 0)
+                            self.assertEqual(result['errors'][0]['employee'], self.employee.name)
+                            self.assertIn('valid '+label+' date and time', result['errors'][0]['message'])
+            self.assertFalse(employee_gateway.exists('Attendance', {'employee': self.employee.name}))
+            email.assert_not_called(); notify.assert_not_called()
+
+    def test_invalid_time_prevents_partial_batch_save(self):
+        second=create_employee(self.company, create_company_masters(self.company))
+        employee_gateway.get_doc(dict(doctype='Work Schedule Assignment', employee=second.name,
+            work_schedule=self.schedule.name, from_date=second.current_company_joining_date, status='Active')).insert()
+        valid=self.change(manual_in=self.day+' 09:00:00', manual_out=self.day+' 18:00:00')
+        invalid=dict(valid, employee=second.name, manual_out='not-a-date')
+        result=review_changes(self.day, [valid, invalid], 1)
+        self.assertEqual(result['saved'], 0)
+        self.assertEqual(result['errors'][0]['employee'], second.name)
+        for employee in (self.employee.name, second.name):
+            self.assertFalse(employee_gateway.exists('Attendance', {'employee': employee}))
+
     def test_calculated_absent_preserves_times_and_does_not_allow_explicit_absent(self):
         self.policy.update(dict(minimum_hours_present=9, minimum_hours_half_day=5,
             full_day_work_percentage=0, duration_comparison='Exact duration'))

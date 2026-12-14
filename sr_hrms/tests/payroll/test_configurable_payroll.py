@@ -56,6 +56,32 @@ class TestConfigurablePayroll(FrappeTestCase):
         rule.activate()
         return rule.reload()
 
+    def test_esi_activation_requires_eligibility_before_changing_history(self):
+        component = self._component('ESI guard', 'ESIGUARD', 'Deduction')
+        prior = self._rule(component, 'monthly_gross * .0075')
+        prior.template_code = 'ESI_EMPLOYEE'
+        prior.condition_expression = 'esi_eligibility_wages <= 21000'
+        prior.save(); prior.activate()
+        replacement = self._rule(component, 'monthly_gross * .0075',
+                                 effective_from=add_days(self.effective_from, 1))
+        replacement.template_code = 'ESI_EMPLOYEE'
+        replacement.save()
+        with self.assertRaisesRegex(frappe.ValidationError, 'eligibility condition'):
+            replacement.activate()
+        self.assertEqual(replacement.reload().status, 'Draft')
+        self.assertFalse(prior.reload().effective_to)
+        replacement.condition_expression = 'esi_eligibility_wages <= 21000'
+        replacement.save(); replacement.activate()
+        self.assertEqual(replacement.reload().status, 'Approved')
+        self.assertEqual(str(prior.reload().effective_to), str(self.effective_from))
+
+    def test_esi_inline_eligibility_remains_activatable(self):
+        component = self._component('ESI inline', 'ESIINLINE', 'Deduction')
+        rule = self._rule(component, 'monthly_gross * .0075 if esi_eligibility_wages <= 21000 else 0')
+        rule.template_code = 'ESI_EMPLOYEE'
+        rule.save(); rule.activate()
+        self.assertEqual(rule.reload().status, 'Approved')
+
     def test_hr_creator_activates_without_second_approver(self):
         component = self._component('Direct allowance', 'DIRECT')
         hr = create_user('HR HRO')

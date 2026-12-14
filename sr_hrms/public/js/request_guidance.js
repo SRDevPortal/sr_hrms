@@ -33,6 +33,15 @@ sr_hrms.run_request_action = async function (frm, method, args) {
     });
     await frm.reload_doc();
   } catch (error) {
+    if ((frm.doctype || frm.doc?.doctype) === 'Payroll Rule') {
+      const fields = error?.responseJSON?.payroll_rule_field_errors || error?.payroll_rule_field_errors || {};
+      for (const [field, message] of Object.entries(fields)) {
+        if (!frm.fields_dict?.[field]) continue;
+        frm.set_df_property(field, 'description', frappe.utils.escape_html(String(message)));
+        frm.fields_dict[field].$wrapper?.addClass('has-error');
+        frm.scroll_to_field?.(field);
+      }
+    }
     // Frappe already displays server errors. Consume the rejection so the
     // Page button's finally chain does not create an unhandled rejection.
     console.error("SR HRMS request action failed", method, error);

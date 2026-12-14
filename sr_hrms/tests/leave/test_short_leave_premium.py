@@ -36,6 +36,16 @@ class TestShortLeavePremium(FrappeTestCase):
         doc.submit_for_approval()
         return doc
 
+    def test_time_only_draft_cannot_persist_unreadable_datetime(self):
+        before = frappe.db.count('Short Leave Request', {'employee': self.f.employee.name})
+        doc = frappe.get_doc(dict(doctype='Short Leave Request', company=self.f.company.name,
+            employee=self.f.employee.name, attendance_date=self.f.start,
+            request_type='Early Departure', from_time='17:00:00', to_time='18:00:00',
+            reason='Reject malformed API draft'))
+        with self.assertRaisesRegex(frappe.ValidationError, 'Absence Starts'):
+            doc.insert()
+        self.assertEqual(frappe.db.count('Short Leave Request', {'employee': self.f.employee.name}), before)
+
     def test_monthly_boundary_and_exact_ninety_minutes(self):
         self.policy()
         first, second, third = self.request(), self.request(1, 89), self.request(2)

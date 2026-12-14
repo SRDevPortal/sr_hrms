@@ -78,7 +78,8 @@ function statutory_configuration_html(data, doc) {
     const esc = value => frappe.utils.escape_html(String(value ?? ''));
     const link = (name, label) => `<a href="/app/payroll-rule/${encodeURIComponent(name)}">${esc(label)}</a>`;
     const groups = [['PF', data.policies || []], ['ESIC', data.esi_policies || []]];
-    return `<h5>Configure salary, PF and ESIC</h5><p>${doc.salary_structure ? `<a href="/app/salary-structure/${encodeURIComponent(doc.salary_structure)}">Open salary template</a> — configure Basic, HRA and Other Allowance using its earning rules.` : 'Select a salary template first.'}</p>` +
+    const eligibilityWarning = (data.esi_policies || []).filter(r => r.eligibility_configured === false).map(r => `<p class="text-danger">${link(r.name, r.side + ' ESIC')}: eligibility is missing. Create and activate a corrected rule version before payroll for ESIC-covered employees.</p>`).join('');
+    return eligibilityWarning + `<h5>Configure salary, PF and ESIC</h5><p>${doc.salary_structure ? `<a href="/app/salary-structure/${encodeURIComponent(doc.salary_structure)}">Open salary template</a> — configure Basic, HRA and Other Allowance using its earning rules.` : 'Select a salary template first.'}</p>` +
         groups.map(([label, rules]) => `<h6>${label} rules effective on ${esc(doc.from_date)}</h6>${rules.length ? '<ul>' + rules.map(rule => `<li>${link(rule.name, rule.side)}: ${esc(rule.method === 'Formula' ? rule.formula : (rule.base || 'Configured base') + ' × ' + rule.rate + '%')}${label === 'ESIC' ? '; eligibility: ' + esc(rule.eligibility || 'Check inline formula; an explicit eligibility condition is required') : ''}${label === 'ESIC' && rule.side === 'Employer' ? '; ' + (doc.esi_cost_mode === 'Both shares from salary' ? 'employer cost included in salary' : doc.esi_cost_mode === 'Employer share paid extra' ? 'employer share paid extra' : rule.recover_from_salary ? 'salary cost recovery configured: ' + esc(rule.recovery_component) : 'employer contribution paid separately') : ''}</li>`).join('') + '</ul>' : '<p>No matching rules in this template. Add approved employee/employer rules before expecting a calculation.</p>'}`).join('') +
         '<p>Use dated Payroll Rule versions to configure rates, wage bases and applicable limits. PF and ESIC cost sharing are selected independently. New assignments default to both shares from salary. ESIC applicability is controlled by the payroll profile; cost sharing does not override eligibility.</p>';
 }
@@ -180,16 +181,22 @@ function salary_pf_summary_html(data, doc) {
         r.method === 'Formula' ? r.formula : r.method === 'Slab Based' ? 'As per configured slabs' :
         `${r.base || 'Configured salary base'} x ${r.rate || 0}%`;
     const employeeRules = rules.filter(r => r.side === 'Employee');
+    const legacy = method === 'Company Rule' && !employeeRules.some(r => r.configured);
     let employee = off ? 'No employee PF deduction' : method === 'Fixed Employee Contribution' ?
         `Fixed monthly amount: ${doc.pf_override_amount || 0}` : method.startsWith('Percentage of ') ?
         `${method.replace('Percentage of ', '')} x ${doc.pf_override_rate || 0}%` :
-        employeeRules.length ? employeeRules.map(formula).join('; ') : '(Basic + HRA) x 12%';
+        legacy ? 'Legacy preset: (Basic + HRA) x 12%' : employeeRules.map(formula).join('; ');
     if (!off && ['Percentage of Basic', 'Percentage of Gross'].includes(method) && Number(doc.pf_override_wage_limit)) {
         employee += `; wage base limited to ${doc.pf_override_wage_limit}`;
     }
     const employerRules = rules.filter(r => r.side === 'Employer');
     const employer = off ? 'Not applicable' : employerRules.length ? employerRules.map(formula).join('; ') : 'No employer PF rule linked';
     const notices = [];
+    if (legacy && !off) {
+        notices.push('Legacy employee PF uses Basic + HRA, not the formula shown in the linked rule. Existing amounts are preserved. To use another base, activate a dated Configurable Company PF Policy or explicitly select Approved company rules under PF cost sharing.');
+        const caps = employeeRules.filter(r => Number(r.maximum) > 0).map(r => r.maximum);
+        if (caps.length) employee += '; monthly cap ' + caps.join(' / ');
+    }
     if (data.has_payroll_profile === false) notices.push(doc.manage_payroll_profile ?
         'Payment and deduction settings will be saved with this salary.' :
         'Payroll profile missing. Enable Save payment and deduction settings with this salary, then save.');

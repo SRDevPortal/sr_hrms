@@ -42,6 +42,44 @@ class JoiningEvidenceTests(unittest.TestCase):
         for phase in ('submit','verify','approve','convert','activate'):
             self.assertEqual(self.errors(phase, status='Verified'), {})
 
+    def test_malformed_document_rows_fail_closed_at_every_gate(self):
+        rows = [None, 'invalid', [], {}, {'code': None}, {'code': ''},
+                {'code': '  '}, {'code': 42}, {'code': ['photo']},
+                {'code': ' photo '}, {'required': 0, 'status': 'Waived'}]
+        for phase in ('submit', 'verify', 'approve', 'convert', 'activate'):
+            for row in rows:
+                with self.subTest(phase=phase, row=row):
+                    with self.assertRaisesRegex(ValueError, 'Document row 1:.*code is missing or invalid'):
+                        self.policy.enforce('APP', [row], {}, phase)
+                    self.assertIn('document.__row_1', self.frappe.local.response['joining_field_errors'])
+        self.frappe.db.get_value.assert_not_called()
+
+    def test_invalid_checklist_container_is_validation_error(self):
+        for items in (None, {}, 'invalid', 42):
+            with self.subTest(items=items), self.assertRaisesRegex(ValueError, 'document checklist is invalid'):
+                self.policy.enforce('APP', items, {}, 'activate')
+        self.assertEqual(self.policy.errors('APP', [], {}, 'activate'), {})
+
+    def test_bad_row_does_not_hide_other_document_errors_or_modify_rows(self):
+        rows = [{}, dict(self.item, versions=[]), {'code': None}]
+        original = json.dumps(rows)
+        issues = self.policy.errors('APP', rows, {}, 'activate')
+        self.assertEqual(set(issues), {'document.__row_1', 'document.relative_aadhaar_back', 'document.__row_3'})
+        self.assertEqual(json.dumps(rows), original)
+
+    def test_malformed_row_blocks_transitions_before_writes_or_notifications(self):
+        for action, status in [('submit', 'Draft'), ('approve', 'Under Review'), ('convert', 'Approved')]:
+            with self.subTest(action=action):
+                w = self.workflow(status)
+                self.doc.documents = json.dumps([{'required': 1, 'status': 'Verified'}])
+                with self.assertRaisesRegex(ValueError, 'Document row 1:'):
+                    if action == 'submit': w['submit']('SESSION', 1)
+                    elif action == 'approve': w['review']('APP', 1, 'approve')
+                    else: w['convert']('APP', 1, employee_code='TEST')
+                self.assertEqual(self.doc.status, status)
+                self.saved.assert_not_called()
+                self.notified.assert_not_called()
+
     def test_missing_nonwaivable_upload_cannot_be_explained(self):
         self.assertIn('document.relative_aadhaar_back', self.errors(versions=[], candidate_reason='Later'))
 

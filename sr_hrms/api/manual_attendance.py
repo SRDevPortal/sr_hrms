@@ -1,6 +1,7 @@
 """Company-scoped, reviewed batch attendance marking. Device punches are never edited."""
 import json
 import math
+from datetime import datetime
 import frappe
 from sr_hrms.services import employee_gateway
 from frappe import _
@@ -134,6 +135,20 @@ def get_rows(date):
     return dict(date=day, rows=rows, closed=bool(closed))
 
 
+def _parse_manual_time(value, label):
+    """Return a complete, site-local datetime or an actionable row error."""
+    try:
+        if isinstance(value, str):
+            if len(value) < 16 or value[10] not in (' ', 'T'):
+                raise ValueError()
+            value = datetime.fromisoformat(value)
+        if not isinstance(value, datetime) or value.tzinfo is not None:
+            raise ValueError()
+        return value
+    except (TypeError, ValueError, OverflowError):
+        frappe.throw(_("Enter a valid {0} date and time in YYYY-MM-DD HH:MM format (24-hour time, in the site timezone).").format(label))
+
+
 def _validate_manual_times(first, last, day):
     if first.date() != day:
         frappe.throw(_("IN date {0} must match the selected attendance date {1}.").format(first.date(), day))
@@ -185,7 +200,7 @@ def prepare(company, day, change):
         frappe.throw(_("Break minutes must be a finite number."))
     if breaks<0 or (breaks and not first): frappe.throw(_("Break minutes require manual times and cannot be negative."))
     if first:
-        first, last = get_datetime(first), get_datetime(last)
+        first, last = _parse_manual_time(first, "IN"), _parse_manual_time(last, "OUT")
         _validate_manual_times(first, last, day)
         hours = (last-first).total_seconds()/3600
         if breaks>=hours*60: frappe.throw(_("Break minutes must be less than the work interval."))

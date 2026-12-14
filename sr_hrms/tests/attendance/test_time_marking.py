@@ -155,6 +155,19 @@ class TestTimeMarking(FrappeTestCase):
         self.assertEqual(self.short().status,'Approved')
         self.assertEqual(self.attendance().processing_status,'Processed')
 
+    def test_invalid_time_returns_row_error_in_time_based_mode(self):
+        self.enable()
+        with patch('sr_hrms.api.manual_attendance.allowed_company',return_value=self.f.company.name), patch('frappe.sendmail') as email:
+            for save in (0, 1):
+                args=dict(employee=self.f.employee.name,status='Present',reason='Invalid-time regression',
+                    manual_in=str(self.f.start)+' 10:00:00',manual_out=str(self.f.start)+' 25:00:00')
+                result=review_changes(self.f.start,[args],save=save)
+                self.assertEqual(result['saved'],0)
+                self.assertIn('valid OUT date and time',result['errors'][0]['message'])
+            self.assertFalse(frappe.db.exists('Attendance',{'employee':self.f.employee.name}))
+            self.assertFalse(frappe.db.exists('Short Leave Request',{'employee':self.f.employee.name}))
+            email.assert_not_called()
+
     def test_changed_times_invalidate_preview(self):
         self.enable()
         with patch('sr_hrms.api.manual_attendance.allowed_company',return_value=self.f.company.name):

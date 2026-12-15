@@ -201,7 +201,15 @@ def save_user(email, full_name, user_type=None, enabled=1, password=None):
         frappe.throw(_("Set an initial password for the new account."))
     if email == frappe.session.user and (user_type != "Admin HRO" or not frappe.utils.cint(enabled)):
         frappe.throw(_("You cannot remove your own Admin HRO access."))
-    user.update({"email": email, "first_name": full_name.strip(), "last_name": "", "hro_role": user_type,
+    full_name = full_name.strip()
+    current_name = " ".join(filter(None, [user.first_name, user.last_name]))
+    if full_name != current_name or not user.last_name:
+        parts = full_name.rsplit(None, 1)
+        user.first_name = parts[0]
+        user.last_name = parts[1] if len(parts) == 2 else ""
+    if not user.last_name and user.meta.get_field("last_name").reqd:
+        frappe.throw(_("Enter a first and last name in the Full name field."))
+    user.update({"email": email, "hro_role": user_type,
                  "enabled": frappe.utils.cint(enabled), "send_welcome_email": 0})
     if password:
         user.new_password = password

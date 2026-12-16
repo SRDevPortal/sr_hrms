@@ -1,52 +1,112 @@
 import copy
 import unittest
 from io import BytesIO
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 import frappe
 from sr_hrms.services import letterheads as lh
 
 
-class CatalogTests(unittest.TestCase):
-    def setUp(self):
-        self.local = frappe._dict(site='eternityerp.m.frappe.cloud', flags=frappe._dict())
-        self.enterContext(patch.object(frappe, 'local', self.local))
-        self.enterContext(patch.object(lh.assets, 'require_hr'))
-        self.enterContext(patch.object(lh, 'company', return_value='Eternity'))
-        self.names = ['HRMS - SRIAAS', 'HRMS - Buopso', 'HRMS - Eternity', 'Eternity - Appointment first page']
-        self.enterContext(patch.object(frappe, 'get_all', return_value=self.names))
-        self.enterContext(patch.object(frappe, 'get_doc', return_value=frappe._dict(
-            modified='v1', disabled=0, custom_hrms_branding='{"company":"Eternity","style":"uploaded"}')))
-
-    def test_eternity_removes_only_other_stock_brands(self):
-        catalog = lh.listing()
-        self.assertEqual([x['name'] for x in catalog['items']], self.names[2:])
-        self.assertEqual(catalog['designs'], ('uploaded', 'eternity'))
-        self.assertEqual(catalog['default_design'], 'eternity')
-        with patch.object(frappe, 'throw', side_effect=frappe.ValidationError):
-            for name in self.names[:2]:
-                with self.assertRaises(frappe.ValidationError):
-                    lh.snapshot(name)
-
-    def test_other_sites_keep_their_catalog(self):
-        self.local.site = 'other.m.frappe.cloud'
-        catalog = lh.listing()
-        self.assertEqual([x['name'] for x in catalog['items']], self.names)
-        self.assertNotIn('designs', catalog)
-        self.assertEqual(lh._designs(), ('uploaded', 'sriaas', 'buopso', 'eternity'))
-
-    def test_migrate_does_not_recreate_removed_stock_heads(self):
-        with patch('frappe.custom.doctype.custom_field.custom_field.create_custom_fields'), \
-                patch.object(frappe, 'db', Mock()) as db:
-            db.exists.return_value = True
-            lh.install()
-            db.exists.assert_called_once_with('Letter Head', 'HRMS - Eternity')
-
-
 class LetterheadTests(unittest.TestCase):
     def setUp(self):
+        import base64
+        from PIL import Image
         frappe.set_user('Administrator')
-        self.row=next(x for x in lh.listing()['items'] if x['company']==lh.company())
         frappe.db.savepoint('letterhead_test')
+        # Fresh sites deliberately have no seeded letterheads.
+        png = BytesIO()
+        Image.new('RGB', (40, 60), 'white').save(png, format='PNG')
+        image = 'data:image/png;base64,' + base64.b64encode(png.getvalue()).decode()
+        self.row = lh.save(dict(name='Test ' + frappe.generate_hash(length=10),
+            brand='Test', legal_name='Test Company', style='uploaded', background=image, repeat=1))
+
+    def test_migrate_only_installs_fields(self):
+        with patch('frappe.custom.doctype.custom_field.custom_field.create_custom_fields') as fields, \
+                patch.object(frappe, 'get_doc') as get_doc:
+            lh.install()
+            fields.assert_called_once()
+            get_doc.assert_not_called()
+
+    def test_generic_designs_and_legacy_rendering(self):
+        self.assertEqual(lh.listing()['designs'], ('classic', 'grid', 'accent', 'uploaded'))
+        for old, design in lh.LEGACY_STYLES.items():
+            cfg = dict(self.row, style=old, background='')
+            self.assertEqual(lh.validate(cfg)['style'], design)
+            self.assertIn('lh-' + design, lh.decorate('<html><head></head><body></body></html>', cfg))
+            self.assertEqual(cfg['style'], old)
+
+    def test_duplicate_default_switch_and_disable(self):
+        with self.assertRaises(frappe.ValidationError):
+            lh.save(self.row)
+        first = lh.save(dict(self.row, default=1), self.row['name'], self.row['modified'])
+        self.assertEqual(lh.default_name(), first['name'])
+        with self.assertRaises(frappe.ValidationError):
+            lh.remove(first['name'], first['modified'])
+        with self.assertRaises(frappe.ValidationError):
+            lh.save(dict(first, disabled=1), first['name'], first['modified'])
+        second = lh.save(dict(first, name=first['name'] + ' copy'))
+        self.assertEqual(lh.default_name(), second['name'])
+        self.assertFalse(lh.snapshot(first['name'])['default'])
+        with self.assertRaises(frappe.ValidationError):
+            lh.remove(first['name'], first['modified'])
+        current = next(x for x in lh.listing()['items'] if x['name'] == first['name'])
+        if current['site_default']:
+            with self.assertRaises(frappe.ValidationError):
+                lh.remove(current['name'], current['modified'])
+
+    def test_delete_only_scoped_unused_records(self):
+        row = lh.save(dict(self.row, name=self.row['name'] + ' copy'))
+        name = row['name']
+        with patch.object(lh, 'company', return_value='Different company'):
+            self.assertNotIn(name, [x['name'] for x in lh.listing()['items']])
+            with self.assertRaises(frappe.PermissionError):
+                lh._locked_head(name, row['modified'])
+        with patch('sr_hrms.single_company.is_admin', return_value=False):
+            with self.assertRaises(frappe.PermissionError):
+                lh.remove(name, row['modified'])
+        with self.assertRaises(frappe.ValidationError):
+            lh.remove(name, 'stale')
+        disabled = lh.save(dict(row, disabled=1), name, row['modified'])
+        with self.assertRaises(frappe.ValidationError):
+            lh.snapshot(name)
+        restored = lh.save(dict(disabled, disabled=0), name, disabled['modified'])
+        self.assertEqual(lh.snapshot(name)['brand'], row['brand'])
+        self.assertEqual(lh.remove(name, restored['modified']), name)
+        self.assertFalse(frappe.db.exists('Letter Head', name))
+        self.assertTrue(frappe.db.exists('Letter Head', self.row['name']))
+
+    def test_unmanaged_and_unassigned_cannot_be_deleted(self):
+        name = self.row['name']
+        for value in ('{}', frappe.as_json(dict(self.row, company=''))):
+            frappe.db.set_value('Letter Head', name, lh.FIELD, value)
+            with self.assertRaises(frappe.PermissionError):
+                lh.remove(name, str(frappe.db.get_value('Letter Head', name, 'modified')))
+
+    def test_references_block_removal(self):
+        row = lh.save(dict(self.row, name=self.row['name'] + ' linked'))
+        name = row['name']
+        # Insert only reference fields in this rollback-only fixture.
+        for doctype, fields in [
+            ('Appointment Letter Template', dict(custom_letter_head=name)),
+            ('HR Clearance Case', dict(details=frappe.as_json({'settings_snapshot': {'letter_head': name}}))),
+            ('HR Clearance Case', dict(details=frappe.as_json({'relieving': {'letterhead_snapshot': row}}))),
+            ('HR Clearance Case', dict(details=frappe.as_json({'previous_letters': [{'letterhead_snapshot': row}]}))),
+            ('Employee Appointment Letter', dict(details=frappe.as_json({'letterhead_snapshot': row}))),
+            ('Employee Appointment Letter', dict(details=frappe.as_json({'template_snapshot': {'letterhead_snapshot': row}}))),
+        ]:
+            with self.subTest(doctype=doctype):
+                frappe.db.savepoint('letterhead_link')
+                try:
+                    ref = frappe.get_doc(dict(doctype=doctype, company=lh.company(), **fields))
+                    ref.name = frappe.generate_hash(length=12)
+                    ref.db_insert()
+                    with self.assertRaises(frappe.ValidationError):
+                        lh.remove(name, row['modified'])
+                    self.assertTrue(frappe.db.exists('Letter Head', name))
+                    if doctype == 'Appointment Letter Template':
+                        with self.assertRaises(frappe.ValidationError):
+                            lh.save(dict(row, disabled=1), name, row['modified'])
+                finally:
+                    frappe.db.rollback(save_point='letterhead_link')
 
     def tearDown(self):
         frappe.db.rollback(save_point='letterhead_test');frappe.set_user('Administrator')

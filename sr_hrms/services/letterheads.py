@@ -12,13 +12,28 @@ from sr_hrms.services import assets
 FIELD='custom_hrms_branding'
 
 
+def _eternity_site():
+    return getattr(frappe.local, 'site', None) == 'eternityerp.m.frappe.cloud'
+
+
+def _designs():
+    if _eternity_site():
+        return ('uploaded', 'eternity')
+    return ('uploaded', 'sriaas', 'buopso', 'eternity')
+
+
+def _available(name):
+    # Stock records can contain uploaded artwork instead of their named style.
+    return not _eternity_site() or name not in ('HRMS - SRIAAS', 'HRMS - Buopso')
+
+
 def install():
     from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
     create_custom_fields({'Letter Head':[dict(fieldname=FIELD,label='HRMS branding configuration',fieldtype='Code',options='JSON',hidden=1)],
         'Appointment Letter Template':[dict(fieldname='custom_letter_head',label='Letterhead',fieldtype='Link',options='Letter Head')]})
     for name,style,color,legal in [('SRIAAS','sriaas','#245969','SR Institute of Advanced Ayurvedic Sciences Pvt. Ltd.'),('Buopso','buopso','#33744e','BUOPSO PRIVATE LIMITED'),('Eternity','eternity','#3b62a0','ETERNITY E COMMERCE PRIVATE LIMITED')]:
         title='HRMS - '+name
-        if frappe.db.exists('Letter Head',title):continue
+        if not _available(title) or frappe.db.exists('Letter Head',title):continue
         cfg=dict(brand=name,style=style,color=color,legal_name=legal,company=company() if name=='SRIAAS' and company()=='SRIAAS' else '',address='',cin='',email='',phone='',website='',logo='',watermark=1,opacity=6,margin=20,header_height=30,footer_height=30,repeat=1,revision=1)
         if name=='Buopso':cfg.update(cin='U72900HR2020PTC122396',website='www.buopso.com',email='care@buopso.com',phone='8448116623',address='SCO 57, Sector 29, Gurugram - 122009, Haryana')
         if name=='Eternity':cfg.update(cin='U52335HR2022PTC102481',email='care@siyaayurveda.com',phone='8448284854',address='Sector 44, Plot 44, Gurugram, Haryana 122007')
@@ -36,14 +51,19 @@ def listing():
     assets.require_hr()
     result=[]
     for name in frappe.get_all('Letter Head',filters={FIELD:['is','set']},pluck='name'):
+        if not _available(name):continue
         doc=frappe.get_doc('Letter Head',name);cfg=config(doc)
         if (cfg.get('company') or '') not in ('',company()):continue
         result.append(dict(cfg,name=name,modified=str(doc.modified),disabled=doc.disabled))
-    return dict(company=company(),items=result)
+    response = dict(company=company(),items=result)
+    if _eternity_site():
+        response.update(designs=_designs(), default_design='eternity', default_color='#3b62a0')
+    return response
 
 
 def snapshot(name):
     if not name:return None
+    if not _available(name):frappe.throw('Choose an available company letterhead.')
     doc=frappe.get_doc('Letter Head',name);cfg=config(doc)
     if doc.disabled or cfg.get('company')!=company():frappe.throw('Choose an enabled letterhead assigned to this company.')
     return dict(cfg,name=name)
@@ -56,7 +76,7 @@ def validate(values):
     if v.get('company') not in ('',None,company()):frappe.throw('Letterhead company is outside your HRMS scope.',frappe.PermissionError)
     out['company']=v.get('company') or ''
     out['style']=v.get('style')
-    if out['style'] not in ('sriaas','buopso','eternity','uploaded'):frappe.throw('Choose a supported letterhead design.')
+    if out['style'] not in _designs():frappe.throw('Choose a supported letterhead design.')
     out['color']=v.get('color') or '#245969'
     if not re.fullmatch(r'#[0-9a-fA-F]{6}',out['color']):frappe.throw('Choose a six-digit hex colour.')
     for key,low,high,default in [('opacity',0,15,6),('margin',15,30,20),('header_height',25,45,30),('footer_height',25,45,30)]:
@@ -93,6 +113,8 @@ def validate(values):
 @frappe.whitelist(methods=['POST'])
 def save(values,name=None,modified=None):
     assets.require_hr();frappe.get_doc('Company',company(),for_update=True)
+    if _eternity_site() and not _available(name or (frappe.parse_json(values) or {}).get('name')):
+        frappe.throw('Choose an available company letterhead.')
     cfg=validate(values)
     if name:
         doc=frappe.get_doc('Letter Head',name,for_update=True)

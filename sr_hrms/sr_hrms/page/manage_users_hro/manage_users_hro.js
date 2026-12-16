@@ -30,6 +30,14 @@ frappe.pages["manage-users-hro"].on_page_load = function (wrapper) {
         result.message.forEach(user => {
             const row = $(`<tr><td>${escape(user.full_name)}</td><td>${escape(user.name)}</td><td>${escape(__(user.hro_role) || __("Not enrolled in HRMS"))}</td><td>${user.enabled ? __("Enabled") : __("Disabled")}</td><td><button class="btn btn-default btn-sm">${__("Edit")}</button></td></tr>`).appendTo(body.find("tbody"));
             if (canManageLogin) row.find("button").on("click", () => edit(user));
+            else if (frappe.boot.hrms_change_linked_access && user.enabled && user.name !== frappe.session.user) {
+                row.find("button").text(__("Open Employee")).on("click", async () => {
+                    const {message} = await frappe.db.get_value("Employee",
+                        {company: frappe.boot.hro_company, user_id: user.name}, "name");
+                    if (!message?.name) return frappe.msgprint(__("Link the login to an employee first."));
+                    frappe.set_route("Form", "Employee", message.name);
+                });
+            }
             else row.find("button").remove();
         });
     }

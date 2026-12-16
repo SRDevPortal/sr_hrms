@@ -132,6 +132,67 @@ def guard_user(doc):
         frappe.throw('Manage HRMS access from the Employee record, not User Management.', frappe.PermissionError)
 
 
+def linked_access_enabled():
+    # Use the resolved Frappe tenant, never a request header or a client flag.
+    return (getattr(frappe.local, 'site', None) == 'eternityerp.m.frappe.cloud'
+            and not enabled())
+
+
+def _linked_account(employee, modified, *, lock=False):
+    """Resolve a login only through a visible employee on a User-owned site."""
+    from sr_hrms.single_company import company, require_admin
+    require_admin()
+    if not linked_access_enabled() or not company() or not isinstance(employee, str) or not employee:
+        frappe.throw('Linked account access is unavailable.', frappe.PermissionError)
+    if lock:
+        frappe.get_doc('Company', company(), for_update=True)
+    doc = frappe.get_doc('Employee', employee, for_update=lock)
+    doc.check_permission('read')
+    if doc.company != company() or not doc.user_id or doc.user_id in ('Guest', 'Administrator'):
+        frappe.throw('Choose a company employee with a linked login.', frappe.PermissionError)
+    if str(doc.modified) != str(modified):
+        frappe.throw('Employee changed. Reload before changing access.')
+    user = frappe.get_doc('User', doc.user_id, for_update=lock)
+    if not user.enabled or user.user_type != 'System User' or inactive(doc):
+        frappe.throw('Use an active employee with an enabled system login.')
+    if frappe.db.exists('Employee', {'user_id': user.name, 'name': ['!=', doc.name]}):
+        frappe.throw('Resolve duplicate employee links before changing access.')
+    current = user.get('hro_role') or ''
+    roles = {row.role for row in user.roles} & BRIDGE_ROLES
+    if (current and current not in ROLES.values()) or roles != ({current} if current else set()):
+        frappe.throw('Ask System Manager to reconcile conflicting HRMS roles first.')
+    return doc, user, current
+
+
+@frappe.whitelist()
+def linked_access(employee, modified):
+    _, user, current = _linked_account(employee, modified)
+    return {'role': current, 'login': user.name}
+
+
+@frappe.whitelist(methods=['POST'])
+def change_linked_access(employee, modified, login, previous, role):
+    """Change only HRMS membership, never save or provision a shared User."""
+    from html import escape
+    doc, user, current = _linked_account(employee, modified, lock=True)
+    if user.name != login or current != previous:
+        frappe.throw('Login or HRMS role changed. Reload before changing access.')
+    if role not in ROLES.values():
+        frappe.throw('Choose Employee HRO, HR HRO or Admin HRO.')
+    if user.name == frappe.session.user:
+        frappe.throw('You cannot change your own HRMS access.', frappe.PermissionError)
+    if current == role:
+        return role
+    if current in ('Admin HRO', 'HR HRO') and role == 'Employee HRO':
+        pending = pending_approvals(user.name)
+        if pending:
+            frappe.throw('Reassign pending approvals first: ' + ', '.join(pending))
+    sync_user(user.name, role)
+    doc.add_comment('Info', 'HRMS access changed from {0} to {1} by {2}.'.format(
+        current or 'Not enrolled', role, escape(frappe.session.user)))
+    return role
+
+
 @frappe.whitelist(methods=['POST'])
 def set_access(employee, access, modified):
     if not enabled():

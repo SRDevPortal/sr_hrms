@@ -33,3 +33,16 @@ assert.equal(edited.designation.default, 'Previous title');
 assert(edited.work_location.options.includes('Previous office'));
 assert.deepEqual(masters.work_location, []);
 console.log('Appointment field types, company dropdowns and legacy draft values passed');
+
+// Search results, selection and reopened drafts share this label.
+const labelStart = source.indexOf('    const employeeSeparator');
+const labelEnd = source.indexOf('    async function searchEmployees', labelStart);
+assert(labelStart > 0 && labelEnd > labelStart);
+const labelFor = new Function('frappe', source.slice(labelStart, labelEnd) + '\nreturn employeeLabel;');
+const person = {employee_name: 'Test Employee', email: 'employee@example.test'};
+const eternity = labelFor({boot: {sitename: 'eternityerp.m.frappe.cloud'}});
+assert.equal(eternity(person), 'Test Employee — employee@example.test');
+assert.equal(eternity({...person, email: null}), 'Test Employee — No email configured');
+for (const sitename of ['other.m.frappe.cloud', undefined]) {
+  assert.equal(labelFor({boot: {sitename}})(person), 'Test Employee ? employee@example.test');
+}

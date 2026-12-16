@@ -184,7 +184,8 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     d.fields_dict.employee.df.onchange=async()=>{const id=d.get_value('employee'),n=++pending;if(!id){refreshPreview();return;}const v=await api('employee_defaults',{employee:id});if(n===pending&&id===d.get_value('employee')){for(const [k,val] of Object.entries(v)){if(n!==pending||id!==d.get_value('employee'))return;if(d.fields_dict[k]){if(Object.prototype.hasOwnProperty.call(masterOptions,k))d.set_df_property(k,'options',masterChoices(k,val));await d.set_value(k,val);}}refreshPreview();}};
     const searchInput=d.$wrapper.find('.al-employee-search'), results=d.$wrapper.find('.al-employee-results');
     let searchSequence=0, searchTimer;
-    const employeeLabel=row=>row.employee_name+' ? '+(row.email||'No email configured');
+    const employeeSeparator = frappe.boot?.sitename === 'eternityerp.m.frappe.cloud' ? ' \u2014 ' : ' ? ';
+    const employeeLabel = row => row.employee_name + employeeSeparator + (row.email || 'No email configured');
     async function searchEmployees(){
       const sequence=++searchSequence, text=searchInput.val();
       results.empty();

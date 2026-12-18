@@ -1,6 +1,6 @@
 frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
   const page = frappe.ui.make_app_page({parent:wrapper,title:'Appointment Letters',single_column:true});
-  if (!document.getElementById('appointment-styles')) $('<link>',{id:'appointment-styles',rel:'stylesheet',href:'/assets/sr_hrms/css/appointments.css?v=2'}).appendTo(document.head);
+  if (!document.getElementById('appointment-styles')) $('<link>',{id:'appointment-styles',rel:'stylesheet',href:'/assets/sr_hrms/css/appointments.css?v=register4'}).appendTo(document.head);
   const root = $('<div class="al-workspace">').appendTo(page.main);
   const esc = v => frappe.utils.escape_html(String(v ?? ''));
   const api = async (method,args={}) => (await frappe.call({method:'sr_hrms.services.appointments.'+method,args,type:'POST'})).message;
@@ -77,15 +77,48 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     clearDeadline();closeResponseDialog();current=null;
     const token=++sequence; overview=await api('overview'); if(token!==sequence)return;
     current=null;
-    root.html(`<div class="al-intro"><div><span class="al-eyebrow">PEOPLE · DOCUMENTS</span><h1>Appointment letters & LOIs</h1><p>Clear terms. One place to review, approve and acknowledge.</p></div><div class="al-actions">${overview.is_hr?btn('Templates & settings','templates')+btn('Create letter','new',true):''}</div></div>
-      <div class="al-stats">${[['All letters',overview.letters.length],['Awaiting approval',overview.letters.filter(x=>x.status==='Pending Approval').length],['Awaiting employee',overview.letters.filter(x=>x.status==='Awaiting Employee'&&!x.expired).length],['Completed',overview.letters.filter(x=>x.status==='Completed').length]].map(([l,n])=>`<div><span>${l}</span><strong>${n}</strong></div>`).join('')}</div>
-      <section class="al-panel"><div class="al-toolbar"><h2>Letter register</h2><input class="form-control al-search" aria-label="Search letters" placeholder="Search employee or reference"><select class="form-control al-filter" aria-label="Filter status"><option value="">All statuses</option>${['Draft','Pending Approval','Awaiting Employee','Expired','Completed','Declined','Cancelled'].map(s=>`<option>${s}</option>`).join('')}</select></div><div class="al-register"></div></section>`);
+    const statusOf=x=>x.expired?'Expired':x.status;
+    const filters=[['','All letters'],['Draft','Drafts'],['Pending Approval','Pending approval'],['Awaiting Employee','Awaiting employee'],['Completed','Completed']];
+    const statuses=['Draft','Pending Approval','Awaiting Employee','Expired','Completed','Declined','Cancelled'];
+    const counts=filters.map(([value,label])=>{
+      const n=value?overview.letters.filter(x=>statusOf(x)===value).length:overview.letters.length;
+      return `<button type="button" data-filter="${value}">${label}<span>${n}</span></button>`;
+    }).join('');
+    root.html(`<div class="al-library">
+      <div class="al-intro"><div><h1>Appointment letters &amp; LOIs</h1>
+        <p>${overview.is_hr?'Create letters, review drafts and track employee acceptance.':'Review your letters and respond to pending requests.'}</p></div>
+        <div class="al-actions">${overview.is_hr?btn('Templates & settings','templates')+btn('Create letter','new',true):''}</div></div>
+      <section class="al-panel">
+        <nav aria-label="Letter status" class="al-status-bar">${counts}</nav>
+        <div class="al-toolbar">
+          <strong data-results aria-live="polite"></strong>
+          <input class="form-control al-search" type="search" aria-label="Search letters" placeholder="Search employee, ID or reference">
+          <select class="form-control al-filter" aria-label="Filter status"><option value="">All statuses</option>${statuses.map(s=>`<option>${s}</option>`).join('')}</select>
+        </div><div class="al-register"></div>
+      </section></div>`);
+    const search=root.find('.al-search'),filter=root.find('.al-filter');
     function rows() {
-      const q=root.find('.al-search').val().toLowerCase(), s=root.find('.al-filter').val();
-      const items=overview.letters.filter(x=>(!s||s===(x.expired?'Expired':x.status))&&`${x.employee_name} ${x.employee} ${x.name}`.toLowerCase().includes(q));
-      root.find('.al-register').html(items.length?`<table><thead><tr><th>Employee</th><th>Reference</th><th>Status</th><th>Last activity</th><th></th></tr></thead><tbody>${items.map(x=>`<tr><td><b>${esc(x.employee_name)}</b><small>${esc(x.employee)}</small></td><td>${esc(x.name)}</td><td>${badge(x.expired?'Expired':x.status)}</td><td>${esc(x.modified||'')}</td><td><button class="btn btn-default" data-letter="${esc(x.name)}">Open letter</button></td></tr>`).join('')}</tbody></table>`:`<div class="al-empty"><h3>No letters to show</h3><p>${overview.is_hr?'Set up your company template, then create an employee letter.':'Your letters will appear here when HR issues them.'}</p></div>`);
+      const q=search.val().trim().toLowerCase(),s=filter.val();
+      const items=overview.letters.filter(x=>(!s||s===statusOf(x))&&`${x.employee_name} ${x.employee} ${x.name}`.toLowerCase().includes(q));
+      root.find('[data-filter]').each((_,b)=>b.setAttribute('aria-pressed',String(b.dataset.filter===s)));
+      root.find('[data-results]').text(items.length+(items.length===1?' letter':' letters'));
+      const empty=q||s?'<h3>No matching letters</h3><button class="btn btn-default" data-reset>Clear filters</button>':
+        `<h3>No letters yet</h3><p>${overview.is_hr?'Choose a company template to create your first letter.':'Letters will appear here when HR issues them.'}</p>`;
+      root.find('.al-register').html(items.length?`<table><thead><tr><th>Employee</th><th>Reference</th><th>Status</th><th>Last activity</th><th></th></tr></thead><tbody>${items.map(x=>{
+        const initials=String(x.employee_name||x.employee).trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+        const [day,time]=String(x.modified||'').split(' ');
+        const date=day?frappe.datetime.str_to_user(day):'';
+        return `<tr><td><div class="al-person"><span aria-hidden="true">${esc(initials)}</span><div><b>${esc(x.employee_name)}</b><small>${esc(x.employee)}</small></div></div></td>
+          <td><code>${esc(x.name)}</code></td><td data-stage="${esc(statusOf(x))}">${badge(statusOf(x))}</td>
+          <td>${esc(date)} <small>${esc((time||'').slice(0,5))}</small></td>
+          <td><button class="btn btn-default" data-letter="${esc(x.name)}">Open letter →</button></td></tr>`;
+      }).join('')}</tbody></table>`:`<div class="al-empty">${empty}</div>`);
     }
-    root.find('.al-search,.al-filter').on('input change',rows);rows();
+    root.find('.al-library').on('click','[data-reset],[data-filter]',function(){
+      if(this.hasAttribute('data-reset'))search.val('');
+      filter.val(this.dataset.filter||'');rows();
+    });
+    search.add(filter).on('input change',rows);rows();
   }
   async function templates() {
     if(!overview.templates.length)return editTemplate();
@@ -150,7 +183,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     // Keep the editor and offer API in sync even when the bench asset timestamp is unchanged.
     // Frappe detects the asset type from the final extension, including the query string.
     await frappe.require([
-      '/assets/sr_hrms/css/appointment_compose.css?editor=3.css',
+      '/assets/sr_hrms/css/appointment_compose.css?editor=5.css',
       '/assets/sr_hrms/js/appointment_offer.js?editor=3.js',
     ]);
     const choices=await api('offer_options');
@@ -180,7 +213,12 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
         <h1>${letter?'Edit draft':'Create employment letter'}</h1></div>
         <div class="ac-actions"><button type="button" class="btn btn-default" data-open-preview disabled>Preview</button>
         <button type="button" class="btn btn-primary" data-save-draft disabled>Save draft</button></div></header>
-      <div class="ac-layout"><div class="ac-form"></div>
+      <div class="ac-layout"><div class="ac-edit-column">
+        <nav class="ac-jump" aria-label="Go to section">
+          <button type="button" data-section="0">Employee</button>
+          <button type="button" data-section="1">Terms</button>
+          <button type="button" data-section="2">Salary</button>
+        </nav><div class="ac-form"></div></div>
         <dialog open aria-label="Document preview" class="ac-preview">
           <div class="ac-preview-title"><h2>Live preview</h2>
             <button type="button" data-expand>Expand</button></div>
@@ -198,6 +236,49 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     window.scrollTo(0,0);
     const d=new frappe.ui.FieldGroup({fields,parent:screen.find('.ac-form'),no_submit_on_enter:true});
     d.make();
+    const sections=screen.find('.ac-form .form-section').slice(0,3);
+    const jumps=screen.find('[data-section]');
+    sections.each((i,node)=>{
+      const title=['Employee & template','Appointment details','Salary annexure'][i];
+      $('<h2 class="ac-section-title">').text(title).prepend($('<span>').text(i+1)).prependTo(node);
+      $(node).children('.section-head').hide();
+    });
+    const trackSection=()=>{
+      if(!screen.is(':visible'))return;
+      const top=screen.find('.ac-jump')[0].getBoundingClientRect().bottom+28;
+      let current=0;
+      sections.each((i,node)=>{if(node.getBoundingClientRect().top<=top)current=i;});
+      if(window.scrollY>0&&window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-3)current=2;
+      jumps.each((i,b)=>b.setAttribute('aria-current',i===current?'step':'false'));
+    };
+    jumps.on('click',function(){
+      const target=sections[Number(this.dataset.section)];
+      if(target){
+        const next=this.dataset.section==='2'?'salary':'letter';
+        screen.find('[data-part="'+next+'"]:not([hidden])').trigger('click');
+        target.scrollIntoView({block:'start'});
+        target.setAttribute('tabindex','-1');
+        target.focus({preventScroll:true});
+        jumps.attr('aria-current','false');this.setAttribute('aria-current','step');
+      }
+    });
+    $(window).off('.appointmentSections').on('scroll.appointmentSections resize.appointmentSections',trackSection);
+    screen.one('editor-close',()=>$(window).off('.appointmentSections'));
+    trackSection();
+    if(d.fields_dict.designation && frappe.model.can_create('Designation')){
+      const designation=d.fields_dict.designation;
+      const tools=$('<div class="ac-designation-actions"><a href="/app/designation" target="_blank" rel="noopener">+ Add designation ↗</a><button type="button">Refresh list</button></div>');
+      designation.$wrapper.append(tools);
+      tools.find('button').on('click',async function(){
+        this.disabled=true;
+        try{
+          const fresh=await api('editor_options');
+          masterOptions.designation=fresh.designation;
+          d.set_df_property('designation','options',masterChoices('designation',d.get_value('designation')));
+          frappe.show_alert({message:'Designation list refreshed',indicator:'green'});
+        }finally{this.disabled=false;}
+      });
+    }
     d.ctcSplit=letter?.salary_breakup?.ctc_split||0;
     d.$wrapper=screen;
     const pane=screen.find('.ac-preview');
@@ -295,6 +376,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
         emptyPreview('Choose an employee and template','Select a search result to preview the letter.');
         return;
       }
+      if(!pane.hasClass('has-document'))emptyPreview('Loading preview…','');
       state.text('Updating preview…');
       try{
         v.salary_breakup=salaryValue(d);
@@ -338,6 +420,11 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     let pending=0;
     d.fields_dict.employee.df.onchange=async()=>{offer.invalidate();const id=d.get_value('employee'),n=++pending;if(!id){refreshPreview();return;}const v=await api('employee_defaults',{employee:id});if(n===pending&&id===d.get_value('employee')){for(const [k,val] of Object.entries(v)){if(n!==pending||id!==d.get_value('employee'))return;if(d.fields_dict[k]){if(Object.prototype.hasOwnProperty.call(masterOptions,k))d.set_df_property(k,'options',masterChoices(k,val));await d.set_value(k,val);}}refreshPreview();}};
     const searchInput=d.$wrapper.find('.al-employee-search'), results=d.$wrapper.find('.al-employee-results');
+    const searchHelp=screen.find('.al-employee-help');
+    function showEmployee(row){
+      searchInput.val(row.employee_name).attr('title',employeeLabel(row));
+      searchHelp.text(row.email||'No email configured');
+    }
     let searchSequence=0, searchTimer;
     const employeeSeparator = ' — ';
     const employeeLabel = row => row.employee_name + employeeSeparator + (row.email || 'No email configured');
@@ -350,17 +437,20 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
         if(!rows.length){results.text('No matching employees. Try another name or email.');return;}
         rows.forEach(row=>{
           const option=$('<button type="button" class="btn btn-default btn-block text-left" role="option"></button>').text(employeeLabel(row));
-          option.on('click',async()=>{++searchSequence;clearTimeout(searchTimer);searchInput.val(employeeLabel(row));results.empty();await d.set_value('employee',row.value);});
+          option.on('click',async()=>{++searchSequence;clearTimeout(searchTimer);showEmployee(row);results.empty();await d.set_value('employee',row.value);});
           results.append(option);
         });
       }catch(error){if(sequence===searchSequence)results.text('Employee search unavailable. Try again.');}
     }
-    searchInput.on('input',()=>{++searchSequence;clearTimeout(searchTimer);if(d.get_value('employee')){emptyPreview('Updating preview','Choose a search result.');d.set_value('employee','');}results.empty();searchTimer=setTimeout(searchEmployees,250);});
+    searchInput.on('input',()=>{
+      searchInput.removeAttr('title');
+      searchHelp.text('Choose an employee from the search results.');
+      ++searchSequence;clearTimeout(searchTimer);if(d.get_value('employee')){emptyPreview('Updating preview','Choose a search result.');d.set_value('employee','');}results.empty();searchTimer=setTimeout(searchEmployees,250);});
     searchInput.on('focus',()=>{if(!d.get_value('employee'))searchEmployees();});
     searchInput.on('keydown',event=>{if(event.key==='ArrowDown'){event.preventDefault();results.find('button').first().trigger('focus');}if(event.key==='Escape'){++searchSequence;results.empty();}});
     results.on('keydown','button',function(event){if(event.key==='ArrowDown'){event.preventDefault();$(this).next('button').trigger('focus');}if(event.key==='ArrowUp'){event.preventDefault();$(this).prev('button').trigger('focus');}});
     d.$wrapper.on('editor-close',()=>{++searchSequence;clearTimeout(searchTimer);});
-    if(letter?.employee){const rows=await api('search_employees',{employee:letter.employee});if(rows.length)searchInput.val(employeeLabel(rows[0]));else{await d.set_value('employee','');results.text('This employee is no longer accessible. Select another employee.');}}
+    if(letter?.employee){const rows=await api('search_employees',{employee:letter.employee});if(rows.length)showEmployee(rows[0]);else{await d.set_value('employee','');results.text('This employee is no longer accessible. Select another employee.');}}
 
   }
   async function open(name) {

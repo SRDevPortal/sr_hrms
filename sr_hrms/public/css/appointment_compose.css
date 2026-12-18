@@ -80,12 +80,12 @@
 .al-compose
   .ac-form
   .frappe-control:is(
-    [data-fieldname='employee_picker'],
-    [data-fieldname='salary'],
-    [data-fieldname^='salary_'],
-    [data-fieldname='include_salary'],
-    [data-fieldtype='HTML'],
-    [data-fieldtype='Button']
+    [data-fieldname="employee_picker"],
+    [data-fieldname="salary"],
+    [data-fieldname^="salary_"],
+    [data-fieldname="include_salary"],
+    [data-fieldtype="HTML"],
+    [data-fieldtype="Button"]
   ) {
   grid-column: 1/-1;
 }
@@ -166,14 +166,14 @@
   line-height: 1.45;
   color: var(--ac-ink);
 }
-.al-compose .ac-mode button[aria-pressed='true'] {
+.al-compose .ac-mode button[aria-pressed="true"] {
   background: #eff5ff;
   border-color: var(--ac-blue);
   color: var(--ac-blue);
   box-shadow: 0 0 0 1px var(--ac-blue);
 }
 .al-compose .ac-mode strong:before {
-  content: '';
+  content: "";
   display: inline-block;
   width: 14px;
   height: 14px;
@@ -183,7 +183,7 @@
   margin-right: 7px;
   background: white;
 }
-.al-compose .ac-mode button[aria-pressed='true'] strong:before {
+.al-compose .ac-mode button[aria-pressed="true"] strong:before {
   border: 4px solid var(--ac-blue);
 }
 .al-compose .ac-mode small {
@@ -275,12 +275,12 @@
 .al-compose.al-offer-active
   :is(
     .al-offer-grid,
-    [data-fieldname='salary'],
-    [data-fieldname='monthly_ctc'],
-    [data-fieldname='annual_ctc'],
-    [data-fieldname='salary_currency'],
-    [data-fieldname='salary_notes'],
-    [data-fieldname='salary_summary']
+    [data-fieldname="salary"],
+    [data-fieldname="monthly_ctc"],
+    [data-fieldname="annual_ctc"],
+    [data-fieldname="salary_currency"],
+    [data-fieldname="salary_notes"],
+    [data-fieldname="salary_summary"]
   ) {
   display: none !important;
 }
@@ -382,7 +382,7 @@
   border: 0;
   padding: 16px 16px 10px;
 }
-.al-compose .ac-pages:has([data-part='policies'][hidden]):has([data-part='salary'][hidden]) {
+.al-compose .ac-pages:has([data-part="policies"][hidden]):has([data-part="salary"][hidden]) {
   display: none;
 }
 .al-compose .ac-pages {
@@ -407,7 +407,7 @@
   flex: 1;
   color: var(--ac-muted);
 }
-.al-compose .ac-pages [aria-pressed='true'] {
+.al-compose .ac-pages [aria-pressed="true"] {
   background: white;
   color: var(--ac-blue);
   box-shadow: 0 1px 4px #142d561a;
@@ -487,7 +487,7 @@ body:has(.al-compose .ac-preview:modal) {
 .al-compose [data-result] .btn {
   width: 100%;
 }
-.al-compose .ac-form [data-fieldname='designation'] {
+.al-compose .ac-form [data-fieldname="designation"] {
   grid-column: 1/-1;
 }
 @media (max-width: 1150px) {
@@ -543,4 +543,143 @@ body:has(.al-compose .ac-preview:modal) {
     border-top: 1px solid #d5e3f8;
     padding-top: 7px;
   }
+}
+
+.al-compose .ac-edit-column {
+  min-width: 0;
+}
+.al-compose .ac-jump {
+  display: flex;
+  position: sticky;
+  top: 85px;
+  z-index: 4;
+  gap: 6px;
+  background: #f5f8fc;
+  padding: 6px 0 12px;
+}
+.al-compose .ac-jump button {
+  flex: 1;
+  padding: 9px 4px;
+  min-height: 40px;
+  border: 1px solid #dce5f1;
+  background: white;
+  border-radius: 8px;
+  color: #47607e;
+  font-size: 14px;
+  font-weight: 600;
+}
+.al-compose .ac-jump [aria-current="step"] {
+  background: #e5edff;
+  color: #1e48b2;
+  border-color: #c2d3ff;
+}
+.al-compose .ac-form .form-section {
+  scroll-margin-top: 152px;
+}
+.al-compose .ac-form .form-section:focus {
+  outline: 2px solid #a8c2ff;
+  outline-offset: 1px;
+}
+.al-compose .ac-section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #172d4c;
+  font-size: 17px;
+  font-weight: 650;
+  margin: 0 0 16px;
+  letter-spacing: -0.02em;
+}
+.al-compose .ac-section-title span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+  background: #eaf0ff;
+  color: #2551bd;
+  border-radius: 8px;
+}
+.al-compose .ac-designation-actions {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  margin-top: 6px;
+}
+.al-compose .ac-designation-actions :is(button, a) {
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  color: #2455ce;
+  font-size: 12px;
+  font-weight: 550;
+}
+.al-compose .ac-preview-title h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.al-compose .ac-preview-title h2:before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: #6b7f9a;
+  border-radius: 50%;
+}
+.al-compose .has-document .ac-preview-title h2:before {
+  background: #14966b;
+  box-shadow: 0 0 0 4px #e4f7ef;
+}
+.al-compose .ac-form .form-section:focus-within {
+  border-color: #b5ccfb;
+}
+.al-compose .al-employee-results:not(:empty) {
+  margin: 6px 0;
+  max-height: 245px;
+  overflow: auto;
+}
+.al-compose .al-employee-results .btn {
+  text-align: left;
+  font-size: 13px;
+  padding: 10px;
+}
+.al-compose .al-employee-results .btn:hover {
+  background: #e6efff;
+  color: #1a4398;
+}
+.al-compose .ac-totals {
+  background: #f0f5ff;
+  border: 1px solid #dbe7ff;
+  padding: 16px;
+}
+.al-compose .ac-totals strong {
+  font-size: 17px;
+  margin-top: 4px;
+}
+.al-compose .ac-totals div:last-child strong {
+  color: #05764d;
+}
+.al-compose .ac-form .form-control:focus {
+  border-color: #759cf3;
+  box-shadow: 0 0 0 3px #e6eeff;
+}
+@media (max-width: 620px) {
+  .al-compose .ac-jump {
+    top: 118px;
+  }
+  .al-compose .ac-jump button {
+    font-size: 13px;
+  }
+  .al-compose .ac-form .form-section {
+    scroll-margin-top: 184px;
+  }
+  .al-compose .ac-section-title {
+    font-size: 16px;
+  }
+}
+
+.al-compose .al-employee-help {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: 5px;
 }

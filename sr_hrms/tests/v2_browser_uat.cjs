@@ -34,6 +34,19 @@ async function run() {
     };
     await range.locator('[data-view="setup"]').waitFor();
     await checkStep('setup');
+    // Simulate a browser that cached the single-day dialog under its original URL.
+    await p.route('**/js/range_attendance.js?v=*', (route) =>
+      route.fulfill({ contentType: 'application/javascript', body: 'window.openAttendanceRange = () => {};' }),
+    );
+    await p.reload();
+    await range.locator('[data-person]').first().waitFor();
+    await checkStep('setup');
+    await p.route('**/js/range_attendance.js?page=*', (route) => route.abort(), { times: 1 });
+    await p.reload();
+    await range.getByRole('button', { name: 'Retry' }).click();
+    await range.locator('[data-person]').first().waitFor();
+    await checkStep('setup');
+    console.log('PASS Direct attendance page, cached dialog and failed asset recovery');
     const field = (k) => range.locator('[name="' + k + '"]').first();
     const start = new Date(meta.day);
     start.setUTCDate(start.getUTCDate() - 2);

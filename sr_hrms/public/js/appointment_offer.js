@@ -1,5 +1,5 @@
 // The server owns all calculations. Keep the manual grid intact until HR accepts a quote.
-window.appointmentOffer = function (d, letter, choices, api, setSalary, refresh) {
+window.appointmentOffer = function (d, letter, choices, api, setSalary, refresh, company) {
   const root = d.fields_dict.offer_panel.$wrapper;
   // Field dependencies can refresh grid visibility after d.set_value.
   d.fields_dict.salary_rows.$wrapper.addClass('al-offer-grid');
@@ -20,7 +20,7 @@ window.appointmentOffer = function (d, letter, choices, api, setSalary, refresh)
         <label>ESIC coverage<select class="form-control" name="esi"><option value="">Confirm coverage</option><option>Yes</option><option>No</option></select></label>
       </div>
       <small data-basis></small>
-      <button type="button" class="btn btn-primary" data-calc>Calculate salary</button>
+      <button type="button" class="btn btn-primary" data-calc>Calculate &amp; preview</button>
       <div role="status" data-result></div>
     </div>
     <label data-reason>Reason for manual override<input class="form-control" maxlength="500"></label>`);
@@ -117,7 +117,12 @@ window.appointmentOffer = function (d, letter, choices, api, setSalary, refresh)
       .find('tbody');
     function row(label, amounts, cls = '') {
       const tr = $('<tr>').addClass(cls).appendTo(table);
-      $('<td>').text(label).appendTo(tr);
+      const suffix = ' - ' + company;
+      const name = label.endsWith(suffix) ? label.slice(0, -suffix.length) : label;
+      $('<td>')
+        .attr('title', label)
+        .text(name.replace(/^(EPF|ESI)_(EMPLOYEE|EMPLOYER)\b/, '$1'))
+        .appendTo(tr);
       for (const period of ['monthly', 'annual']) $('<td>').text(money(amounts[period])).appendTo(tr);
     }
     for (const group of ['Earnings', 'Employer contributions', 'Employee deductions']) {
@@ -207,7 +212,7 @@ window.appointmentOffer = function (d, letter, choices, api, setSalary, refresh)
       if (n !== sequence || key !== fingerprint()) return;
       candidate = { key, salary: out.salary };
       render(out.salary, out.lines);
-      refresh();
+      refresh('salary');
       if (!out.assignment) {
         match.text('');
       } else {
@@ -223,7 +228,7 @@ window.appointmentOffer = function (d, letter, choices, api, setSalary, refresh)
         );
       }
       $('<button type="button" class="btn btn-primary">Use these amounts</button>')
-        .prependTo(result)
+        .insertAfter(result.find('.ac-totals'))
         .on('click', () => {
           frappe.confirm('Replace the salary rows and CTC wording in this draft?', async () => {
             if (n !== sequence || key !== fingerprint()) return;

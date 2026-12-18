@@ -375,6 +375,12 @@ class V2Integration(unittest.TestCase):
             )
         )
         self.assertEqual(template["offer_structure"], self.options["structure"])
+        preview = a.preview_draft(
+            "", template["name"], dict(employee_name="Prior employee", salary="Prior salary"), template_only=1
+        )
+        self.assertIn("[EMPLOYEE NAME]", preview["html"])
+        self.assertNotIn("Prior employee", preview["html"])
+        self.assertNotIn("Prior salary", preview["html"])
         out = self.quote()
         values = dict(
             joining_date=str(self.day),

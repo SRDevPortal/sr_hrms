@@ -60,6 +60,8 @@ async function run() {
     await go('appointment-letters');
     await p.locator('[data-action="new"]').click();
     const modal = p.locator('.al-compose:visible');
+    await modal.getByText('Template preview', { exact: false }).waitFor();
+    assert.ok(await modal.locator('[data-save-draft]').isDisabled());
     await modal.locator('.al-employee-search').fill(meta.employee);
     await modal.locator('.al-employee-results button').first().click();
     await pause();
@@ -74,6 +76,16 @@ async function run() {
     await f('esi').selectOption('Yes');
     await modal.locator('[data-calc]').click();
     await modal.locator('.ac-totals').getByText(net).waitFor();
+    const viewer = modal.locator('dialog.ac-preview');
+    const salaryTab = viewer.locator('[data-part=salary]');
+    await viewer.frameLocator('iframe').getByText(net, { exact: true }).first().waitFor();
+    assert.equal(await salaryTab.getAttribute('aria-pressed'), 'true');
+    await modal.locator('[data-open-preview]').click();
+    await viewer.locator('[data-part=letter]').click();
+    await viewer.frameLocator('iframe').locator('.sheet:not(.salary-annexure)').first().waitFor();
+    await salaryTab.click();
+    await viewer.frameLocator('iframe').getByText(net, { exact: true }).first().waitFor();
+    await viewer.locator('[data-expand]').click();
     console.log('PASS Salary preview');
     await modal.getByText('Use these amounts').click();
     await p.locator('.modal:visible .btn-primary').filter({ hasText: 'Yes' }).last().click();

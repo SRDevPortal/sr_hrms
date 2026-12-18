@@ -15,9 +15,6 @@
   gap: 12px;
   flex-wrap: wrap;
 }
-.al-compose .ac-heading {
-  padding: 4px 0 18px;
-}
 .al-compose .ac-heading h1 {
   font-size: 26px;
   letter-spacing: -0.03em;
@@ -118,13 +115,9 @@
   line-height: 1.5;
 }
 .al-compose .ac-preview {
-  position: sticky;
-  top: 108px;
   overflow: hidden;
 }
 .al-compose .ac-preview-title {
-  padding: 16px 18px;
-  border-bottom: 1px solid var(--ac-line);
   gap: 6px;
 }
 .al-compose .ac-preview h2 {
@@ -134,8 +127,6 @@
 }
 .al-compose .ac-preview iframe {
   width: 100%;
-  height: calc(100vh - 228px);
-  min-height: 430px;
   background: white;
   border: 0;
   display: none;
@@ -301,16 +292,10 @@
   .al-compose .ac-layout {
     grid-template-columns: 100%;
   }
-  .al-compose .ac-preview {
-    position: static;
-  }
 }
 @media (max-width: 620px) {
   .al-compose .ac-form .form-section {
     padding: 14px;
-  }
-  .al-compose .ac-heading h1 {
-    font-size: 21px;
   }
   .al-compose .ac-structure,
   .al-compose .ac-form .form-column > form {
@@ -330,9 +315,6 @@
   }
   .al-compose .ac-row {
     gap: 9px;
-  }
-  .al-compose [data-save-draft] {
-    width: 100%;
   }
 }
 
@@ -365,15 +347,200 @@
 .al-compose [data-result] .btn {
   margin-bottom: 6px;
 }
-.al-compose .ac-preview {
-  top: 102px;
-}
 .al-compose .ac-form .form-column > form > .frappe-control:not(.hide-control):only-child {
   grid-column: 1/-1;
 }
+
+.al-compose .ac-actions,
+.al-compose .ac-pages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.al-compose .ac-actions .btn {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.al-compose [data-open-preview] {
+  background: white;
+  color: var(--ac-blue);
+  border: 1px solid #c2d1ee;
+}
+.al-compose dialog.ac-preview {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  color: var(--ac-ink);
+  top: 92px;
+  position: sticky;
+}
+.al-compose .ac-preview-title {
+  border: 0;
+  padding: 16px 16px 10px;
+}
+.al-compose .ac-pages:has([data-part='policies'][hidden]):has([data-part='salary'][hidden]) {
+  display: none;
+}
+.al-compose .ac-pages {
+  margin: 0 16px;
+  padding: 4px;
+  border-radius: 9px;
+  background: #eef3fa;
+  gap: 3px;
+}
+.al-compose .ac-pages button,
+.al-compose [data-expand],
+.al-compose [data-retry] {
+  background: none;
+  border: 0;
+  font-size: 13px;
+  padding: 7px 10px;
+  font-weight: 600;
+  color: var(--ac-blue);
+  border-radius: 6px;
+}
+.al-compose .ac-pages button {
+  flex: 1;
+  color: var(--ac-muted);
+}
+.al-compose .ac-pages [aria-pressed='true'] {
+  background: white;
+  color: var(--ac-blue);
+  box-shadow: 0 1px 4px #142d561a;
+}
+.al-compose [hidden],
+.al-compose .ac-preview:not(.has-document) .ac-pages,
+.al-compose .ac-preview:not(.has-document):not(:modal) [data-expand] {
+  display: none !important;
+}
+.al-compose .al-preview-state {
+  display: block;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ac-line);
+}
+.al-compose .al-preview-state:empty {
+  display: none;
+}
+.al-compose .ac-preview iframe {
+  min-height: 240px;
+  height: calc(100dvh - 256px);
+}
+.al-compose dialog.ac-preview:modal {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(940px, 96vw);
+  height: min(94dvh, 1200px);
+  max-height: 96dvh;
+  display: flex;
+  flex-direction: column;
+  z-index: 1000;
+}
+.al-compose .ac-preview:modal iframe {
+  flex: 1;
+  min-height: 0;
+}
+.al-compose .ac-preview::backdrop {
+  background: #13284488;
+}
+body:has(.al-compose .ac-preview:modal) {
+  overflow: hidden;
+}
+.al-compose .ac-empty {
+  padding: 64px 18px;
+}
+.al-compose .al-employee-results button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.al-compose .ac-form .form-section .help-box {
+  line-height: 1.4;
+}
+.al-compose .ac-form .section-head {
+  font-size: 16px;
+}
+.al-compose .ac-form .form-section {
+  border-radius: 12px;
+}
+.al-compose .ac-mode button {
+  min-height: 65px;
+}
+.al-compose [data-result] table {
+  margin-top: 10px;
+}
+.al-compose .ac-totals div:last-child {
+  color: #096849;
+}
+.al-compose .ac-totals div:last-child small {
+  color: inherit;
+}
+.al-compose .ac-totals div {
+  flex-basis: 95px;
+}
+.al-compose .ac-totals strong {
+  font-variant-numeric: tabular-nums;
+}
+.al-compose [data-result] .btn {
+  width: 100%;
+}
+.al-compose .ac-form [data-fieldname='designation'] {
+  grid-column: 1/-1;
+}
+@media (max-width: 1150px) {
+  .al-compose dialog.ac-preview:not(:modal) {
+    display: none;
+  }
+  .al-compose .ac-layout {
+    max-width: 790px;
+    margin: auto;
+  }
+  .al-compose .ac-heading {
+    position: sticky;
+    top: 0;
+    padding: 12px 0;
+    max-width: 790px;
+    margin: auto;
+  }
+}
 @media (max-width: 1000px) {
   .al-compose .ac-heading {
-    position: static;
-    padding-top: 38px;
+    padding-left: 38px;
+  }
+}
+@media (max-width: 620px) {
+  .al-compose .ac-actions {
+    width: 100%;
+  }
+  .al-compose .ac-actions .btn {
+    flex: 1;
+    width: auto;
+    padding: 0 8px;
+  }
+  .al-compose .ac-heading {
+    padding: 10px 0;
+  }
+  .al-compose .ac-heading > div:first-child {
+    padding-left: 38px;
+  }
+  .al-compose .ac-heading h1 {
+    font-size: 18px;
+  }
+  .al-compose .ac-mode button {
+    min-height: 50px;
+  }
+  .al-compose .ac-preview-title {
+    padding: 10px 14px 6px;
+  }
+  .al-compose .ac-preview:modal {
+    border-radius: 10px;
+  }
+  .al-compose .ac-totals div:last-child {
+    flex-basis: 100%;
+    border-top: 1px solid #d5e3f8;
+    padding-top: 7px;
   }
 }

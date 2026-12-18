@@ -426,11 +426,17 @@ def save_draft(employee, template, values, name=None, revision=None):
 
 
 @frappe.whitelist()
-def preview_draft(employee, template, values):
+def preview_draft(employee, template, values, template_only=0):
     require_hr()
-    defaults = employee_defaults(employee)
+    sample = not employee and cint(template_only) == 1
+    if sample:
+        # Never reuse an earlier employee's fields in a blank template preview.
+        defaults = dict(employee_name='[EMPLOYEE NAME]', employee_id='[EMPLOYEE ID]', company=company())
+        v = {}
+    else:
+        defaults = employee_defaults(employee)
+        v = frappe.parse_json(values)
     t = get_template(template)
-    v = frappe.parse_json(values)
     vals = {key:clean(v.get(key,defaults.get(key,'')),key,False,5000) for key in TOKENS}
     for key in ('employee_name','employee_id','company'):
         vals[key] = defaults[key]

@@ -185,6 +185,20 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     d.$wrapper.on('change','.al-logo-input',e=>{const f=e.target.files[0];if(!f)return;if(f.size>500000||!['image/png','image/jpeg'].includes(f.type)){frappe.msgprint('Choose a PNG or JPEG below 500 KB.');return;}const r=new FileReader();r.onload=()=>{d.set_value('logo_data',r.result);d.$wrapper.find('.al-logo-status').text('Logo ready to save: '+f.name);};r.readAsDataURL(f);});
     d.$wrapper.on('click','.al-remove-logo',()=>{d.set_value('logo_data','');d.$wrapper.find('.al-logo-status').text('Logo removed. Save to apply.');});
   }
+  // Uploaded stationery reserves print margins. Fit the whole sheet to the iframe
+  // instead of applying the compact plain-letter padding over its artwork.
+  function fitLetterhead(doc) {
+    const sheets=doc.querySelectorAll('body > .sheet');
+    if(!Array.from(sheets).some(sheet=>sheet.style.backgroundImage))return false;
+    const style=doc.createElement('style');
+    style.textContent='body{margin:0;background:white}.sheet{width:210mm;max-width:210mm;margin:0 auto;box-shadow:none;box-sizing:border-box}';
+    // Media queries resize the sandboxed document on expand, collapse and rotation.
+    for(let width=800;width>=260;width-=20){
+      style.textContent+=`@media screen and (max-width:${width}px){.sheet{zoom:${(width-38)/794}}}`;
+    }
+    doc.head.append(style);
+    return true;
+  }
   async function editor(letter) {
     if(!overview.templates.length){frappe.msgprint('Create a company template first.');return editTemplate();}
     const headOptions=(await frappe.call({method:'sr_hrms.services.letterheads.listing'})).message;
@@ -357,7 +371,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       const groups=sheets.map(el=>el.matches('.salary-annexure')?'salary':el.matches('.policies')?'policies':'letter');
       const style=doc.createElement('style');
       style.textContent='body{margin:0!important;background:white!important}.sheet{width:100%!important;max-width:100%!important;margin:0!important;box-shadow:none!important;min-height:0!important;padding:clamp(14px,4vw,36px)!important;box-sizing:border-box}table{width:100%;max-width:100%}td,th{overflow-wrap:anywhere}@media(max-width:520px){.sheet{font-size:13px!important}.sheet h1{font-size:24px}td,th{font-size:11px!important;padding:6px 3px!important}}';
-      doc.head.append(style);
+      if(!fitLetterhead(doc))doc.head.append(style);
       const output={};
       for(const group of new Set(groups)){
         doc.body.replaceChildren(...sheets.filter((_,i)=>groups[i]===group));
@@ -486,7 +500,8 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       ${(c.wording_warnings||[]).map(w=>`<div class="al-warning">${esc(w)}</div>`).join('')}${c.missing.length?`<div class="al-warning">Complete: ${c.missing.map(esc).join(', ')}</div>`:''}${c.template_approval_state==='unapproved'?`<div class="al-warning">This template is not approved. ${btn('Review template','review-template')}</div>`:c.template_approval_state==='changed'?'<div class="al-warning">Template details changed. Edit and save this draft, then review the updated preview.</div>':''}
       <dl><dt>Template</dt><dd>${esc(c.template_snapshot.title)}</dd><dt>Authorized signatory</dt><dd>${esc(c.template_snapshot.signatory)}<small>${esc(c.template_snapshot.signatory_title)}</small></dd><dt>Employee login</dt><dd>${esc(c.recipient||c.recipient_preview||'No linked employee login')}</dd>${c.expires?`<dt>Respond by</dt><dd>${esc(c.expires)} ${esc(c.deadline_timezone||'')}</dd>`:''}</dl>${c.email_status?`<p class="al-muted">Email delivery: ${esc(c.email_status)}</p>`:''}<div class="al-flow-actions">${actions}</div><dl><dt>Company acknowledgement</dt><dd>${c.company_signature?esc(c.company_signature.name)+' / '+esc(c.company_signature.at):'Awaiting authorized signatory'}</dd><dt>Employee acknowledgement</dt><dd>${c.employee_signature?esc(c.employee_signature.name)+' / '+esc(c.employee_signature.at):'Not acknowledged'}</dd></dl><p class="al-muted">Signing uses a logged-in account, consent and a typed acknowledgement.</p></section>
       <section class="al-panel al-summary"><h2>Activity</h2><ol class="al-history">${[...c.history].reverse().map(h=>`<li><b>${esc(h.action)}</b>${h.reason?'<div>'+esc(h.reason)+'</div>':''}<small>${esc(h.actor)}<br>${esc(h.at)}</small></li>`).join('')}</ol>${['return_reason','decline_reason','cancel_reason'].filter(k=>c[k]).map(k=>`<p><b>${esc(frappe.model.unscrub(k))}</b><br>${esc(c[k])}</p>`).join('')}</section></aside></div>`);
-    root.find('iframe')[0].srcdoc=markup;
+    const previewDoc=new DOMParser().parseFromString(markup,'text/html');
+    root.find('iframe')[0].srcdoc=fitLetterhead(previewDoc)?'<!doctype html>'+previewDoc.documentElement.outerHTML:markup;
     root.find('.al-preview').append(`<div class="al-pdf" hidden><div class="al-toolbar">${btn('Previous page','pdf-prev')}<span class="al-page-count" aria-live="polite"></span>${btn('Next page','pdf-next')}<label>Zoom <select class="al-pdf-zoom" aria-label="PDF zoom"><option value="0.75">75%</option><option value="1" selected>Fit width</option><option value="1.25">125%</option><option value="1.5">150%</option></select></label></div><div class="al-pdf-canvas"><canvas role="img" aria-label="Rendered appointment letter PDF page"></canvas></div></div>`);
     root.data('markup',markup);watchDeadline();
   }

@@ -2,7 +2,7 @@
 
 ## Mark attendance for a date range
 
-Open Mark Attendance and choose Date range. Select up to 31 calendar days, filter by department or employee, then select the people to include. Select filtered employees affects only visible results. Set the status and times. For paid lunch use zero unpaid minutes. Review breaks for employees with different arrangements. Use Next day for overnight shifts. Provide the reason for the change.
+Open Mark Attendance and choose Date range to open the separate Multi-day attendance page at `/app/attendance-range`. Select up to 31 calendar days, filter by department or employee, then select the people to include. Select filtered employees affects only visible results. Set the status and times. For paid lunch use zero unpaid minutes. Review breaks for employees with different arrangements. Use Next day for overnight shifts. Provide the reason for the change.
 
 Preview the rows. Change or exclude individual entries and preview again before confirming. Review tickets expire after 15 minutes. The server rechecks attendance, shifts, permissions and locks before saving. One employee is saved per browser request. If a later request fails, earlier employees may already be saved. Preview again to identify outstanding days.
 

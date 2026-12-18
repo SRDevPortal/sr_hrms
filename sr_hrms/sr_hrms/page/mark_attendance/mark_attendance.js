@@ -11,10 +11,10 @@ frappe.pages['mark-attendance'].on_page_load = function(wrapper) {
   const body=$('<div class="ma-page ma-inline"></div>').appendTo(page.main);
   frappe.call('sr_hrms.services.attendance_audit.access').then(({message:a})=>{if(a.allowed)page.add_inner_button(__('Attendance history'),()=>{frappe.route_options={attendance_date:date};frappe.set_route('attendance-audit');});});
   let rows=[],changes=new Map(),selected=new Set(),date=frappe.datetime.get_today(),loading=false,loadId=0,dateField,lastSaved='';
-  page.add_inner_button(__('Date range'), async () => {
+  page.add_inner_button(__('Date range'), () => {
     if (changes.size || loading) return frappe.msgprint(__('Finish the single-day review first.'));
-    await frappe.require('/assets/sr_hrms/js/range_attendance.js');
-    window.openAttendanceRange(date, () => { if (!changes.size) load(); });
+    frappe.route_options = { attendance_date: date };
+    frappe.set_route('attendance-range');
   });
   const dateBar=$('<div class="ma-date-bar"><label>Attendance date <input class="form-control ma-attendance-date" type="date"></label><button class="btn btn-default ma-previous">Previous day</button><button class="btn btn-default ma-today">Today</button><p>You can mark past attendance while the period is open. Closed periods and locked records cannot be changed.</p></div>').insertBefore(body);
   const dateInput=dateBar.find('input').val(date).attr('max',frappe.datetime.get_today());

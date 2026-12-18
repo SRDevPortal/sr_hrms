@@ -1,175 +1,324 @@
-// Range previews are independent of any unsaved single-day edits.
-window.openAttendanceRange = function (date, refresh) {
+// One instance per page visit. Keep row overrides separate from the common settings.
+window.renderAttendanceRange = function (root, date, onSaved) {
   const api = async (method, args) =>
-    (
-      await frappe.call({
-        method: 'sr_hrms.api.range_attendance.' + method,
-        type: 'POST',
-        args,
-      })
-    ).message;
-  const esc = (value) => frappe.utils.escape_html(String(value ?? ''));
-  const dialog = new frappe.ui.Dialog({
-    title: __('Mark a date range'),
-    size: 'extra-large',
-    fields: [{ fieldname: 'range_body', fieldtype: 'HTML' }],
-  });
-  const root = dialog.fields_dict.range_body.$wrapper;
-  const statusOptions = ['Present', 'Half Day', 'Absent'].map((x) => `<option>${x}</option>`).join('');
-  const times = `<label>IN<input class="form-control" type="time" name="manual_in"></label>
-    <label>OUT<input class="form-control" type="time" name="manual_out"></label>
-    <label><input type="checkbox" name="overnight"> Next day</label>
-    <label>Unpaid break (min)<input type="number" min="0" max="1439" class="form-control" name="break_minutes" value="0"></label>`;
-  root.html(`<style>.range-fields{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-    .range-fields label{flex:1;min-width:105px}.range-grid td{vertical-align:middle!important}
-    .range-grid input:not([type=checkbox]),.range-grid select{min-width:105px}
-    .range-grid .range-result{min-width:160px}.range-people label{display:block;padding:4px}</style>
-    <fieldset><div class="range-fields"><label>From date<input type="date" class="form-control" name="from_date"></label>
-    <label>To date<input type="date" class="form-control" name="to_date"></label>
-    <label>Department<select class="form-control" name="department"></select></label>
-    <label>Find employee<input class="form-control" type="search" placeholder="Name or code"></label></div>
-    <label><input type="checkbox" data-all> Select filtered employees</label> · <b data-count></b>
-    <div class="range-people" style="max-height:140px;overflow:auto"></div>
-    <div class="range-fields" data-common><label>Status<select class="form-control" name="status">${statusOptions}</select></label>${times}</div>
-    <small>Up to 31 days. Use zero for paid lunch. Adjust individual rows during review. Existing attendance and punches are preserved.</small>
-    <label style="display:block">Reason<input maxlength="400" class="form-control" name="reason" placeholder="Required for every change"></label>
-    <div data-grid></div></fieldset>
-    <div class="range-fields" style="margin-top:14px"><button class="btn btn-default" data-preview>Preview</button>
-    <button class="btn btn-primary" data-save disabled>Confirm and save</button><strong aria-live="polite" data-summary></strong></div>`);
-  dialog.show();
-  const field = (key, scope = root) => scope.find('[name="' + key + '"]');
-  const value = (key) => field(key).val();
-  root.find('input[type=date]').val(date).attr('max', frappe.datetime.get_today());
+    (await frappe.call({ method: 'sr_hrms.api.range_attendance.' + method, type: 'POST', args })).message;
+  const esc = (v) => frappe.utils.escape_html(String(v ?? ''));
+  const today = frappe.datetime.get_today();
+  const statuses = ['Present', 'Half Day', 'Absent'];
+  const statusOptions = statuses.map((s) => '<option>' + s + '</option>').join('');
+  const timeFields = `
+    <div class="ar-times ar-cols">
+      <label>In time<input name="manual_in" type="time"></label>
+      <label>Out time<input name="manual_out" type="time"></label>
+      <label>Unpaid break (min)<input name="break_minutes" type="number" min="0" max="1439" value="0"></label>
+    </div>
+    <div class="ar-times ar-line"><label><input type="checkbox" name="overnight"> Next-day checkout</label><small>Use 0 for paid lunch.</small></div>`;
+  root.off('.range').html(`
+    <header class="ar-header">
+      <div><a href="/app/mark-attendance">← Single-day attendance</a>
+      <h1>Multi-day attendance</h1></div>
+      <div class="ar-steps"><span data-step="setup"><b>1</b> Set up</span><i></i><span data-step="review"><b>2</b> Review</span><i></i><span data-step="done"><b>3</b> Saved</span></div>
+    </header>
+    <fieldset>
+      <div data-view="setup" class="ar-layout">
+        <section class="ar-panel">
+          <div class="ar-line"><h2>Employees</h2><strong class="ar-count" data-count></strong></div>
+          <label class="ar-search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" placeholder="Search by name or employee code" aria-label="Find employee"></label>
+          <select name="department" aria-label="Department"><option value="">All departments</option></select>
+          <div class="ar-line ar-all"><label><input type="checkbox" data-all> Select all shown</label><button type="button" data-clear>Clear selection</button></div>
+          <div class="ar-people">Loading employees…</div>
+        </section>
+        <section class="ar-panel" data-common>
+          <div class="ar-line"><h2>Date range</h2><strong class="ar-count" data-days></strong></div>
+          <div class="ar-cols"><label>From date<input name="from_date" type="date"></label><label>To date<input name="to_date" type="date"></label></div>
+          <small data-date-hint>Select up to 31 days, ending today or earlier.</small>
+          <hr><h2>Attendance details</h2>
+          <div class="ar-choice" role="radiogroup" aria-label="Attendance status">${statuses.map((s, i) => `<label><input type="radio" name="status" value="${s}" ${i ? '' : 'checked'}><span>${s}</span></label>`).join('')}</div>
+          ${timeFields}
+          <label class="ar-reason">Reason <em>*</em><textarea name="reason" maxlength="400" rows="2" placeholder="Why are these days being marked together?" required></textarea></label>
+        </section>
+      </div>
+      <div data-view="review" class="ar-panel">
+        <div class="ar-line"><h2>Review attendance</h2><button data-back>Change details</button></div>
+        <p data-context></p>
+        <div data-totals></div>
+        <div data-grid></div>
+      </div>
+      <div data-view="done" class="ar-panel ar-done"><h2 data-saved></h2><p data-batch></p><div data-issues></div>
+        <button data-new class="ar-primary">Start another range</button></div>
+    </fieldset>
+    <footer class="ar-line ar-footer"><div><strong aria-live="polite" data-summary></strong>
+      <small data-help></small></div><button data-preview class="ar-primary">Preview attendance →</button><button data-save class="ar-primary" disabled>Confirm and save</button></footer>`);
+  const el = (s) => root.find(s),
+    field = (key, scope = root) => scope.find('[name="' + key + '"]');
+  const value = (k) => field(k).first().val();
   let roster = [],
     selected = new Set(),
     overrides = {},
     tickets = [],
     issues = [],
     batch,
-    version = 0,
-    busy = false;
-  const summary = (text) => root.find('[data-summary]').text(text);
-  function invalidate(reset = false) {
-    tickets = [];
-    version++;
-    root.find('[data-save]').prop('disabled', true);
-    if (reset) {
-      overrides = {};
-      root.find('[data-grid]').empty();
-    }
-    summary('Preview before saving');
-  }
-  function people() {
-    const term = root.find('[type=search]').val().toLowerCase();
-    const filtered = roster.filter(
-      (r) =>
-        (!value('department') || r.department === value('department')) &&
-        [r.employee_name, r.name, r.employee_number].join(' ').toLowerCase().includes(term),
+    busy = false,
+    view = 'setup',
+    loading = false,
+    sequence = 0;
+  const summary = (text) => el('[data-summary]').text(text);
+  const days = () => 1 + (Date.parse(value('to_date')) - Date.parse(value('from_date'))) / 86400000;
+  const validDates = () => days() > 0 && days() <= 31 && value('to_date') <= today;
+  const show = (name) => {
+    view = name;
+    el('[data-view]').each((_, node) => {
+      node.classList.toggle('ar-hidden', node.dataset.view !== name);
+    });
+    el('[data-step]').each((_, node) => {
+      node.classList.toggle('ar-current', node.dataset.step === name);
+    });
+    el('footer').toggle(name !== 'done');
+    el('[data-preview]').toggle(name === 'setup');
+    el('[data-save]').toggle(name === 'review');
+    el('[data-help]').text(
+      name === 'review'
+        ? 'Only ready entries will be saved.'
+        : 'Existing attendance and recorded punches are preserved.',
     );
-    root.find('[data-count]').text(selected.size + ' selected');
-    root.find('[data-all]').prop('checked', !!filtered.length && filtered.every((r) => selected.has(r.name)));
-    root
-      .find('.range-people')
-      .html(
-        filtered
-          .map(
-            (r) =>
-              `<label><input type="checkbox" data-person="${esc(r.name)}" ${selected.has(r.name) ? 'checked' : ''}> ${esc(r.employee_name)} · ${esc(r.employee_number || r.name)} · ${esc(r.department)}</label>`,
-          )
-          .join('') || 'No matching employees',
+    if (root[0].getBoundingClientRect().top < 0) root[0].scrollIntoView({ block: 'start' });
+  };
+  function update() {
+    const n = days(),
+      ok = validDates();
+    el('[data-days]').text(ok ? n + (n === 1 ? ' day' : ' days') : 'Check dates');
+    el('[data-date-hint]')
+      .toggleClass('ar-error', !ok)
+      .text(
+        !ok
+          ? 'Choose 1 to 31 days in order, ending today or earlier.'
+          : 'Select up to 31 days, ending today or earlier.',
+      );
+    el('[data-count]').text(selected.size + ' selected');
+    el('[data-clear]').prop('disabled', !selected.size);
+    el('[data-preview]').prop('disabled', !ok || loading || !selected.size);
+    if (view === 'setup' && !busy)
+      summary(
+        selected.size
+          ? selected.size +
+              (selected.size === 1 ? ' employee' : ' employees') +
+              (ok ? ' × ' + n + (n === 1 ? ' day' : ' days') + ' · ' + selected.size * n + ' to review' : '')
+          : 'Select employees to begin',
       );
   }
-  async function reload() {
-    const end = value('to_date');
-    if (!end) return;
-    const list = await api('roster', { to_date: end });
-    if (end !== value('to_date')) return;
-    roster = list;
-    selected = new Set([...selected].filter((id) => list.some((r) => r.name === id)));
-    field('department').html(
-      '<option value="">All departments</option>' +
-        [...new Set(list.map((r) => r.department).filter(Boolean))]
-          .map((x) => `<option>${esc(x)}</option>`)
-          .join(''),
+  function people() {
+    const term = el('[type=search]').val().trim().toLowerCase();
+    const list = roster.filter(
+      (r) =>
+        (!value('department') || r.department === value('department')) &&
+        [r.employee_name, r.employee_number, r.name].join(' ').toLowerCase().includes(term),
     );
-    people();
+    el('.ar-people').html(
+      list
+        .map((r) => {
+          const initials = (r.employee_name || r.name)
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((x) => x[0])
+            .join('')
+            .toUpperCase();
+          return `<label class="ar-person"><input type="checkbox" data-person="${esc(r.name)}" ${selected.has(r.name) ? 'checked' : ''}><span class="ar-avatar">${esc(initials)}</span><span><strong>${esc(r.employee_name)}</strong><small>${esc([r.employee_number || r.name, r.department].filter(Boolean).join(' · '))}</small></span></label>`;
+        })
+        .join('') || '<p>No employees match these filters.</p>',
+    );
+    syncSelection();
   }
-  root.on('input', '[type=search]', people).on('change', '[name=department]', people);
-  root.on('change', '[data-all],[data-person]', function () {
-    const inputs = this.hasAttribute('data-all') ? root.find('[data-person]') : $(this);
-    inputs.each((_, el) =>
-      this.checked ? selected.add(el.dataset.person) : selected.delete(el.dataset.person),
-    );
-    invalidate(true);
-    people();
-  });
+  function syncSelection() {
+    const boxes = el('[data-person]');
+    boxes.each((_, node) => {
+      node.checked = selected.has(node.dataset.person);
+    });
+    const count = boxes.filter(':checked').length;
+    el('[data-all]').prop({
+      checked: !!count && count === boxes.length,
+      indeterminate: count > 0 && count < boxes.length,
+      disabled: !boxes.length,
+    });
+    update();
+  }
+  async function reload() {
+    const id = ++sequence;
+    if (!validDates()) {
+      loading = false;
+      update();
+      return;
+    }
+    loading = true;
+    update();
+    const dept = value('department');
+    try {
+      const list = await api('roster', { to_date: value('to_date') });
+      if (id !== sequence) return;
+      roster = list;
+      const ids = new Set(list.map((r) => r.name));
+      selected = new Set([...selected].filter((x) => ids.has(x)));
+      field('department').html(
+        '<option value="">All departments</option>' +
+          [...new Set(list.map((r) => r.department).filter(Boolean))]
+            .sort()
+            .map((x) => `<option>${esc(x)}</option>`)
+            .join(''),
+      );
+      field('department').val(dept || '');
+      if (!value('department')) field('department').val('');
+      people();
+    } catch (e) {
+      if (id === sequence) {
+        roster = [];
+        selected.clear();
+        el('.ar-people').html('<button data-retry>Retry loading employees</button>');
+      }
+    } finally {
+      if (id === sequence) {
+        loading = false;
+        update();
+      }
+    }
+  }
   const read = (scope) =>
     Object.fromEntries(
       ['status', 'manual_in', 'manual_out', 'overnight', 'break_minutes', 'exclude'].map((k) => {
-        const input = field(k, scope);
+        let input = field(k, scope);
+        if (input.is(':radio')) input = input.filter(':checked');
         return [k, input.is(':checkbox') ? Number(input.prop('checked')) : input.val()];
       }),
     );
-  root.on('input change', '[name]', function () {
-    if (this.name === 'department') return;
-    const tr = $(this).closest('[data-row]');
-    if (tr.length) {
+  function times(scope) {
+    scope.find('.ar-times').toggle(read(scope).status !== 'Absent');
+  }
+  function stale() {
+    tickets = [];
+    el('[data-save]').hide().prop('disabled', true);
+    el('[data-preview]').show().text('Update preview →');
+    summary('Changes need a fresh preview');
+    el('[data-totals]').empty();
+  }
+  root
+    .on('input.range', '[type=search]', people)
+    .on('change.range', '[name=department]', people)
+    .on('click.range', '[data-retry]', reload)
+    .on('click.range', '[data-clear]', () => {
+      selected.clear();
+      syncSelection();
+    })
+    .on('change.range', '[data-person],[data-all]', function () {
+      const boxes = this.hasAttribute('data-all') ? el('[data-person]') : $(this);
+      boxes.each((_, n) => {
+        this.checked ? selected.add(n.dataset.person) : selected.delete(n.dataset.person);
+      });
+      syncSelection();
+    })
+    .on('change.range', '[data-common] [name]', function () {
+      if (this.type === 'date') reload();
+      if (this.name === 'status') times(el('[data-common]'));
+      if (this.name !== 'reason' && this.type !== 'date') overrides = {};
+    })
+    .on('input.range change.range', '[data-row] [name]', function () {
+      const tr = $(this).closest('[data-row]');
       overrides[tr.attr('data-row')] = read(tr);
-      invalidate();
-    } else invalidate(this.name !== 'reason');
-  });
-  field('to_date').on('change', reload);
+      times(tr);
+      stale();
+      tr.find('[data-result]')
+        .text(read(tr).exclude ? 'Excluded' : 'Edited')
+        .attr('class', 'ar-pill');
+    })
+    .on('click.range', '[data-edit]', function () {
+      const panel = $(this).closest('[data-row]').find('.ar-adjust');
+      panel.toggle();
+      $(this)
+        .text(panel.is(':visible') ? 'Close' : 'Edit')
+        .attr('aria-expanded', String(panel.is(':visible')));
+    })
+    .on('click.range', '[data-back]', () => {
+      tickets = [];
+      show('setup');
+      el('[data-preview]').text('Preview attendance →');
+      update();
+    })
+    .on('click.range', '[data-new]', () => window.renderAttendanceRange(root, today, onSaved));
   function table(rows, common) {
     const names = new Map(roster.map((r) => [r.name, r.employee_name]));
-    const grid = root.find('[data-grid]')
-      .html(`<div class="table-responsive" style="max-height:42vh"><table class="table range-grid"><thead><tr>
-      <th>Employee / date</th><th>Shift / existing</th><th>Status</th><th>IN / OUT</th><th>Next day / unpaid min</th><th>Exclude</th><th>Result</th></tr></thead><tbody></tbody></table></div>`);
-    const body = grid.find('tbody');
+    const grid = el('[data-grid]').empty();
     for (const row of rows) {
       const key = row.employee + '|' + row.date,
         v = overrides[key] || common;
-      const tr = $('<tr>').attr('data-row', key).appendTo(body);
-      tr.html(`<td>${esc(names.get(row.employee))}<br>${esc(row.date)}</td><td>${esc(row.shift)}<br>${esc(row.existing)}</td>
-        <td><select class="form-control" name="status">${statusOptions}</select></td>
-        <td><input type="time" name="manual_in"><input type="time" name="manual_out"></td>
-        <td><input type="checkbox" name="overnight"> Next day<br><input type="number" name="break_minutes" min="0"></td>
-        <td><input type="checkbox" name="exclude"></td>
-        <td class="range-result"><b>${esc(row.state)}</b><br>${esc(row.message || (row.proposed.result || row.proposed.status) + ' · ' + row.proposed.working_hours + ' h')}</td>`);
-      tr.find('[name]').each((_, el) =>
-        el.type === 'checkbox' ? (el.checked = !!v[el.name]) : (el.value = v[el.name] ?? ''),
-      );
+      const detail =
+        row.message ||
+        (v.status === 'Absent'
+          ? 'No work hours'
+          : v.manual_in +
+            ' – ' +
+            v.manual_out +
+            (v.overnight ? ' (+1 day)' : '') +
+            ' · ' +
+            row.proposed.working_hours +
+            ' h');
+      const tr = $('<article>').attr('data-row', key).appendTo(grid);
+      tr.html(`<div class="ar-item">
+        <div><strong>${esc(names.get(row.employee))}</strong><small>${esc(row.date)} · ${esc(row.shift || 'No shift shown')}</small></div>
+        <div><strong>${esc(v.status)}</strong> <small class="ar-existing">Existing · ${esc(row.existing || 'None')}</small><small>${esc(detail)}</small></div>
+        <span data-result class="ar-pill ar-${row.state}">${esc(row.state)}</span>
+        <button data-edit aria-expanded="false">Edit</button>
+        <label><input type="checkbox" name="exclude"> Exclude</label></div>
+        <div class="ar-adjust" style="display:none"><label>Status<select name="status">${statusOptions}</select></label>${timeFields}</div>`);
+      tr.find('[name]').each((_, node) => {
+        node.type === 'checkbox' ? (node.checked = !!v[node.name]) : (node.value = v[node.name] ?? '');
+      });
+      times(tr);
     }
     issues = rows
       .filter((r) => r.state !== 'Ready')
-      .map((r) => r.employee + ' ' + r.date + ' — ' + r.message);
+      .map((r) => names.get(r.employee) + ' · ' + r.date + ' — ' + r.message);
     const count = (s) => rows.filter((r) => r.state === s).length;
-    summary(['Ready', 'Skipped', 'Blocked'].map((s) => s + ' ' + count(s)).join(' · '));
-    root.find('[data-save]').prop('disabled', !count('Ready'));
+    el('[data-totals]').html(
+      ['Ready', 'Skipped', 'Blocked']
+        .map((s) => `<span class="ar-pill ar-${s}">${s} ${count(s)}</span>`)
+        .join(''),
+    );
+    el('[data-context]').text(value('from_date') + ' – ' + value('to_date') + ' · ' + value('reason'));
+    show('review');
+    summary(count('Ready') + ' of ' + rows.length + ' entries ready');
+    el('[data-save]').prop('disabled', !count('Ready'));
   }
   async function run(action) {
     if (busy) return;
     busy = true;
-    root.find('fieldset,[data-preview]').prop('disabled', true);
+    el('fieldset,[data-preview],[data-save]').prop('disabled', true);
     try {
       await action();
     } catch (error) {
-      invalidate();
-      throw error;
+      tickets = [];
+      summary('Unable to finish. Check the details and preview again.');
     } finally {
       busy = false;
-      root.find('fieldset,[data-preview]').prop('disabled', false);
+      el('fieldset').prop('disabled', false);
+      update();
     }
   }
-  root.find('[data-preview]').on('click', () =>
+  el('[data-preview]').on('click', () => {
+    if (!selected.size || !validDates() || loading) return;
+    if (!value('reason').trim()) {
+      field('reason').trigger('focus');
+      return summary('Enter a reason before previewing.');
+    }
+    const common = read(el('[data-common]'));
+    if (common.status !== 'Absent' && (!common.manual_in || !common.manual_out)) {
+      field(!common.manual_in ? 'manual_in' : 'manual_out', el('[data-common]')).trigger('focus');
+      return summary('Enter both in and out times.');
+    }
     run(async () => {
-      invalidate();
-      if (!selected.size || !value('reason').trim()) return summary('Select employees and enter a reason.');
-      const epoch = version,
-        rows = [],
-        common = read(root.find('[data-common]'));
+      tickets = [];
       batch = undefined;
+      const rows = [];
+      let i = 0;
       for (const employee of selected) {
-        summary('Reviewing employee ' + (tickets.length + 1) + ' of ' + selected.size);
+        summary('Reviewing employee ' + ++i + ' of ' + selected.size);
         const result = await api('preview', {
           values: {
             ...common,
@@ -179,24 +328,24 @@ window.openAttendanceRange = function (date, refresh) {
             reason: value('reason'),
             batch,
             overrides: Object.fromEntries(
-              Object.entries(overrides).filter(([key]) => key.startsWith(employee + '|')),
+              Object.entries(overrides).filter(([k]) => k.startsWith(employee + '|')),
             ),
           },
         });
-        if (epoch !== version) return;
         batch = result.batch;
         if (result.rows.some((r) => r.state === 'Ready')) tickets.push({ employee, ticket: result.ticket });
         rows.push(...result.rows);
       }
       table(rows, common);
-    }),
-  );
-  root.find('[data-save]').on('click', () =>
+    });
+  });
+  el('[data-save]').on('click', () =>
     run(async () => {
       const pending = tickets;
-      invalidate();
+      tickets = [];
       let saved = 0;
       for (const [index, { employee, ticket }] of pending.entries()) {
+        summary('Saving employee ' + (index + 1) + ' of ' + pending.length);
         try {
           const result = await api('apply', { ticket });
           saved += result.saved;
@@ -207,12 +356,14 @@ window.openAttendanceRange = function (date, refresh) {
           break;
         }
       }
-      summary(saved + ' saved · Batch ' + batch);
-      const grid = root.find('[data-grid]').empty();
-      issues.forEach((message) => $('<div>').text(message).appendTo(grid));
-      overrides = {};
-      refresh();
+      show('done');
+      el('[data-saved]').text(saved + ' saved' + (issues.length ? ' · ' + issues.length + ' to review' : ''));
+      el('[data-batch]').text('Batch ID ' + batch + ' · Use this ID in Attendance History.');
+      issues.forEach((msg) => $('<p>').text(msg).appendTo(el('[data-issues]')));
+      onSaved();
     }),
   );
+  el('input[type=date]').val(date).attr('max', today);
+  show('setup');
   reload();
 };

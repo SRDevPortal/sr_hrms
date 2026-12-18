@@ -448,3 +448,6 @@ for _dt in ('Attendance Regularization','Work Schedule Exception'):
     has_permission[_dt] = 'sr_hrms.services.request_approval.permission'
 
 after_migrate.append("sr_hrms.setup.bharat_appointment_layout.execute")
+
+permission_query_conditions['Company Workflow Settings'] = 'sr_hrms.services.company_workflows.query'
+has_permission['Company Workflow Settings'] = 'sr_hrms.services.company_workflows.permission'

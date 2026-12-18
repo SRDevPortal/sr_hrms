@@ -144,10 +144,56 @@ def validate_pf_share(line, currency):
         )
 
 
+def assigned_quote(employee, day, current):
+    """Read the dated assignment server-side, including cost sharing and overrides."""
+    from sr_hrms.services.company_workflows import settings_for
+
+    config = settings_for(company())
+    if not config or not config.assignment_import or not current:
+        frappe.throw("Enable salary import and choose a current assignment.")
+    assigned = frappe.get_doc("Salary Structure Assignment", current.name)
+    if (assigned.company != company() or assigned.employee != employee or
+            assigned.get("custom_sr_archived") or assigned.docstatus == 2 or
+            assigned.salary_structure not in {s.name for s in structures()}):
+        frappe.throw("Invalid assignment for this company.", frappe.PermissionError)
+    values = assigned.as_dict()
+    values["from_date"] = str(getdate(day))
+    result = salary_preview.assignment_breakdown(values)
+    if result["warnings"] or result["incomplete"] or result["totals"]["additions"] or result["notices"]:
+        frappe.throw("Resolve incomplete payroll inputs or warnings before importing fixed amounts.")
+    rows, rules = [], {}
+    for line in result["lines"]:
+        if line["category"] not in GROUPS or line["amount"] is None:
+            frappe.throw("Review variable salary components before importing.")
+        if line.get("rule"):
+            rule = frappe.get_doc("Payroll Rule", line["rule"])
+            if rule.company != assigned.company:
+                frappe.throw("Invalid payroll rule.", frappe.PermissionError)
+            rules[rule.name] = str(rule.modified)
+            if rule.template_code in ("EPF_EMPLOYEE", "EPF_EMPLOYER") and line["amount"]:
+                validate_pf_share(line, result["currency"])
+        rows.append(dict(group=GROUPS[line["category"]], label=line["label"],
+                         monthly=line["amount"], is_recovery=int(bool(line.get("is_recovery")))))
+    salary = appointment_salary.normalize(dict(currency=result["currency"], rows=rows,
+        notes="Full-month salary from the effective assignment. Actual pay depends on attendance and adjustments."), strict=True)
+    for key in ("gross", "net", "ctc", "deductions", "employer"):
+        if Decimal(salary["totals"][key]["monthly"]) != Decimal(str(result["totals"][key])).quantize(Decimal("0.01")):
+            frappe.throw("Assignment totals do not reconcile. Review payroll settings.")
+    inputs = dict(source="assignment", structure=assigned.salary_structure, basis="Annual",
+                  amount=salary["totals"]["ctc"]["annual"], pf="", esi="")
+    record = dict(inputs=inputs, rules=rules, employee=employee, day=str(getdate(day)),
+                  assignment=current.name, assignment_modified=str(assigned.modified),
+                  structure_modified=str(frappe.db.get_value("Salary Structure", assigned.salary_structure, "modified")))
+    record["quote"] = hashlib.sha256(json.dumps([record, salary], sort_keys=True).encode()).hexdigest()
+    return dict(record=record, salary=salary, lines=result["lines"], assignment=current)
+
+
 def calculate(employee, day, options):
     if not isinstance(options, dict):
         frappe.throw("Enter salary calculation inputs.")
     current = assignment(employee, day)
+    if options.get("source") == "assignment":
+        return assigned_quote(employee, day, current)
     structure = options.get("structure")
     if not isinstance(structure, str) or structure not in {r.name for r in structures()}:
         frappe.throw("Choose an active salary structure for this company.")
@@ -283,6 +329,9 @@ def checked(employee, day, record, salary):
 
 def attach(doc, details, values, old):
     offer = values.get("offer")
+    if any(row.get("is_recovery") for row in (details.get("salary_breakup") or {}).get("rows", [])):
+        if not offer or offer.get("inputs", {}).get("source") != "assignment":
+            frappe.throw("Import the assignment to use employer cost recovery.")
     if offer:
         if not details["template_snapshot"].get("offer_structure"):
             frappe.throw("Ask an administrator to enable automatic calculation on this template.")
@@ -290,7 +339,7 @@ def attach(doc, details, values, old):
             frappe.throw("Choose an appointment letter template.")
         if not all(details["values"].get(k) for k in ("joining_date", "annual_ctc", "monthly_ctc")):
             frappe.throw("Confirm joining date and both CTC amounts before saving.")
-        if bool(details["template_snapshot"].get("offer_ctc_split")) != bool(offer.get("inputs", {}).get("ctc_split")):
+        if offer.get("inputs", {}).get("source") != "assignment" and bool(details["template_snapshot"].get("offer_ctc_split")) != bool(offer.get("inputs", {}).get("ctc_split")):
             frappe.throw("Calculation basis has changed. Recalculate the offer.")
         details["offer"] = checked(
             doc.employee, details["values"]["joining_date"], offer, details["salary_breakup"]

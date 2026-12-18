@@ -884,7 +884,12 @@ def offer_options():
 def offer_assignment(employee, day):
     require_hr()
     from sr_hrms.services.appointment_offer import assignment
-    return assignment(employee, day)
+    from sr_hrms.services.company_workflows import settings_for
+    row = assignment(employee, day)
+    config = settings_for(company())
+    if row and config and config.assignment_import:
+        row.allow_import = True
+    return row
 
 
 @frappe.whitelist(methods=['POST'])

@@ -14,7 +14,10 @@ STATUSES = {"Pending Onboarding": "Inactive", "Active": "Active",
 
 
 class NativeEmployee(EmployeeMaster):
-    def validate_for_enabled_user_id(self, enabled):
+    def validate_for_enabled_user_id(self, enabled=...):
+        # Newer ERPNext checks user existence directly and supplies no flag.
+        if enabled is ...:
+            return super().validate_for_enabled_user_id()
         from sr_hrms.services.employee_access import enabled as employee_owned_access
         from sr_hrms.services.employee_activation import independent_status
         if self.get('custom_sr_status') and (employee_owned_access() or independent_status()) and enabled is not None:

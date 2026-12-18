@@ -18,3 +18,29 @@ frappe.ui.form.on('Joining Checklist Template', {
     frm.set_intro('Use Edit checklist to change requirements. Changes apply to new applications only.');
   }
 });
+
+frappe.ui.form.on('Joining Checklist Template', {
+  async refresh(frm) {
+    const name = frm.doc.name;
+    const config = await frappe.xcall('sr_hrms.services.company_workflows.editor_options');
+    if (!config?.fields || frm.doc.name !== name) return;
+    frm.add_custom_button(__('Mandatory details'), () => {
+      const required = new Set(JSON.parse(frm.doc.required_candidate_fields || 'null') || config.required);
+      const keys = Object.keys(config.fields);
+      const dialog = new frappe.ui.Dialog({
+        title: __('Mandatory candidate details'),
+        fields: keys.map(key => ({
+          fieldname: key, fieldtype: 'Check', label: config.fields[key], default: Number(required.has(key)),
+          read_only: Number(['first_name','date_of_birth','mobile_no','address','pan_number','aadhaar_number'].includes(key)),
+        })),
+        primary_action_label: __('Apply to draft'),
+        async primary_action() {
+          const fields = keys.filter(key => Number(dialog.get_value(key)));
+          await frm.set_value('required_candidate_fields', JSON.stringify(fields));
+          dialog.hide();
+        },
+      });
+      dialog.show();
+    });
+  },
+});

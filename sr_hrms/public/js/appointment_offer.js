@@ -63,6 +63,9 @@ window.appointmentOffer = function (d, letter, choices, api, setSalary, refresh,
           ? 'Components split the full CTC. Employer shares are included once.'
           : 'Employer costs are included in CTC. Components split the remaining gross pay.',
       );
+    if (auto && quote?.inputs?.source === 'assignment' && accepted === fingerprint()) {
+      root.find('[data-basis]').text('Using the saved salary assignment, including employee and employer cost sharing.');
+    }
     root.find('.offer-controls').toggle(auto);
     root.find('[data-reason]').toggle(!auto && override);
     for (const k of [
@@ -81,7 +84,7 @@ window.appointmentOffer = function (d, letter, choices, api, setSalary, refresh,
       if (d.fields_dict[k]) d.set_df_property(k, 'read_only', Number(auto));
     }
   }
-  function render(salary, lines) {
+  function render(salary, lines, imported = quote?.inputs?.source === 'assignment') {
     result.empty();
     const money = (v) =>
       Number(v).toLocaleString(salary.currency === 'INR' ? 'en-IN' : 'en-US', {
@@ -93,7 +96,7 @@ window.appointmentOffer = function (d, letter, choices, api, setSalary, refresh,
     for (const [label, key] of [
       ['Monthly CTC', 'ctc'],
       ['Gross pay', 'gross'],
-      ['Take-home before tax', 'net'],
+      [imported ? 'Estimated net pay' : 'Take-home before tax', 'net'],
     ]) {
       const block = $('<div>').appendTo(totals);
       $('<small>').text(label).appendTo(block);
@@ -185,6 +188,14 @@ window.appointmentOffer = function (d, letter, choices, api, setSalary, refresh,
     const a = await api('offer_assignment', request());
     if (n !== sequence || key !== fingerprint()) return;
     if (!a) return match.text('No current assignment. Enter proposed terms.');
+    if (a.allow_import) {
+      match.text(a.salary_structure + ' · ');
+      $('<button type="button" class="btn btn-default">Import exact salary breakdown</button>')
+        .appendTo(match).on('click', () => {
+          if (key === fingerprint()) calculate(true);
+        });
+      return;
+    }
     match.text(
       a.salary_structure +
         (a.salary_structure !== template.offer_structure ? ' · Differs from template default' : '') +
@@ -202,18 +213,21 @@ window.appointmentOffer = function (d, letter, choices, api, setSalary, refresh,
         invalidate();
       });
   });
-  root.find('[data-calc]').on('click', async () => {
+  root.find('[data-calc]').on('click', () => calculate(false));
+  async function calculate(importAssigned) {
     const n = ++sequence,
       key = fingerprint();
     const args = request();
     result.text('Calculating…');
     try {
-      const out = await api('calculate_offer', { ...args, options: inputs() });
+      const out = await api('calculate_offer', { ...args, options: importAssigned ? {source:'assignment'} : inputs() });
       if (n !== sequence || key !== fingerprint()) return;
       candidate = { key, salary: out.salary };
-      render(out.salary, out.lines);
+      render(out.salary, out.lines, importAssigned);
       refresh('salary');
-      if (!out.assignment) {
+      if (importAssigned) {
+        match.text('Imported from ' + out.assignment.salary_structure + ' · Review the fixed amounts below.');
+      } else if (!out.assignment) {
         match.text('');
       } else {
         const a = out.assignment;
@@ -242,11 +256,14 @@ window.appointmentOffer = function (d, letter, choices, api, setSalary, refresh,
             })) {
               if (d.fields_dict[k]) await d.set_value(k, s.currency + ' ' + v);
             }
+            if (importAssigned) {
+              keys.forEach((k) => field(k).val(out.record.inputs[k]));
+            }
             quote = out.record;
             candidate = null;
             d.dirty = true;
             original = s;
-            accepted = key;
+            accepted = importAssigned ? fingerprint() : key;
             result.find('button').remove();
             $('<strong class="ac-applied">Applied to this draft</strong>').prependTo(result);
             display();
@@ -257,7 +274,7 @@ window.appointmentOffer = function (d, letter, choices, api, setSalary, refresh,
       if (n === sequence) result.text('Calculation unavailable. Check the payroll rules and inputs.');
       throw e;
     }
-  });
+  }
   return {
     template(t) {
       const changing = template && template.name !== t.name;

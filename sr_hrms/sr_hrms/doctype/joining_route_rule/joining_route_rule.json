@@ -1,0 +1,40 @@
+{
+  "doctype": "DocType",
+  "module": "SR HRMS",
+  "name": "Joining Route Rule",
+  "engine": "InnoDB",
+  "fields": [
+    {
+      "fieldname": "department",
+      "label": "Department",
+      "fieldtype": "Link",
+      "options": "Department",
+      "in_list_view": 1,
+      "reqd": 0
+    },
+    {
+      "fieldname": "designation",
+      "label": "Designation",
+      "fieldtype": "Link",
+      "options": "Designation",
+      "in_list_view": 1,
+      "reqd": 0
+    },
+    {
+      "fieldname": "checklist",
+      "label": "Checklist",
+      "fieldtype": "Link",
+      "options": "Joining Checklist Template",
+      "in_list_view": 1,
+      "reqd": 1
+    }
+  ],
+  "field_order": [
+    "department",
+    "designation",
+    "checklist"
+  ],
+  "permissions": [],
+  "istable": 1,
+  "editable_grid": 1
+}

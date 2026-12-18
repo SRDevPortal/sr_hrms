@@ -24,6 +24,7 @@ def normalize(value, strict=False):
         frappe.throw('Use up to 30 salary components.')
     rows, seen = [], set()
     totals = {group: Decimal('0') for group in GROUPS}
+    recovered = Decimal('0')
     for row in source:
         if not isinstance(row, dict):
             frappe.throw('Invalid salary component.')
@@ -43,8 +44,15 @@ def normalize(value, strict=False):
             frappe.throw('Enter non-negative monthly amounts with at most two decimal places.')
         totals[group] += amount
         rows.append(dict(label=label, group=group, monthly=format(amount, '.2f'), annual=format(amount * 12, '.2f')))
+        if row.get('is_recovery') == 1:
+            if group != 'Employee deductions':
+                frappe.throw('Cost recovery must be listed under deductions.')
+            rows[-1]['is_recovery'] = 1
+            recovered += amount
     gross, deductions, employer = (totals[group] for group in GROUPS)
     split = value.get('ctc_split') in (1, '1')
+    if recovered > employer or (recovered and split):
+        frappe.throw('Check the employer cost recovery amount.')
     if split:
         # In a CTC split the components already include the employer's contribution.
         gross -= employer
@@ -55,7 +63,7 @@ def normalize(value, strict=False):
     notes = str(value.get('notes') or '').strip()
     if len(notes) > 1500:
         frappe.throw('Keep salary notes within 1,500 characters.')
-    amounts = dict(gross=gross, deductions=deductions, employer=employer, net=gross-deductions, ctc=gross+employer)
+    amounts = dict(gross=gross, deductions=deductions, employer=employer, net=gross-deductions, ctc=gross+employer-recovered)
     return dict(currency=currency, rows=rows, notes=notes, **({"ctc_split": 1} if split else {}),
                 totals={key: dict(monthly=format(amount, '.2f'), annual=format(amount*12, '.2f')) for key, amount in amounts.items()})
 
@@ -103,7 +111,10 @@ def markup(salary, employee_name):
             label = 'Gross after employer contributions'
         total = salary['totals'][key]
         parts.append('<tr><th>' + label + '</th><td>' + amount(total['monthly']) + '</td><td>' + amount(total['annual']) + '</td></tr>')
-    parts.append('</tbody></table><p class="salary-note">Indicative net pay reflects only the deductions listed above. Actual payroll may vary with attendance, tax and applicable adjustments. Employer contributions are included in CTC, not deducted again from gross earnings.</p>')
+    if any(row.get('is_recovery') for row in salary['rows']):
+        parts.append('</tbody></table><p class="salary-note">Employer cost recovery is included in deductions. CTC equals gross plus employer contributions less the recovered amount.</p>')
+    else:
+        parts.append('</tbody></table><p class="salary-note">Indicative net pay reflects only the deductions listed above. Actual payroll may vary with attendance, tax and applicable adjustments. Employer contributions are included in CTC, not deducted again from gross earnings.</p>')
     if salary['notes']:
         parts.append('<p class="salary-note">' + escape(salary['notes']).replace('\n', '<br>') + '</p>')
     parts.append('<div class="acceptance">This salary annexure forms part of the same employment letter and electronic acknowledgement.</div>')

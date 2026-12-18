@@ -215,6 +215,39 @@ class V2Integration(unittest.TestCase):
     def quote(self, **changes):
         return a.calculate_offer(self.employee, self.day, dict(self.options, **changes))
 
+    def test_exact_salary_import(self):
+        from sr_hrms.services import employee_gateway as gateway
+        from sr_hrms.services.company_workflows import SETTINGS
+        from sr_hrms.services.appointment_salary import markup
+
+        config = frappe.get_doc(dict(doctype=SETTINGS, company=frappe.conf.hro_company,
+                                     enabled=1, assignment_import=1)).insert()
+        with self.assertRaises(frappe.ValidationError):
+            self.quote(source="assignment")
+        for mode, net, cost in [("Both shares from salary", "25420.00", "31000.00"),
+                                ("Employer share paid extra", "28210.00", "33790.00")]:
+            frappe.db.savepoint("assignment_mode")
+            assignment = gateway.get_doc(dict(doctype="Salary Structure Assignment", employee=self.employee,
+                salary_structure=self.options["structure"], from_date=self.day, salary_basis="Monthly Gross",
+                monthly_gross=31000, manage_payroll_profile=1, pf_override_method="Company Rule",
+                pf_cost_mode=mode, pf_share_method="Approved company rules", payroll_esi_applicable=0,
+                payroll_tds_applicable=0, payroll_professional_tax_applicable=0)).insert()
+            self.assertTrue(a.offer_assignment(self.employee, self.day).allow_import)
+            quote = self.quote(source="assignment", amount=1)
+            salary = quote["salary"]
+            self.assertEqual(salary["totals"]["net"]["monthly"], net)
+            self.assertEqual(salary["totals"]["ctc"]["monthly"], cost)
+            self.assertIn("salary-table", markup(salary, "Example"))
+            offers.checked(self.employee, self.day, quote["record"], salary)
+            frappe.db.set_value("Salary Structure Assignment", assignment.name, "monthly_gross", 32000)
+            with self.assertRaises(frappe.ValidationError):
+                offers.checked(self.employee, self.day, quote["record"], salary)
+            frappe.db.rollback(save_point="assignment_mode")
+        config.enabled = 0
+        config.save()
+        from sr_hrms.services.company_workflows import settings_for
+        self.assertIsNone(settings_for(config.company))
+
     def test_ctc_split_and_cap(self):
         salary = self.quote(amount=27000, ctc_split=1)["salary"]
         self.assertEqual(salary, self.quote(amount=324000, basis="Annual", ctc_split=1)["salary"])

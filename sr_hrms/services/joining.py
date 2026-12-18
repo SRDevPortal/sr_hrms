@@ -16,6 +16,7 @@ from pathlib import Path
 import frappe
 from frappe.utils import add_days, get_datetime, getdate, now_datetime, today, validate_email_address, get_url
 from sr_hrms.single_company import is_admin, require_admin, company
+from sr_hrms.services import company_workflows as workflows
 from sr_hrms.services.joining_schema import FIELDS, REQUIRED, starter_requirements, checklist_snapshot
 
 WRITE = ContextVar('joining_service_write', default=False)
@@ -165,6 +166,12 @@ def view(doc, candidate=False):
         details=parse(doc.details, {}), documents=[i for i in parse(doc.documents, []) if i.get('code') != 'physical_photos'],
         genders=joining_choices(), required_fields=required_candidate_fields(doc),
         upload_limit_mb=settings().upload_limit_mb or 10)
+    if doc.get('workflow_snapshot'):
+        data['agreements'] = workflows.read(doc).get('agreements', [])
+        data['assigned_checklist'] = doc.template
+        for row in data['agreements']:
+            if row.get('signed'):
+                row['receipt'] = workflows.signed_copy(row)
     for item in data['documents']:
         # Never expose storage URLs, internal scan paths or other applicants' IDs.
         for version in item.get('versions', []):
@@ -273,7 +280,8 @@ def create_invitation(values):
     frappe.get_doc('Company', company(), for_update=True)
     if frappe.db.exists(APP, {'email': email, 'status': ['not in', list(TERMINAL)]}):
         frappe.throw('An open joining application already exists for this email.')
-    template = frappe.get_doc('Joining Checklist Template', values.get('template'))
+    selected, snapshot = workflows.prepare(company(), dict(values, email=email))
+    template = frappe.get_doc('Joining Checklist Template', selected)
     if not template.enabled:
         frappe.throw('Choose an enabled checklist template.')
     reviewer = values.get('reviewer') or frappe.session.user
@@ -290,6 +298,8 @@ def create_invitation(values):
         template=template.name, status='Draft', details='{}', documents=json.dumps(items),
         required_fields_snapshot=json.dumps(configured_required(template.get('required_candidate_fields'))),
         generation=0, delivery_status='Not Sent'))
+    if snapshot:
+        doc.workflow_snapshot = snapshot
     save(doc, 'Invitation created')
     return view(doc)
 
@@ -593,6 +603,8 @@ def submit(session, revision):
     if field_errors:
         frappe.local.response['joining_field_errors'] = field_errors
         frappe.throw('Complete these items before submitting: ' + '; '.join(field_errors.values()))
+    if doc.get("workflow_snapshot"):
+        workflows.require_signed(doc)
     doc.status = 'Resubmitted' if doc.status == 'Changes Requested' else 'Submitted'
     save(doc, 'Candidate submitted', candidate=True)
     notify_reviewer(doc)
@@ -693,6 +705,8 @@ def review(name, revision, action, code=None, reason='', value=None):
                 frappe.throw('Start review and explain the corrections needed.')
             doc.status, doc.feedback = 'Changes Requested', reason
         elif action == 'approve':
+            if doc.get("workflow_snapshot"):
+                workflows.require_signed(doc)
             if doc.status != 'Under Review':
                 frappe.throw('Start review before approval.')
             details = clean_details(parse(doc.details, {}))
@@ -762,6 +776,8 @@ def convert(name, revision, employee_code=None, existing_employee=None, overwrit
     if int(revision) != doc.revision or doc.status != 'Approved':
         frappe.throw('Refresh and approve the current application before conversion.')
     frappe.get_doc('Company', doc.company, for_update=True)
+    if doc.get("workflow_snapshot"):
+        workflows.require_signed(doc)
     data = clean_details(parse(doc.details, {}))
     missing = {key:'Enter ' + FIELDS[key] + '.' for key in required_candidate_fields(doc) if not data.get(key)}
     if missing:
@@ -907,3 +923,13 @@ def reminders():
         if notify_reviewer(doc):
             doc.last_reminded = now_datetime()
             save(doc, 'Review reminder queued')
+
+
+@frappe.whitelist(allow_guest=True, methods=['POST'])
+def sign_agreement(session, revision, digest, typed_name, consent):
+    doc = session_doc(session, edit=True)
+    if int(revision) != doc.revision:
+        frappe.throw('Refresh the application before signing.')
+    title = workflows.accept(doc, digest, typed_name, consent)
+    save(doc, 'Document signed', reason=title + ' / ' + digest, candidate=True)
+    return view(doc, True)

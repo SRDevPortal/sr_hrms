@@ -147,7 +147,12 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
   async function editor(letter) {
     if(!overview.templates.length){frappe.msgprint('Create a company template first.');return editTemplate();}
     const headOptions=(await frappe.call({method:'sr_hrms.services.letterheads.listing'})).message;
-    await frappe.require(['/assets/sr_hrms/css/appointment_compose.css','/assets/sr_hrms/js/appointment_offer.js']);
+    // Keep the editor and offer API in sync even when the bench asset timestamp is unchanged.
+    // Frappe detects the asset type from the final extension, including the query string.
+    await frappe.require([
+      '/assets/sr_hrms/css/appointment_compose.css?editor=2.css',
+      '/assets/sr_hrms/js/appointment_offer.js?editor=2.js',
+    ]);
     const choices=await api('offer_options');
     const masterOptions=await api('editor_options');
     function masterChoices(key,current){

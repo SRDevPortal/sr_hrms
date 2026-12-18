@@ -59,3 +59,21 @@
 .al-library .al-register td:nth-child(4){font-size:12px}
 .al-library .al-register td:last-child .btn{font-size:13px}
 }
+
+.af-builder{width:100%;color:#193151}
+.af-builder .af-head,.af-builder .af-actions,.af-builder .af-checks{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.af-builder .af-head{justify-content:space-between}
+.af-builder .af-head strong{font-size:16px}
+.af-builder p{font-size:13px;color:#506784;line-height:1.5;margin:10px 0}
+.af-builder .af-card{border:1px solid #dae4ef;border-radius:10px;margin-top:10px;padding:12px 15px;background:white}
+.af-builder .af-card summary{cursor:pointer;overflow-wrap:anywhere}
+.af-builder .af-card code{margin-left:10px;color:#254aaf;white-space:normal;overflow-wrap:anywhere;background:#edf4ff}
+.af-builder .af-grid,.al-compose .af-extra:not(:empty){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px;width:100%}
+.al-compose .af-extra:not(:empty){padding-top:14px;border-top:1px solid #dce4ef;flex:0 0 100%}
+.af-builder label,.al-compose .af-extra label{display:block;min-width:0;font-size:13px;font-weight:550;overflow-wrap:anywhere;margin:0}
+.af-builder .form-control,.al-compose .af-extra .form-control{display:block;width:100%;margin-top:5px;font-size:14px;font-weight:400;border:1px solid #d4deea;background:white;min-height:38px;border-radius:8px}
+.af-builder .af-checks label{display:flex;align-items:center;gap:6px;flex-direction:row-reverse}
+.af-builder .af-actions{margin-top:16px}
+.af-builder .af-actions button:last-child{color:#aa2540;margin-left:auto}
+.af-builder .af-checks input{margin:0}
+@media(max-width:640px){.af-builder .af-grid,.al-compose .af-extra:not(:empty){grid-template-columns:1fr}}

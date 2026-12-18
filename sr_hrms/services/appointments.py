@@ -167,6 +167,7 @@ def view(doc):
         d.pop('email_queue',None)
         d.pop('offer', None)
         d['template_snapshot'].pop('offer_structure', None)
+        d['template_snapshot'].pop('letter_fields', None)
         for entry in d.get('history', []):
             if entry.get('action') == 'Manual salary override':
                 entry.pop('reason', None)
@@ -219,6 +220,10 @@ def get_template(name):
     from sr_hrms.services.appointment_offer import template_salary, split_default
     if split_default(doc):
         result['offer_ctc_split'] = 1
+    options = json.loads(doc.get('letter_options') or '{}')
+    for key in ('letter_fields', 'signature_position', 'signature_section'):
+        if key in options:
+            result[key] = options[key]
     result['offer_structure'], result['salary_breakup'] = template_salary(doc)
     return result
 
@@ -244,8 +249,11 @@ def save_template(values, name=None, revision=None):
     doc.layout_version = 3
     from sr_hrms.services.appointment_offer import save_defaults
     doc.salary_breakup = save_defaults(doc, v)
+    from sr_hrms.services.appointment_fields import configuration
+    config = configuration(v, json.loads(doc.get('letter_options') or '{}'))
+    doc.letter_options = json.dumps(config) if config else None
     wording = doc.body + '\n' + doc.policies
-    unknown = set(re.findall(r'{{\s*(.*?)\s*}}', wording)) - set(TOKENS)
+    unknown = set(re.findall(r'{{\s*(.*?)\s*}}', wording)) - set(TOKENS) - {f['key'] for f in config.get('letter_fields', [])}
     if unknown or re.search(r'{[%#]',wording):
         frappe.throw('Use only the supported placeholders shown in the editor.')
     from sr_hrms.services.appointment_signatory import normalize_image
@@ -373,10 +381,17 @@ def validate_ctc(values):
 
 
 def render(template, values):
-    missing = []
+    from sr_hrms.services.appointment_fields import display
+    custom = {f['key']: f for f in template.get('letter_fields', [])}
+    missing = [key for key, f in custom.items() if f['required'] and not f['hidden'] and not values.get(key)]
     def replace(match):
         key = match.group(1).strip()
         value = str(values.get(key) or '').strip()
+        if key in custom:
+            field = custom[key]
+            if field['hidden'] or (not value and not field['required']):
+                return ''
+            return display(field, value) or '[' + field['label'] + ']'
         if not value:
             missing.append(key)
         return value or '['+key.replace('_',' ').upper()+']'
@@ -398,8 +413,10 @@ def save_draft(employee, template, values, name=None, revision=None):
     for key in ('employee_name','employee_id','company'):
         vals[key] = defaults[key]
     vals = readable_letter_values(vals)
+    from sr_hrms.services.appointment_fields import populate
+    populate(t, vals, v, defaults)
     body, missing = render(t, vals)
-    policies, policy_missing = render({'body':t.get('policies') or ''}, vals)
+    policies, policy_missing = render(dict(t, body=t.get('policies') or ''), vals)
     missing = sorted(set(missing + policy_missing))
     doc = load(name,revision) if name else frappe.new_doc(LETTER)
     if name and doc.status != 'Draft':
@@ -441,8 +458,10 @@ def preview_draft(employee, template, values, template_only=0):
     for key in ('employee_name','employee_id','company'):
         vals[key] = defaults[key]
     vals = readable_letter_values(vals)
+    from sr_hrms.services.appointment_fields import populate
+    populate(t, vals, v, defaults)
     body, missing = render(t,vals)
-    policies, policy_missing = render({'body':t.get('policies') or ''}, vals)
+    policies, policy_missing = render(dict(t, body=t.get('policies') or ''), vals)
     missing = sorted(set(missing + policy_missing))
     from sr_hrms.services import letterheads
     branding=letterheads.snapshot(v.get('letter_head')) if v.get('letter_head') else t.get('letterhead_snapshot')
@@ -536,10 +555,11 @@ def act(name, revision, action, signature=None, consent=0, reason=None):
         from sr_hrms.services.appointment_salary import validate_letter
         validate_letter(d.get('salary_breakup'), d['values'])
         _, body_missing = render(t,d['values'])
-        _, policy_missing = render({'body':t.get('policies') or ''},d['values'])
+        _, policy_missing = render(dict(t, body=t.get('policies') or ''),d['values'])
         missing = sorted(set(body_missing + policy_missing))
         if missing:
-            frappe.throw('Complete these letter details before submitting: '+', '.join(key.replace('_',' ').title().replace('Ctc','CTC') for key in missing)+'. Open Edit details, fill them and save.')
+            labels = {f['key']: escape(f['label']) for f in t.get('letter_fields', [])}
+            frappe.throw('Complete these letter details before submitting: '+', '.join(labels.get(key) or key.replace('_',' ').title().replace('Ctc','CTC') for key in missing)+'. Open Edit details, fill them and save.')
         state,current = template_approval(doc,d)
         if state == 'unapproved':
             frappe.throw('Template "'+current['title']+'" is not approved. Open Templates & settings, review its wording, tick the wording approval checkbox and save.')
@@ -797,6 +817,9 @@ p{font-size:inherit;margin-bottom:17px}.terms-table{border-collapse:collapse;wid
         for heading in headings:
             if heading:
                 heading['style'] = heading.get('style', '') + ';text-align:' + alignment.lower() + ';'
+    if any(data(doc)['template_snapshot'].get(k) for k in ('letter_fields', 'signature_position', 'signature_section')):
+        from sr_hrms.services.appointment_fields import decorate as decorate_fields
+        decorate_fields(soup, data(doc))
     from sr_hrms.services.letterheads import decorate
     return decorate(str(soup),data(doc).get('letterhead_snapshot',data(doc)['template_snapshot'].get('letterhead_snapshot')))
 

@@ -32,6 +32,15 @@ With the split option enabled, enter INR 27,000 monthly or INR 324,000 annually.
 
 Use 50% Basic, 25% HRA and the remaining allocation for Other Allowance to balance fractional paise. Separate percentage calculations can introduce one-paise differences. An unreconciled CTC requires review. The ESIC condition comes from the effective company payroll rules. The local boundary fixture uses monthly CTC below INR 28,000 and eligible wages up to INR 21,000. Verify the company's actual eligibility and coverage continuation rules before enabling the template.
 
+## Custom fields and signature layout
+
+After installing this version, migrate each target Frappe site to add the hidden letter_options column on Appointment Letter Template. Existing templates use the original signature layout until edited.
+
+1. In Appointment Letters → Templates & settings, select an editable template. In Template fields choose **Add field**. Add a required Number called Grace period, and a Dropdown called Weekly off with one choice per line. Move Weekly off above Grace period. Check the default and Hide field controls. Auto-fill supports the displayed employee data for Text and the joining date for Date. Currency fields display the specified currency code, with INR as the default.
+2. Copy a placeholder to insert its value at a specific point in the wording or policies. Filled fields without placeholders appear together after the main letter text. Removing a field also requires deleting its placeholders. Marking it hidden omits the value, while surrounding wording stays in place.
+3. In Approval & delivery, set **Company signature position** to Left, Center or Right. Center puts the employee acknowledgement below the company signature. **Signing section** can preserve the default, use the letter, or place both signatures in the last section, including any salary annexure. The uploaded image does not replace electronic consent.
+4. Save the template. Create a letter, select an employee, and check the values under Terms. Leave the required field empty and check that the saved draft cannot be submitted. Fill the field, check the preview, save, reopen and compare the PDF. Changing a template requires older drafts to be reviewed and saved again before submission. Issued letters use their saved template snapshots.
+
 ## Repeating the tests
 
 Run `bench --site <isolated-site> run-tests --app sr_hrms --module sr_hrms.tests.test_v2_workflows` on a disposable, migrated site with testing enabled. Use a root department group, configured company, muted outbound email and a paused scheduler. The suite uses synthetic records. It checks both the attendance and salary workflows.

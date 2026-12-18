@@ -390,6 +390,71 @@ class V2Integration(unittest.TestCase):
                         amount = self.quote(amount=ctc)["salary"]["rows"][-1]["monthly"]
                         self.assertEqual(float(amount) > 0, wages <= 21000 and ctc < 28000)
 
+    def test_custom_fields_and_signature_snapshot(self):
+        from bs4 import BeautifulSoup
+        from sr_hrms.tests.test_appointment_signatory_unit import SignatoryTests
+
+        fields = [
+            dict(key="cf_title", label="Job", type="Text", source="designation"),
+            dict(key="cf_time", label="Grace minutes", type="Number", required=1),
+            dict(key="cf_start", label="Start", type="Date", source="joining_date"),
+            dict(key="cf_day", label="Day off", type="Dropdown", choices=["Fixed", "Rotating"]),
+            dict(key="cf_meal", label="Meal", type="Currency", default="125"),
+            dict(key="cf_bus", label="Transport", type="Yes/No", default="No"),
+            dict(key="cf_skip", label="Hidden", type="Text", hidden=True, default="PRIVATE FIELD"),
+        ]
+        config = dict(
+            title="Custom terms", company_address="Demo", signatory="Administrator", signatory_title="HR",
+            expiry_days=7, approved_wording=1, body="Dear {{employee_name}}, grace {{cf_time}}. {{cf_day}}",
+            policies="Transport policy\nShuttle {{cf_bus}}", letter_fields=fields,
+            signature_section="Last section", signature_position="Right", signatory_image=SignatoryTests().image(),
+        )
+        template = a.save_template(config)
+        name = template["name"]
+        draft = a.save_draft(self.employee, name, {})
+        self.assertEqual(draft["missing"], ["cf_time"])
+        self.assertNotIn("cf_skip", draft["values"])
+        with self.assertRaises(frappe.ValidationError):
+            a.act(draft["name"], draft["revision"], "submit")
+        values = dict(cf_time="0", cf_skip="PRIVATE FIELD", cf_title="<b>Demo</b>")
+        saved = a.save_draft(self.employee, name, values, draft["name"], draft["revision"])
+        self.assertEqual(saved["missing"], [])
+        self.assertEqual(saved["values"]["cf_start"], a.employee_defaults(self.employee)["joining_date"])
+        self.assertEqual(a.get(saved["name"])["values"]["cf_meal"], "125.00")
+        markup = a.preview_draft(self.employee, name, values)["html"]
+        soup = BeautifulSoup(markup, "html.parser")
+        self.assertIn("Shuttle No", soup.get_text())
+        self.assertIn("INR 125.00", soup.get_text())
+        self.assertNotIn("PRIVATE FIELD", markup)
+        self.assertNotIn("<b>Demo</b>", markup)
+        self.assertTrue(soup.select_one(".policies .signatures td:last-child img"))
+        self.assertEqual(len(soup.select(".signatures")), 1)
+        changed = a.save_template(dict(config, signature_position="Center", signature_section="Letter"),
+                                  name, template["revision"])
+        with self.assertRaises(frappe.ValidationError):
+            a.act(saved["name"], saved["revision"], "submit")
+        self.assertEqual(a.get(saved["name"])["template_snapshot"]["signature_position"], "Right")
+        self.assertEqual(changed["signature_position"], "Center")
+        centered = BeautifulSoup(a.preview_draft(self.employee, name, values)["html"], "html.parser")
+        self.assertEqual(len(centered.select(".signatures tr")), 2)
+        self.assertIn("text-align:center", centered.select_one(".company-signatory")["style"])
+        for invalid in [dict(cf_day="Other"), dict(cf_meal="12.999"), dict(cf_time="NaN"),
+                        dict(cf_start="2026-02-30"), dict(cf_bus="Maybe")]:
+            with self.assertRaises(frappe.ValidationError):
+                a.save_draft(self.employee, name, invalid)
+
+    def test_invalid_template_field_definitions(self):
+        from sr_hrms.services.appointment_fields import configuration
+
+        item = dict(key="cf_days", type="Text", label="Days")
+        for fields in [[item, item], [dict(item, key="employee_name")], [dict(item, source="bank_account_no")],
+                       [dict(item, type="Script")], [dict(item, type="Dropdown", choices=["A", "a"])]]:
+            with self.assertRaises(frappe.ValidationError):
+                configuration(dict(letter_fields=fields), {})
+        with self.assertRaises(frappe.ValidationError):
+            configuration(dict(signature_position="Anywhere"), {})
+        self.assertEqual(configuration(dict(signature_position="Left", signature_section="Default"), {}), {})
+
     def test_template_and_draft_revalidation(self):
         template = a.save_template(
             dict(

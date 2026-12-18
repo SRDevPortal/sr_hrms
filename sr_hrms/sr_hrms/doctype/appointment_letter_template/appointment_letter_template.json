@@ -29,9 +29,17 @@
     "policies_heading",
     "layout_version",
     "letter_kind",
-    "salary_breakup"
+    "salary_breakup",
+    "letter_options"
   ],
   "fields": [
+    {
+      "fieldname": "letter_options",
+      "fieldtype": "Long Text",
+      "label": "Custom letter fields and signature layout",
+      "hidden": 1,
+      "read_only": 1
+    },
     {
       "fieldname": "title",
       "fieldtype": "Data",

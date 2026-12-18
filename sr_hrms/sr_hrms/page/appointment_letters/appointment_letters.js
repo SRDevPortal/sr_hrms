@@ -1,6 +1,6 @@
 frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
   const page = frappe.ui.make_app_page({parent:wrapper,title:'Appointment Letters',single_column:true});
-  if (!document.getElementById('appointment-styles')) $('<link>',{id:'appointment-styles',rel:'stylesheet',href:'/assets/sr_hrms/css/appointments.css?v=register4'}).appendTo(document.head);
+  if (!document.getElementById('appointment-styles')) $('<link>',{id:'appointment-styles',rel:'stylesheet',href:'/assets/sr_hrms/css/appointments.css?v=fields1'}).appendTo(document.head);
   const root = $('<div class="al-workspace">').appendTo(page.main);
   const esc = v => frappe.utils.escape_html(String(v ?? ''));
   const api = async (method,args={}) => (await frappe.call({method:'sr_hrms.services.appointments.'+method,args,type:'POST'})).message;
@@ -126,6 +126,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     d.$wrapper.on('click','[data-template]',async e=>{d.hide();await editTemplate(e.currentTarget.dataset.template);});
   }
   async function editTemplate(name) {
+    await frappe.require('/assets/sr_hrms/js/appointment_fields.js');
     const t=name?await api('get_template',{name}):{body:overview.sample,policies:overview.sample_policies,policies_heading:'Employment policies',accent_color:'#166b65',expiry_days:30,signatory:frappe.session.user,font_size:14,page_size:'A4',letter_heading:'Appointment letter'};
     const defaults=await api('offer_options');
     const heads=(await frappe.call({method:'sr_hrms.services.letterheads.listing'})).message;
@@ -142,12 +143,14 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       {fieldname:'heading_alignment',fieldtype:'Select',label:'Appointment and salary heading alignment',options:'Left\nCenter\nRight',default:'Left'},
       {fieldname:'font_size',fieldtype:'Int',label:'Font size (10–18)',reqd:1},
       {fieldname:'page_size',fieldtype:'Select',options:'A4\nLetter',label:'Paper size',reqd:1},
+      {fieldtype:'Section Break',label:'Template fields'},
+      {fieldtype:'HTML',fieldname:'field_builder'},
       {fieldtype:'Section Break',label:'Letter wording'},
       {fieldtype:'HTML',options:`<div class="al-help">Use these placeholders in your wording. Values are filled from the letter details.<br>${overview.tokens.map(k=>`<code>{{${k}}}</code>`).join(' ')}</div>`},
-      {fieldname:'body',fieldtype:'Code',options:'Plain Text',label:'Editable letter wording',reqd:1},
+      {fieldname:'body',fieldtype:'Code',label:'Editable letter wording',reqd:1},
       {fieldtype:'Section Break',label:'Additional terms, policies & joining documents'},
       {fieldname:'policies_heading',fieldtype:'Data',label:'Policies page heading'},
-      {fieldname:'policies',fieldtype:'Code',options:'Plain Text',label:'Policy wording (flows across pages)',description:'Use a heading and text for each policy, separated by a blank line. Leave empty for a single-section letter. Policies use one or two pages according to content; no blank policy page is forced. Longer content continues without clipping.'},
+      {fieldname:'policies',fieldtype:'Code',label:'Policy wording (flows across pages)',description:'Use a heading and text for each policy, separated by a blank line. Leave empty for a single-section letter. Policies use one or two pages according to content; no blank policy page is forced. Longer content continues without clipping.'},
       ...salaryFields(t.salary_breakup,!name),
       {fieldname:'offer_structure',fieldtype:'Select',label:'Default automatic salary structure',
         description:'Leave blank for manual salary entry. Payroll rules are evaluated on the joining date.',
@@ -160,6 +163,10 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       {fieldname:'signatory',fieldtype:'Link',options:'User',label:'Authorized HR / Admin signatory',reqd:1},
       {fieldname:'signatory_title',fieldtype:'Data',label:'Signatory designation',reqd:1},
       {fieldname:'signatory_display_name',fieldtype:'Data',label:'Printed signatory name'},
+      {fieldname:'signature_position',fieldtype:'Select',label:'Company signature position',options:'Left\nCenter\nRight',default:'Left',
+        description:'Left or right places the employee acknowledgement opposite. Center stacks the two signatures.'},
+      {fieldname:'signature_section',fieldtype:'Select',label:'Signing section',options:'Default\nLetter\nLast section',default:'Default',
+        description:'Default keeps the template layout. Last section places both signatures after any policies and salary annexure.'},
       {fieldname:'signatory_image',fieldtype:'Long Text',hidden:1},
       {fieldname:'signatory_upload',fieldtype:'HTML',options:'<label>Company signature / stamp</label><input type="file" accept="image/png,image/jpeg" class="al-signatory-input"><button type="button" class="btn btn-default al-remove-signatory">Remove artwork</button><small class="al-signatory-status">PNG or JPEG, up to 500 KB. Appears in the company signature box. Electronic approval is still required.</small>'},
       {fieldname:'expiry_days',fieldtype:'Int',label:'Employee signing window (days)',reqd:1,depends_on:'eval:doc.letter_kind!=="Letter of Intent"'},
@@ -168,7 +175,8 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       {fieldname:'approved_wording',fieldtype:'Check',label:'I confirm this wording is approved for use'},
       {fieldtype:'HTML',options:'<small>Signing method: authenticated login, explicit consent and typed electronic acknowledgement. No external e-sign provider is used.</small>'}];
     fields.forEach(f=>{if(f.fieldname&&t[f.fieldname]!==undefined)f.default=t[f.fieldname];if(f.fieldname==='letter_kind')f.default=t.letter_kind||'Appointment Letter';});
-    const d=dialog(name?'Edit company template':'Create company template',fields,async v=>{v.salary_breakup=salaryValue(d);if(!defaults.can_configure){delete v.offer_structure;delete v.offer_ctc_split;}await api('save_template',{values:v,name,revision:t.revision});overview=await api('overview');if(current)await open(current.name);frappe.show_alert({message:'Template saved',indicator:'green'});});
+    const d=dialog(name?'Edit company template':'Create company template',fields,async v=>{v.letter_fields=customFields();v.salary_breakup=salaryValue(d);if(!defaults.can_configure){delete v.offer_structure;delete v.offer_ctc_split;}await api('save_template',{values:v,name,revision:t.revision});overview=await api('overview');if(current)await open(current.name);frappe.show_alert({message:'Template saved',indicator:'green'});});
+    const customFields=window.appointmentFields.builder(d,t);
     d.$wrapper.addClass('al-salary-template');salarySummary(d);d.$wrapper.on('input change click','.form-control,.grid-remove-rows,.grid-add-row',()=>setTimeout(()=>salarySummary(d),100));
     if(t.logo_data)d.$wrapper.find('.al-logo-status').text('A company logo is configured.');
     if(t.signatory_image)d.$wrapper.find('.al-signatory-status').text('Company signature artwork is configured.');
@@ -183,6 +191,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     // Keep the editor and offer API in sync even when the bench asset timestamp is unchanged.
     // Frappe detects the asset type from the final extension, including the query string.
     await frappe.require([
+      '/assets/sr_hrms/js/appointment_fields.js',
       '/assets/sr_hrms/css/appointment_compose.css?editor=5.css',
       '/assets/sr_hrms/js/appointment_offer.js?editor=3.js',
     ]);
@@ -237,6 +246,8 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     const d=new frappe.ui.FieldGroup({fields,parent:screen.find('.ac-form'),no_submit_on_enter:true});
     d.make();
     const sections=screen.find('.ac-form .form-section').slice(0,3);
+    const extra=window.appointmentFields.editor(sections.eq(1),letter);
+    if(letter?.employee)extra.employee(await api('employee_defaults',{employee:letter.employee}));
     const jumps=screen.find('[data-section]');
     sections.each((i,node)=>{
       const title=['Employee & template','Appointment details','Salary annexure'][i];
@@ -298,6 +309,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       const v=d.get_values(false,true);
       if(!v)return;
       v.salary_breakup=salaryValue(d);
+      extra.collect(v);
       Object.assign(v,offer.payload());
       saving=true;save.prop('disabled',true).text('Saving…');
       try{
@@ -381,6 +393,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       try{
         v.salary_breakup=salaryValue(d);
         salarySummary(d);
+        extra.collect(v);
         const hint=offer.preview(v);
         const p=await api('preview_draft',{
           employee:v.employee||'',template:v.template,values:v.employee?v:{},template_only:v.employee?0:1
@@ -390,14 +403,15 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
         const selectSalary=requested==='salary';
         showPage(!v.employee?'letter':selectSalary?'salary':part);
         pane.addClass('has-document');
-        state.text(!v.employee?'Template preview · Select an employee to fill in the details.':p.missing.length?'Missing details · '+p.missing.map(k=>frappe.model.unscrub(k)).join(', '):hint||'Ready for review');
+        state.text(!v.employee?'Template preview · Select an employee to fill in the details.':p.missing.length?'Missing details · '+p.missing.map(k=>extra.label(k)).join(', '):hint||'Ready for review');
         if(requested==='salary'&&narrow.matches&&pages.salary)expandPreview();
       }catch(e){
-        if(n===previewSequence)emptyPreview('Preview unavailable','Check the letter details and salary rows, then retry.',true);
+        if(n===previewSequence)emptyPreview('Preview unavailable','Check the letter details, custom fields and salary rows, then retry.',true);
       }
     }
     screen.on('input change','input,select,textarea',event=>{
       if($(event.target).hasClass('al-employee-search'))return;
+      if(event.target.hasAttribute('data-extra'))d.dirty=true;
       queuePreview();
     });
     screen.on('click','.grid-remove-rows,.grid-add-row',queuePreview);
@@ -411,6 +425,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       if(!salaryInitialized){setSalary(d,t.salary_breakup||(t.offer_structure||t.letter_kind==='Letter of Intent'?null:salaryDefaults()));salaryInitialized=true;}
       const wording=(t.body||'')+'\n'+(t.policies||'');
       const used=new Set([...wording.matchAll(/{{\s*(\w+)\s*}}/g)].map(m=>m[1]));used.add('issue_date');
+      extra.template(t);
       if(offer.template(t))used.add('joining_date');
       overview.tokens.forEach(k=>{if(d.fields_dict[k])d.set_df_property(k,'hidden',!used.has(k));});
       ready=true;save.prop('disabled',saving);refreshPreview();
@@ -418,7 +433,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     d.fields_dict.template.df.onchange=showTemplateFields;await showTemplateFields();
 
     let pending=0;
-    d.fields_dict.employee.df.onchange=async()=>{offer.invalidate();const id=d.get_value('employee'),n=++pending;if(!id){refreshPreview();return;}const v=await api('employee_defaults',{employee:id});if(n===pending&&id===d.get_value('employee')){for(const [k,val] of Object.entries(v)){if(n!==pending||id!==d.get_value('employee'))return;if(d.fields_dict[k]){if(Object.prototype.hasOwnProperty.call(masterOptions,k))d.set_df_property(k,'options',masterChoices(k,val));await d.set_value(k,val);}}refreshPreview();}};
+    d.fields_dict.employee.df.onchange=async()=>{offer.invalidate();const id=d.get_value('employee'),n=++pending;extra.employee({});if(!id){refreshPreview();return;}const v=await api('employee_defaults',{employee:id});if(n===pending&&id===d.get_value('employee')){extra.employee(v);for(const [k,val] of Object.entries(v)){if(n!==pending||id!==d.get_value('employee'))return;if(d.fields_dict[k]){if(Object.prototype.hasOwnProperty.call(masterOptions,k))d.set_df_property(k,'options',masterChoices(k,val));await d.set_value(k,val);}}refreshPreview();}};
     const searchInput=d.$wrapper.find('.al-employee-search'), results=d.$wrapper.find('.al-employee-results');
     const searchHelp=screen.find('.al-employee-help');
     function showEmployee(row){

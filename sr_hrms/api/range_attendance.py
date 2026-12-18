@@ -4,7 +4,7 @@ import re
 from datetime import timedelta
 
 import frappe
-from frappe.utils import get_datetime
+from frappe.utils import get_datetime, get_last_day, getdate, today
 
 from sr_hrms.api import manual_attendance as manual
 from sr_hrms.services.attendance.automation import financial_lock
@@ -22,6 +22,57 @@ def roster(to_date):
         fields=["name", "employee_name", "employee_number", "department"],
         order_by="employee_name asc",
     )
+
+
+@frappe.whitelist(methods=["POST"])
+def monthly_register(month):
+    """Return recorded attendance only. Empty cells still need a schedule and payroll review."""
+    if not isinstance(month, str) or not re.fullmatch(r"[1-9][0-9]{3}-(0[1-9]|1[0-2])", month):
+        frappe.throw("Choose a valid month.")
+    company, first = manual.scope(month + "-01")
+    last = get_last_day(first)
+    cutoff = min(last, getdate(today()))
+    people = frappe.get_all(
+        "Employee",
+        filters={"company": company, "date_of_joining": ["<=", cutoff]},
+        fields=["name", "employee_name", "employee_number", "department", "date_of_joining",
+                "status", "custom_sr_status", "relieving_date", "custom_sr_last_working_date"],
+        order_by="employee_name asc, name asc",
+    )
+    staff = {}
+    for person in people:
+        status, end = manual.attendance_employment(person)
+        if end and getdate(end) < first:
+            continue
+        staff[person.name] = dict(
+            name=person.name, employee_name=person.employee_name, employee_number=person.employee_number,
+            department=person.department, start=str(person.date_of_joining),
+            end=str(min(getdate(end), cutoff) if end else cutoff),
+            active=status in ("Active", "On Leave", "Exited"), records={},
+        )
+    if staff:
+        rows = manual.employee_gateway.get_all(
+            "Attendance",
+            filters={"company": company, "attendance_date": ["between", [first, last]], "docstatus": ["!=", 2]},
+            fields=["employee", "attendance_date", "attendance_status", "processing_status",
+                    "working_hours", "custom_sr_pending_status"],
+        )
+        for row in rows:
+            if row.employee not in staff:
+                continue
+            status = row.attendance_status or "Needs Review"
+            if row.custom_sr_pending_status:
+                status = "Needs Review"
+            elif status in ("Holiday HRO", "Weekly Off") and (row.working_hours or 0) > 0:
+                status = "Present"
+            records = staff[row.employee]["records"]
+            key = str(row.attendance_date)
+            records[key] = dict(
+                status="Needs Review" if key in records else status,
+                locked=row.processing_status == "Locked",
+                hours=row.working_hours,
+            )
+    return dict(employees=list(staff.values()), first=str(first), last=str(last), cutoff=str(cutoff))
 
 
 def _change(row, day, employee, reason):
@@ -147,6 +198,15 @@ def _rows(values):
     if not isinstance(batch, str) or not re.fullmatch("[a-zA-Z0-9]{12}", batch):
         frappe.throw("Invalid attendance batch.")
     reason = f"{reason} [Batch {batch}]"
+    days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
+    if "selected_dates" in values:
+        requested = values["selected_dates"]
+        available = {str(day) for day in days}
+        if (not isinstance(requested, list) or not requested or len(requested) > len(days)
+                or any(not isinstance(d, str) or d not in available for d in requested)
+                or len(set(requested)) != len(requested)):
+            frappe.throw("Choose distinct dates within the selected period.")
+        days = [day for day in days if str(day) in requested]
     overrides = values.get("overrides") or {}
     if not isinstance(overrides, dict) or any(not isinstance(v, dict) for v in overrides.values()):
         frappe.throw("Invalid attendance adjustments.")
@@ -155,8 +215,7 @@ def _rows(values):
         if frappe.db.get_value("Employee", employee, "company") != company:
             frappe.throw("Employee outside this company.", frappe.PermissionError)
         manual.employee_gateway.get_doc("Employee HRO", employee, for_update=True)
-        for offset in range((last - first).days + 1):
-            day = first + timedelta(days=offset)
+        for day in days:
             key = f"{employee}|{day}"
             raw = {**values, **overrides.get(key, {})}
             if raw.get("exclude"):

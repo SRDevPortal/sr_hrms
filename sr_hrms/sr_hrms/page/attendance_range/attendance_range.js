@@ -45,7 +45,7 @@ frappe.pages['attendance-range'].on_page_load = function (wrapper) {
     const date = frappe.route_options?.attendance_date || frappe.datetime.get_today();
     root.empty().append($('<p role="status">').text(__('Loading multi-day attendance…')));
     try {
-      const version = '?page=standalone-2&v=' + encodeURIComponent(window._version_number || 'local');
+      const version = '?page=monthly-3&v=' + encodeURIComponent(window._version_number || 'local');
       await Promise.all([
         loadAsset('link', '/assets/sr_hrms/css/attendance_range.css' + version),
         loadAsset('script', '/assets/sr_hrms/js/range_attendance.js' + version),

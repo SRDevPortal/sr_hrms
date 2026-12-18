@@ -62,6 +62,7 @@ class InputTests(unittest.TestCase):
             (a.offer_options, ()),
             (a.calculate_offer, ("E", today(), {})),
             (ra.roster, (today(),)),
+            (ra.monthly_register, (today()[:7],)),
         ]:
             with self.assertRaises(frappe.PermissionError):
                 fn(*args)
@@ -293,6 +294,35 @@ class V2Integration(unittest.TestCase):
             offers.attach(None, details, {}, dict(offer={"quote": "old"}))
         offers.attach(None, details, dict(override_reason="Negotiated"), dict(offer={"quote": "old"}))
         self.assertEqual(details["history"][0]["actor"], frappe.session.user)
+
+    def test_monthly_selected_dates_and_existing_status(self):
+        first, last = str(self.values["from_date"]), str(self.day)
+        values = dict(
+            self.values, selected_dates=[last, first],
+            overrides={f"{self.employee}|{last}": dict(status="Absent")},
+        )
+        result = ra.preview(values)
+        self.assertEqual([row["date"] for row in result["rows"]], [first, last])
+        self.assertEqual(ra.apply(result["ticket"])["saved"], 2)
+        for day, status in [(first, "Present"), (last, "Absent")]:
+            register = ra.monthly_register(day[:7])
+            person = next(p for p in register["employees"] if p["name"] == self.employee)
+            self.assertEqual(person["records"][day]["status"], status)
+            self.assertNotIn(str(add_days(self.day, -1)), person["records"])
+        repeat = ra.preview(dict(values, selected_dates=[first]))
+        self.assertEqual([r["state"] for r in repeat["rows"]], ["Skipped"])
+        single = ra.preview(dict(values, selected_dates=[str(add_days(self.day, -1))]))
+        self.assertEqual(ra.apply(single["ticket"])["saved"], 1)
+
+    def test_monthly_invalid_selection(self):
+        for dates in [[], None, "all", [str(self.day), str(self.day)], [str(add_days(self.day, -3))], [{}]]:
+            with self.assertRaises(frappe.ValidationError):
+                ra.preview(dict(self.values, selected_dates=dates))
+        for month in ["2025-13", "2025-02-02", None, "2099-01"]:
+            with self.assertRaises(frappe.ValidationError):
+                ra.monthly_register(month)
+        leap = ra.monthly_register("2024-02")
+        self.assertEqual(leap["last"], "2024-02-29")
 
     def test_five_days_and_history(self):
         from sr_hrms.services import attendance_audit

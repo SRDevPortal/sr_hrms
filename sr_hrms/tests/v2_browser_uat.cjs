@@ -36,17 +36,37 @@ async function run() {
     await checkStep('setup');
     // Simulate a browser that cached the single-day dialog under its original URL.
     await p.route('**/js/range_attendance.js?v=*', (route) =>
-      route.fulfill({ contentType: 'application/javascript', body: 'window.openAttendanceRange = () => {};' }),
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: 'window.openAttendanceRange = () => {};',
+      }),
     );
     await p.reload();
-    await range.locator('[data-person]').first().waitFor();
+    await range.locator('[data-cell]').first().waitFor();
     await checkStep('setup');
     await p.route('**/js/range_attendance.js?page=*', (route) => route.abort(), { times: 1 });
     await p.reload();
     await range.getByRole('button', { name: 'Retry' }).click();
-    await range.locator('[data-person]').first().waitFor();
+    await range.locator('[data-cell]').first().waitFor();
     await checkStep('setup');
     console.log('PASS Direct attendance page, cached dialog and failed asset recovery');
+    const calendarDays = range.locator('[data-column]');
+    const current = await range.locator('[name=month]').inputValue();
+    const [year, month] = current.split('-').map(Number);
+    assert.equal(await calendarDays.count(), new Date(Date.UTC(year, month, 0)).getUTCDate());
+    const employeeRow = range.locator('[data-employee="' + meta.employee2 + '"]');
+    const cells = employeeRow.locator('[data-cell]');
+    await cells.first().click();
+    assert.equal(await employeeRow.locator('[data-cell][aria-pressed=true]').count(), 1);
+    if ((await cells.count()) >= 3) {
+      await cells.nth(2).click();
+      assert.equal(await employeeRow.locator('[data-cell][aria-pressed=true]').count(), 2);
+      assert.equal(await cells.nth(1).getAttribute('aria-pressed'), 'false');
+    }
+    await range.locator('[data-shift="-1"]').click();
+    await range.locator('[data-column]').first().waitFor();
+    assert.equal(await range.locator('[data-cell][aria-pressed=true]').count(), 0);
+    await range.locator('[data-mode=range]').click();
     const field = (k) => range.locator('[name="' + k + '"]').first();
     const start = new Date(meta.day);
     start.setUTCDate(start.getUTCDate() - 2);

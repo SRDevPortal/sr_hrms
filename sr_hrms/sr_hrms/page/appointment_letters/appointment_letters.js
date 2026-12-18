@@ -61,7 +61,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       {fieldname:'monthly',fieldtype:'Float',precision:2,label:'Monthly amount',in_list_view:1,reqd:1,columns:3}]},
     {fieldname:'salary_summary',fieldtype:'HTML'},
     {fieldname:'salary_notes',fieldtype:'Small Text',label:'Salary notes (optional)',default:value?.notes||'',depends_on:'eval:doc.include_salary'},
-    {fieldtype:'HTML',options:'<small>Annual amounts are monthly × 12. Employer contributions increase CTC; employee deductions reduce gross pay. No automatic statutory rates or payroll entries are applied.</small>'}
+    {fieldtype:'HTML',options:'<small>Annual amounts are monthly × 12. Employer contributions increase CTC; employee deductions reduce gross pay. This illustration does not create payroll entries.</small>'}
   ];}
   function salaryValue(d){return d.get_value('include_salary')?{currency:d.get_value('salary_currency'),rows:(d.get_value('salary_rows')||[]).map(r=>({group:r.group,label:r.label,monthly:r.monthly??0})),notes:d.get_value('salary_notes')}:null;}
   function setSalary(d,value){const v=value||salaryDefaults();d.set_value('include_salary',value?1:0);d.set_value('salary_currency',v.currency);d.set_value('salary_notes',v.notes);d.fields_dict.salary_rows.df.data=JSON.parse(JSON.stringify(v.rows));d.fields_dict.salary_rows.refresh();salarySummary(d);}
@@ -94,6 +94,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
   }
   async function editTemplate(name) {
     const t=name?await api('get_template',{name}):{body:overview.sample,policies:overview.sample_policies,policies_heading:'Employment policies',accent_color:'#166b65',expiry_days:30,signatory:frappe.session.user,font_size:14,page_size:'A4',letter_heading:'Appointment letter'};
+    const defaults=await api('offer_options');
     const heads=(await frappe.call({method:'sr_hrms.services.letterheads.listing'})).message;
     const fields=[{fieldtype:'HTML',options:'<a href="/app/letterhead-studio">Manage letterheads</a>'},{fieldname:'custom_letter_head',fieldtype:'Select',label:'Letterhead',options:[{value:'',label:'Company default / existing branding'},...heads.items.filter(x=>x.company===heads.company&&!x.disabled).map(x=>({value:x.name,label:x.brand}))]},{fieldtype:'Section Break',label:'Company identity'},
       {fieldname:'title',fieldtype:'Data',label:'Template name',reqd:1},
@@ -115,6 +116,10 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       {fieldname:'policies_heading',fieldtype:'Data',label:'Policies page heading'},
       {fieldname:'policies',fieldtype:'Code',options:'Plain Text',label:'Policy wording (flows across pages)',description:'Use a heading and text for each policy, separated by a blank line. Leave empty for a single-section letter. Policies use one or two pages according to content; no blank policy page is forced. Longer content continues without clipping.'},
       ...salaryFields(t.salary_breakup,!name),
+      {fieldname:'offer_structure',fieldtype:'Select',label:'Default automatic salary structure',
+        description:'Leave blank for manual salary entry. Payroll rules are evaluated on the joining date.',
+        read_only:!defaults.can_configure,depends_on:'eval:doc.letter_kind!=="Letter of Intent"',
+        options:[{value:'',label:'Manual'},...defaults.structures.map(s=>({value:s.name,label:s.structure_name+' ('+s.currency+')'}))]},
       {fieldtype:'Section Break',label:'Approval & delivery'},
       {fieldname:'signatory',fieldtype:'Link',options:'User',label:'Authorized HR / Admin signatory',reqd:1},
       {fieldname:'signatory_title',fieldtype:'Data',label:'Signatory designation',reqd:1},
@@ -127,7 +132,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       {fieldname:'approved_wording',fieldtype:'Check',label:'I confirm this wording is approved for use'},
       {fieldtype:'HTML',options:'<small>Signing method: authenticated login, explicit consent and typed electronic acknowledgement. No external e-sign provider is used.</small>'}];
     fields.forEach(f=>{if(f.fieldname&&t[f.fieldname]!==undefined)f.default=t[f.fieldname];if(f.fieldname==='letter_kind')f.default=t.letter_kind||'Appointment Letter';});
-    const d=dialog(name?'Edit company template':'Create company template',fields,async v=>{v.salary_breakup=salaryValue(d);await api('save_template',{values:v,name,revision:t.revision});overview=await api('overview');if(current)await open(current.name);frappe.show_alert({message:'Template saved',indicator:'green'});});
+    const d=dialog(name?'Edit company template':'Create company template',fields,async v=>{v.salary_breakup=salaryValue(d);if(!defaults.can_configure)delete v.offer_structure;await api('save_template',{values:v,name,revision:t.revision});overview=await api('overview');if(current)await open(current.name);frappe.show_alert({message:'Template saved',indicator:'green'});});
     d.$wrapper.addClass('al-salary-template');salarySummary(d);d.$wrapper.on('input change click','.form-control,.grid-remove-rows,.grid-add-row',()=>setTimeout(()=>salarySummary(d),100));
     if(t.logo_data)d.$wrapper.find('.al-logo-status').text('A company logo is configured.');
     if(t.signatory_image)d.$wrapper.find('.al-signatory-status').text('Company signature artwork is configured.');
@@ -139,6 +144,8 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
   async function editor(letter) {
     if(!overview.templates.length){frappe.msgprint('Create a company template first.');return editTemplate();}
     const headOptions=(await frappe.call({method:'sr_hrms.services.letterheads.listing'})).message;
+    await frappe.require('/assets/sr_hrms/js/appointment_offer.js');
+    const choices=await api('offer_options');
     const masterOptions=await api('editor_options');
     function masterChoices(key,current){
       const choices=[...new Set([...(masterOptions[key]||[]),...(current?[current]:[])])];
@@ -159,7 +166,8 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       fields.push(field);
     });
     fields.push(...salaryFields(letter?.salary_breakup,!letter),{fieldname:'salary_preset',fieldtype:'Select',label:'Copy salary defaults from a company template',options:[{value:'',label:'Manual entry'},...overview.templates.map(t=>({value:t.name,label:t.title}))],description:'Copies salary rows only. Your letter wording and policies stay unchanged.'},{fieldname:'load_salary_preset',fieldtype:'Button',label:'Load salary defaults'});
-    const d=dialog(letter?'Edit draft':'Create employment letter',fields,async v=>{v.salary_breakup=salaryValue(d);const saved=await api('save_draft',{employee:v.employee,template:v.template,values:v,name:letter?.name,revision:letter?.revision});await open(saved.name);},'Save & preview');
+    fields.splice(fields.findIndex(f=>f.fieldname==='include_salary'),0,{fieldtype:'HTML',fieldname:'offer_panel'});
+    const d=dialog(letter?'Edit draft':'Create employment letter',fields,async v=>{Object.assign(v,offer.payload());v.salary_breakup=salaryValue(d);const saved=await api('save_draft',{employee:v.employee,template:v.template,values:v,name:letter?.name,revision:letter?.revision});await open(saved.name);},'Save & preview');
     salarySummary(d);
     d.fields_dict.load_salary_preset.$input.on('click',async()=>{const name=d.get_value('salary_preset');if(!name)return;const t=await api('get_template',{name});if(!t.salary_breakup){frappe.msgprint('This template has no salary defaults. Add them in Templates & settings.');return;}frappe.confirm('Replace the current salary rows with this template?',()=>{setSalary(d,t.salary_breakup);refreshPreview();});});
     d.$wrapper.addClass('al-editor-dialog');
@@ -168,6 +176,8 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     async function refreshPreview(){const n=++previewSequence;const v={};fields.filter(f=>f.fieldname).forEach(f=>v[f.fieldname]=d.get_value(f.fieldname));v.salary_breakup=salaryValue(d);salarySummary(d);if(!v.employee||!v.template){pane.find('iframe')[0].srcdoc='';pane.find('.al-preview-state').text('Select an employee and template to preview.');return;}pane.find('.al-preview-state').text('Updating preview…');try{const p=await api('preview_draft',{employee:v.employee,template:v.template,values:v});if(n!==previewSequence)return;pane.find('iframe')[0].srcdoc=p.html;pane.find('.al-preview-state').text(p.missing.length?'Missing: '+p.missing.join(', '):'All placeholders complete · Unsaved draft');}catch(e){if(n===previewSequence){pane.find('iframe')[0].srcdoc='';pane.find('.al-preview-state').text('Preview unavailable. Check the selected employee and template.');}}}
     d.$wrapper.on('input change','input,select,textarea',()=>{clearTimeout(previewTimer);previewTimer=setTimeout(refreshPreview,450);});
     d.$wrapper.on('hidden.bs.modal',()=>{clearTimeout(previewTimer);previewSequence++;});
+    const offer=window.appointmentOffer(d,letter,choices.structures,api,setSalary,refreshPreview);
+    d.fields_dict.joining_date.df.onchange=offer.invalidate;
     let templateSequence=0, salaryInitialized=!!letter;
     async function showTemplateFields(){
       const selected=d.get_value('template'),n=++templateSequence;if(!selected)return;
@@ -175,13 +185,14 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       if(!salaryInitialized){setSalary(d,t.salary_breakup||(t.letter_kind==='Letter of Intent'?null:salaryDefaults()));salaryInitialized=true;}
       const wording=(t.body||'')+'\n'+(t.policies||'');
       const used=new Set([...wording.matchAll(/{{\s*(\w+)\s*}}/g)].map(m=>m[1]));used.add('issue_date');
+      if(offer.template(t))used.add('joining_date');
       overview.tokens.forEach(k=>{if(d.fields_dict[k])d.set_df_property(k,'hidden',!used.has(k));});
       refreshPreview();
     }
     d.fields_dict.template.df.onchange=showTemplateFields;showTemplateFields();
     if(letter)refreshPreview();
     let pending=0;
-    d.fields_dict.employee.df.onchange=async()=>{const id=d.get_value('employee'),n=++pending;if(!id){refreshPreview();return;}const v=await api('employee_defaults',{employee:id});if(n===pending&&id===d.get_value('employee')){for(const [k,val] of Object.entries(v)){if(n!==pending||id!==d.get_value('employee'))return;if(d.fields_dict[k]){if(Object.prototype.hasOwnProperty.call(masterOptions,k))d.set_df_property(k,'options',masterChoices(k,val));await d.set_value(k,val);}}refreshPreview();}};
+    d.fields_dict.employee.df.onchange=async()=>{offer.invalidate();const id=d.get_value('employee'),n=++pending;if(!id){refreshPreview();return;}const v=await api('employee_defaults',{employee:id});if(n===pending&&id===d.get_value('employee')){for(const [k,val] of Object.entries(v)){if(n!==pending||id!==d.get_value('employee'))return;if(d.fields_dict[k]){if(Object.prototype.hasOwnProperty.call(masterOptions,k))d.set_df_property(k,'options',masterChoices(k,val));await d.set_value(k,val);}}refreshPreview();}};
     const searchInput=d.$wrapper.find('.al-employee-search'), results=d.$wrapper.find('.al-employee-results');
     let searchSequence=0, searchTimer;
     const employeeSeparator = frappe.boot?.sitename === 'eternityerp.m.frappe.cloud' ? ' \u2014 ' : ' ? ';
@@ -225,7 +236,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       <aside><section class="al-panel al-summary"><span class="al-eyebrow">NEXT STEP</span><h2>${esc(c.expired?'Invitation expired':({'Draft':'Review the details','Pending Approval':'Authorized signatory review','Awaiting Employee':'Employee acknowledgement','Completed':'Signed and complete','Cancelled':'Letter cancelled','Declined':'Employee declined'}[c.status]))}</h2>
       ${(c.wording_warnings||[]).map(w=>`<div class="al-warning">${esc(w)}</div>`).join('')}${c.missing.length?`<div class="al-warning">Complete: ${c.missing.map(esc).join(', ')}</div>`:''}${c.template_approval_state==='unapproved'?`<div class="al-warning">This template is not approved. ${btn('Review template','review-template')}</div>`:c.template_approval_state==='changed'?'<div class="al-warning">Template details changed. Edit and save this draft, then review the updated preview.</div>':''}
       <dl><dt>Template</dt><dd>${esc(c.template_snapshot.title)}</dd><dt>Authorized signatory</dt><dd>${esc(c.template_snapshot.signatory)}<small>${esc(c.template_snapshot.signatory_title)}</small></dd><dt>Employee login</dt><dd>${esc(c.recipient||c.recipient_preview||'No linked employee login')}</dd>${c.expires?`<dt>Respond by</dt><dd>${esc(c.expires)} ${esc(c.deadline_timezone||'')}</dd>`:''}</dl>${c.email_status?`<p class="al-muted">Email delivery: ${esc(c.email_status)}</p>`:''}<div class="al-flow-actions">${actions}</div><dl><dt>Company acknowledgement</dt><dd>${c.company_signature?esc(c.company_signature.name)+' / '+esc(c.company_signature.at):'Awaiting authorized signatory'}</dd><dt>Employee acknowledgement</dt><dd>${c.employee_signature?esc(c.employee_signature.name)+' / '+esc(c.employee_signature.at):'Not acknowledged'}</dd></dl><p class="al-muted">Signing uses a logged-in account, consent and a typed acknowledgement.</p></section>
-      <section class="al-panel al-summary"><h2>Activity</h2><ol class="al-history">${[...c.history].reverse().map(h=>`<li><b>${esc(h.action)}</b><small>${esc(h.actor)}<br>${esc(h.at)}</small></li>`).join('')}</ol>${['return_reason','decline_reason','cancel_reason'].filter(k=>c[k]).map(k=>`<p><b>${esc(frappe.model.unscrub(k))}</b><br>${esc(c[k])}</p>`).join('')}</section></aside></div>`);
+      <section class="al-panel al-summary"><h2>Activity</h2><ol class="al-history">${[...c.history].reverse().map(h=>`<li><b>${esc(h.action)}</b>${h.reason?'<div>'+esc(h.reason)+'</div>':''}<small>${esc(h.actor)}<br>${esc(h.at)}</small></li>`).join('')}</ol>${['return_reason','decline_reason','cancel_reason'].filter(k=>c[k]).map(k=>`<p><b>${esc(frappe.model.unscrub(k))}</b><br>${esc(c[k])}</p>`).join('')}</section></aside></div>`);
     root.find('iframe')[0].srcdoc=markup;
     root.find('.al-preview').append(`<div class="al-pdf" hidden><div class="al-toolbar">${btn('Previous page','pdf-prev')}<span class="al-page-count" aria-live="polite"></span>${btn('Next page','pdf-next')}<label>Zoom <select class="al-pdf-zoom" aria-label="PDF zoom"><option value="0.75">75%</option><option value="1" selected>Fit width</option><option value="1.25">125%</option><option value="1.5">150%</option></select></label></div><div class="al-pdf-canvas"><canvas role="img" aria-label="Rendered appointment letter PDF page"></canvas></div></div>`);
     root.data('markup',markup);watchDeadline();

@@ -165,6 +165,11 @@ def view(doc):
             d['email_status'] = frappe.db.get_value('Email Queue',d['email_queue'],'status') or 'Queued'
     else:
         d.pop('email_queue',None)
+        d.pop('offer', None)
+        d['template_snapshot'].pop('offer_structure', None)
+        for entry in d.get('history', []):
+            if entry.get('action') == 'Manual salary override':
+                entry.pop('reason', None)
     d['deadline_remaining_seconds'] = max(0, (get_datetime(d['expires_at']) - get_datetime(now())).total_seconds()) if d.get('expires_at') else None
     d['wording_warnings'] = deadline_wording_warnings(d['template_snapshot']) if doc.status in ('Draft','Pending Approval') else []
     return dict(name=doc.name, employee=doc.employee, status=doc.status, revision=doc.revision,
@@ -211,8 +216,8 @@ def get_template(name):
     result = {k:doc.get(k) for k in ('name','title','body','company_address','signatory','signatory_title','signatory_image','signatory_display_name','accent_color','expiry_days','email_notifications','approved_wording','revision','logo_data','letter_heading','footer_text','font_size','page_size','hide_employee_code','heading_alignment','policies','policies_heading','layout_version','letter_kind','custom_letter_head')}
     from sr_hrms.services import letterheads
     result['letterhead_snapshot']=letterheads.snapshot(doc.get('custom_letter_head') or letterheads.default_name())
-    from sr_hrms.services.appointment_salary import normalize
-    result['salary_breakup'] = normalize(doc.get('salary_breakup'))
+    from sr_hrms.services.appointment_offer import template_salary
+    result['offer_structure'], result['salary_breakup'] = template_salary(doc)
     return result
 
 
@@ -235,8 +240,8 @@ def save_template(values, name=None, revision=None):
     doc.policies = clean(v.get('policies'), 'Policies', False, 30000)
     doc.policies_heading = clean(v.get('policies_heading') or 'Employment policies', 'Policies heading', limit=150)
     doc.layout_version = 3
-    from sr_hrms.services.appointment_salary import normalize
-    doc.salary_breakup = json.dumps(normalize(v.get('salary_breakup', doc.get('salary_breakup'))))
+    from sr_hrms.services.appointment_offer import save_defaults
+    doc.salary_breakup = save_defaults(doc, v)
     wording = doc.body + '\n' + doc.policies
     unknown = set(re.findall(r'{{\s*(.*?)\s*}}', wording)) - set(TOKENS)
     if unknown or re.search(r'{[%#]',wording):
@@ -403,6 +408,8 @@ def save_draft(employee, template, values, name=None, revision=None):
     branding=letterheads.snapshot(v.get('letter_head')) if v.get('letter_head') else t.get('letterhead_snapshot')
     from sr_hrms.services.appointment_salary import resolve
     d = dict(values=vals, template_snapshot=t, letterhead_snapshot=branding, body=body, policies=policies, salary_breakup=resolve(v,t), missing=missing, history=old.get('history',[]))
+    from sr_hrms.services.appointment_offer import attach
+    attach(doc, d, v, old)
     from sr_hrms.services.appointment_employee import snapshot
     d['employee_profile_baseline'] = snapshot(frappe.get_doc('Employee', employee))
     if not name:
@@ -513,6 +520,9 @@ def act(name, revision, action, signature=None, consent=0, reason=None):
     label = (t.get('letter_kind') or 'Appointment Letter').lower()
     if action != 'acknowledge' and action != 'decline':
         require_hr()
+    if action in ('submit', 'approve') and d.get('offer'):
+        from sr_hrms.services.appointment_offer import checked
+        checked(doc.employee, d['values']['joining_date'], d['offer'], d['salary_breakup'])
     if action == 'submit' and doc.status == 'Draft':
         validate_ctc(d['values'])
         from sr_hrms.services.appointment_salary import validate_letter
@@ -830,3 +840,24 @@ def pdf(name, without_letterhead=0):
     frappe.local.response.filename = 'Appointment-'+doc.name+'.pdf'
     frappe.local.response.filecontent = pdf_bytes(doc,bool(cint(without_letterhead)))
     frappe.local.response.type = 'pdf'
+
+
+@frappe.whitelist()
+def offer_options():
+    require_hr()
+    from sr_hrms.services.appointment_offer import structures
+    return dict(structures=structures(), can_configure=is_admin())
+
+
+@frappe.whitelist(methods=['POST'])
+def offer_assignment(employee, day):
+    require_hr()
+    from sr_hrms.services.appointment_offer import assignment
+    return assignment(employee, day)
+
+
+@frappe.whitelist(methods=['POST'])
+def calculate_offer(employee, day, options):
+    require_hr()
+    from sr_hrms.services.appointment_offer import calculate
+    return calculate(employee, day, frappe.parse_json(options))

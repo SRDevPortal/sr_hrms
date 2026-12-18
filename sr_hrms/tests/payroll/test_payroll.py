@@ -245,6 +245,10 @@ class TestPayroll(FrappeTestCase):
                 "doctype": "Salary Structure Assignment",
                 "employee": employee.name,
                 "salary_structure": self.structure.name,
+                # This legacy fixture uses a formula PF row, without paired approved rules.
+                # Opt out of the newer cost recovery defaults for this scenario only.
+                "pf_cost_mode": "Use existing setup",
+                "esi_cost_mode": "Use existing setup",
                 "base_salary": 100000,
                 "from_date": from_date,
             }

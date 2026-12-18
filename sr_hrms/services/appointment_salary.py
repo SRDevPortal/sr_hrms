@@ -44,6 +44,10 @@ def normalize(value, strict=False):
         totals[group] += amount
         rows.append(dict(label=label, group=group, monthly=format(amount, '.2f'), annual=format(amount * 12, '.2f')))
     gross, deductions, employer = (totals[group] for group in GROUPS)
+    split = value.get('ctc_split') in (1, '1')
+    if split:
+        # In a CTC split the components already include the employer's contribution.
+        gross -= employer
     if deductions > gross:
         frappe.throw('Employee deductions cannot exceed gross earnings.')
     if strict and gross <= 0:
@@ -52,7 +56,7 @@ def normalize(value, strict=False):
     if len(notes) > 1500:
         frappe.throw('Keep salary notes within 1,500 characters.')
     amounts = dict(gross=gross, deductions=deductions, employer=employer, net=gross-deductions, ctc=gross+employer)
-    return dict(currency=currency, rows=rows, notes=notes,
+    return dict(currency=currency, rows=rows, notes=notes, **({"ctc_split": 1} if split else {}),
                 totals={key: dict(monthly=format(amount, '.2f'), annual=format(amount*12, '.2f')) for key, amount in amounts.items()})
 
 
@@ -89,11 +93,14 @@ def markup(salary, employee_name):
         rows = [row for row in salary['rows'] if row['group'] == group]
         if not rows:
             continue
-        parts.append('<tr class="salary-group"><th colspan="3">' + escape(group) + '</th></tr>')
+        title = 'CTC allocation' if salary.get('ctc_split') and group == 'Earnings' else group
+        parts.append('<tr class="salary-group"><th colspan="3">' + escape(title) + '</th></tr>')
         for row in rows:
             parts.append('<tr><td>' + escape(row['label']) + '</td><td>' + amount(row['monthly']) + '</td><td>' + amount(row['annual']) + '</td></tr>')
     parts.append('</tbody></table><table class="salary-table salary-totals"><tbody>')
     for key, label in [('gross', 'Gross earnings'), ('deductions', 'Employee deductions'), ('net', 'Indicative net pay'), ('employer', 'Employer contributions'), ('ctc', 'Cost to company (CTC)')]:
+        if key == 'gross' and salary.get('ctc_split'):
+            label = 'Gross after employer contributions'
         total = salary['totals'][key]
         parts.append('<tr><th>' + label + '</th><td>' + amount(total['monthly']) + '</td><td>' + amount(total['annual']) + '</td></tr>')
     parts.append('</tbody></table><p class="salary-note">Indicative net pay reflects only the deductions listed above. Actual payroll may vary with attendance, tax and applicable adjustments. Employer contributions are included in CTC, not deducted again from gross earnings.</p>')

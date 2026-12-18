@@ -12,15 +12,19 @@ In Attendance History, select the relevant dates and enter the 12-character batc
 
 An admin can select an active salary structure under Appointment Letters → Templates & settings → Default automatic salary structure. Existing templates stay manual until enabled. Use an approved appointment template. Automatic calculation requires HR and payroll management access.
 
-1. Select the employee and joining date. Check assignment if an existing salary record may apply.
+For a structure based on full CTC, enable **Split CTC before calculating PF and ESIC** on the template. With the option off, the structure divides the gross remaining after employer contributions.
+
+1. Select the employee and joining date. Choose **Enter manually** for free entry with an optional breakup page, or **Use salary structure** for calculation. Check assignment if an existing salary record may apply.
 2. Enter the agreed monthly or annual CTC. Confirm PF and ESIC coverage. Check eligibility conditions and the separate employee and employer amounts.
 3. Calculate and review, then choose Use these amounts. Confirm replacement to update the draft, including the salary wording. The estimate excludes TDS. Review the PDF before approval.
-4. To edit calculated rows, select Manual, confirm and record the reason. Manual letters remain subject to HR review. The automatic PF check applies only to calculated annexures.
+4. To edit calculated rows, select **Enter manually**, confirm and record the reason. Manual letters remain subject to HR review. The automatic PF check applies only to calculated annexures.
 5. Recalculate if the effective rules, salary inputs, employee, date or assignment change. Issued documents retain their stored terms.
 
 For the Bharat fixture, configure both approved PF rules at 12% of Basic plus Other Allowance with a maximum monthly contribution of INR 3,000 each. An INR automatic offer checks each payroll cap independently. The site setting `hro_offer_pf_limit_per_share` defaults to 3000 and can only reduce this ceiling. A conflicting payroll calculation blocks automatic acceptance. Payroll assignments and live rules are never edited by the letter workflow.
 
-Use 50% Basic, 25% HRA and the remaining gross for Other Allowance to balance fractional paise. Separate percentage calculations can introduce one-paise differences. An unreconciled CTC requires review. The ESIC condition comes from the effective company payroll rules. The local boundary fixture uses monthly CTC below INR 28,000 and eligible wages up to INR 21,000. Verify the company's actual eligibility and coverage continuation rules before enabling the template.
+With the split option enabled, enter INR 27,000 monthly or INR 324,000 annually. Expect Basic 13,500, HRA 6,750 and Other 6,750. Each PF share is 2,430 on 20,250. With zero ESIC, gross after employer PF is 24,570 and indicative take-home is 22,140. Choose **Save & preview**, reopen the draft and compare the PDF against these figures.
+
+Use 50% Basic, 25% HRA and the remaining allocation for Other Allowance to balance fractional paise. Separate percentage calculations can introduce one-paise differences. An unreconciled CTC requires review. The ESIC condition comes from the effective company payroll rules. The local boundary fixture uses monthly CTC below INR 28,000 and eligible wages up to INR 21,000. Verify the company's actual eligibility and coverage continuation rules before enabling the template.
 
 ## Repeating the tests
 

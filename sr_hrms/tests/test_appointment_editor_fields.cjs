@@ -44,5 +44,5 @@ const eternity = labelFor({boot: {sitename: 'eternityerp.m.frappe.cloud'}});
 assert.equal(eternity(person), 'Test Employee — employee@example.test');
 assert.equal(eternity({...person, email: null}), 'Test Employee — No email configured');
 for (const sitename of ['other.m.frappe.cloud', undefined]) {
-  assert.equal(labelFor({boot: {sitename}})(person), 'Test Employee ? employee@example.test');
+  assert.equal(labelFor({boot: {sitename}})(person), 'Test Employee — employee@example.test');
 }

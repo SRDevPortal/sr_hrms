@@ -214,6 +214,21 @@ class V2Integration(unittest.TestCase):
     def quote(self, **changes):
         return a.calculate_offer(self.employee, self.day, dict(self.options, **changes))
 
+    def test_ctc_split_and_cap(self):
+        salary = self.quote(amount=27000, ctc_split=1)["salary"]
+        self.assertEqual(salary, self.quote(amount=324000, basis="Annual", ctc_split=1)["salary"])
+        self.assertEqual(
+            [row["monthly"] for row in salary["rows"]],
+            ["13500.00", "6750.00", "6750.00", "2430.00", "0.00", "2430.00", "0.00"],
+        )
+        for key, expected in dict(gross="24570.00", net="22140.00", ctc="27000.00",
+                                  employer="2430.00", deductions="2430.00").items():
+            self.assertEqual(salary["totals"][key]["monthly"], expected)
+        for amount, net in [(21000, "16380.00"), (28000, "22960.00"), (60000, "54000.00")]:
+            totals = self.quote(amount=amount, ctc_split=1)["salary"]["totals"]
+            self.assertEqual(totals["net"]["monthly"], net)
+        self.assertNotEqual(salary, self.quote(amount=27000)["salary"])
+
     def test_fixed_ctc_and_cap(self):
         self.assertIsNone(a.offer_assignment(self.employee, self.day))
         salary = self.quote()["salary"]
@@ -297,7 +312,9 @@ class V2Integration(unittest.TestCase):
         from sr_hrms.tests.shared.factories import create_company_masters, create_employee
 
         company = self.fixture.company
-        second = create_employee(company, create_company_masters(company))
+        second = create_employee(
+            company, create_company_masters(company), login_email=f"v2-{frappe.generate_hash(length=10)}@example.com"
+        )
         frappe.get_doc(
             dict(
                 doctype="Work Schedule Assignment",

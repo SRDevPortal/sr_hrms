@@ -216,7 +216,9 @@ def get_template(name):
     result = {k:doc.get(k) for k in ('name','title','body','company_address','signatory','signatory_title','signatory_image','signatory_display_name','accent_color','expiry_days','email_notifications','approved_wording','revision','logo_data','letter_heading','footer_text','font_size','page_size','hide_employee_code','heading_alignment','policies','policies_heading','layout_version','letter_kind','custom_letter_head')}
     from sr_hrms.services import letterheads
     result['letterhead_snapshot']=letterheads.snapshot(doc.get('custom_letter_head') or letterheads.default_name())
-    from sr_hrms.services.appointment_offer import template_salary
+    from sr_hrms.services.appointment_offer import template_salary, split_default
+    if split_default(doc):
+        result['offer_ctc_split'] = 1
     result['offer_structure'], result['salary_breakup'] = template_salary(doc)
     return result
 

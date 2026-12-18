@@ -40,11 +40,19 @@ def template_salary(doc):
     return raw.get("offer_structure"), appointment_salary.normalize(raw if "rows" in raw else None)
 
 
+def split_default(doc):
+    raw = frappe.parse_json(doc.get("salary_breakup") or "null") or {}
+    return bool(isinstance(raw, dict) and raw.get("offer_ctc_split"))
+
+
 def save_defaults(doc, values):
     previous, existing = template_salary(doc)
     structure = values.get("offer_structure", previous) or None
     if doc.letter_kind != "Appointment Letter":
         structure = None
+    split = bool(structure and values.get("offer_ctc_split", split_default(doc)) in (1,"1"))
+    if split != split_default(doc):
+        require_admin()
     if structure != previous:
         require_admin()
         if structure and structure not in {r.name for r in structures()}:
@@ -52,6 +60,8 @@ def save_defaults(doc, values):
     salary = appointment_salary.normalize(values.get("salary_breakup", existing))
     if structure:
         salary = dict(salary or {}, offer_structure=structure)
+    if split:
+        salary["offer_ctc_split"] = 1
     return json.dumps(salary)
 
 
@@ -143,7 +153,13 @@ def calculate(employee, day, options):
         frappe.throw("Choose an active salary structure for this company.")
     if options.get("pf") not in ("Company rule", "Not applicable") or options.get("esi") not in ("Yes", "No"):
         frappe.throw("Confirm PF and ESIC eligibility before calculating.")
-    if current and (
+    split = options.get("ctc_split") in (1,"1")
+    if split and current:
+        for applicable, mode in ((options["pf"]=="Company rule", current.pf_cost_mode),
+                                 (options["esi"]=="Yes", current.esi_cost_mode)):
+            if applicable and mode != "Both shares from salary":
+                frappe.throw("The assignment uses a different contribution basis. Review salary setup.")
+    if current and not split and (
         current.pf_cost_mode == "Both shares from salary"
         or current.esi_cost_mode == "Both shares from salary"
     ):
@@ -152,6 +168,8 @@ def calculate(employee, day, options):
         assigned = frappe.get_doc("Salary Structure Assignment", current.name)
         if (
             assigned.get("rule_overrides")
+            or (split and current.pf_cost_mode == "Both shares from salary"
+                and assigned.get("pf_share_method") != "Approved company rules")
             or current.pf_override_method not in (None, "", "Company Rule", "Not Applicable")
             or (
                 current.pf_cost_mode == "Employer share paid extra"
@@ -167,21 +185,35 @@ def calculate(employee, day, options):
         pf=options["pf"],
         esi=options["esi"],
     )
+    basis = dict(salary_basis="Annual CTC", annual_ctc=float(annual))
+    if split:
+        inputs["ctc_split"] = 1
+        basis = dict(salary_basis="Monthly Gross", monthly_gross=float(annual / 12),
+                     pf_share_method="Approved company rules",
+                     pf_cost_mode="Both shares from salary" if inputs["pf"]=="Company rule" else "Use existing setup",
+                     esi_cost_mode="Both shares from salary" if inputs["esi"]=="Yes" else "Use existing setup")
     result = salary_preview.assignment_breakdown(
         dict(
             employee=employee,
             salary_structure=structure,
             from_date=str(getdate(day)),
-            salary_basis="Annual CTC",
-            annual_ctc=float(annual),
+            **basis,
             pf_override_method="Company Rule" if inputs["pf"] == "Company rule" else "Not Applicable",
             manage_payroll_profile=1,
             payroll_esi_applicable=int(inputs["esi"] == "Yes"),
             payroll_tds_applicable=0,
         )
     )
-    if result["totals"]["recovery"] or result["totals"]["additions"] or result["warnings"]:
+    if (not split and result["totals"]["recovery"]) or result["totals"]["additions"] or result["warnings"]:
         frappe.throw("Review payroll cost sharing and structure warnings before using automatic CTC.")
+    # Keep each employer share once. Payroll also exposes it as a recovery row.
+    expected = {key: Decimal(str(amount)).quantize(Decimal("0.01")) for key, amount in result["totals"].items()}
+    if split:
+        if expected["recovery"] != expected["employer"]:
+            frappe.throw("Employer shares do not match the CTC allocation. Review the payroll rules.")
+        expected["gross"] -= expected["recovery"]
+        expected["deductions"] -= expected["recovery"]
+        result["lines"] = [line for line in result["lines"] if not line.get("is_recovery")]
     rows, rules, deferred, codes = [], {}, [], []
     for line in result["lines"]:
         if line["category"] not in GROUPS:
@@ -215,12 +247,12 @@ def calculate(employee, day, options):
     if deferred:
         notes += " Excludes tax calculated during payroll (" + ", ".join(deferred) + ")."
     salary = appointment_salary.normalize(
-        dict(currency=result["currency"], rows=rows, notes=notes), strict=True
+        dict(currency=result["currency"], rows=rows, notes=notes,ctc_split=split), strict=True
     )
     totals = salary["totals"]
     if Decimal(totals["ctc"]["annual"]) != annual or any(
         # The payroll engine adds employer shares as floats. Compare in paise.
-        Decimal(totals[key]["monthly"]) != Decimal(str(result["totals"][key])).quantize(Decimal("0.01"))
+        Decimal(totals[key]["monthly"]) != expected[key]
         for key in ("gross", "net", "ctc", "deductions", "employer")
     ):
         frappe.throw("The salary table and payroll totals do not reconcile. Review the structure or CTC.")
@@ -258,6 +290,8 @@ def attach(doc, details, values, old):
             frappe.throw("Choose an appointment letter template.")
         if not all(details["values"].get(k) for k in ("joining_date", "annual_ctc", "monthly_ctc")):
             frappe.throw("Confirm joining date and both CTC amounts before saving.")
+        if bool(details["template_snapshot"].get("offer_ctc_split")) != bool(offer.get("inputs", {}).get("ctc_split")):
+            frappe.throw("Calculation basis has changed. Recalculate the offer.")
         details["offer"] = checked(
             doc.employee, details["values"]["joining_date"], offer, details["salary_breakup"]
         )

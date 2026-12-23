@@ -21,6 +21,12 @@
       "in_list_view": 1
     },
     {
+      "fieldname": "payroll_checks",
+      "label": "Require payroll readiness checks",
+      "fieldtype": "Check",
+      "description": "Block payroll for unresolved setup, bank transfer, attendance and employment errors. Reconcile slips before submission and payment. Review warnings remain advisory."
+    },
+    {
       "fieldname": "assignment_import",
       "label": "Allow exact salary assignment import in appointment letters",
       "fieldtype": "Check",
@@ -66,6 +72,7 @@
   "field_order": [
     "company",
     "enabled",
+    "payroll_checks",
     "assignment_import",
     "routing",
     "routes",

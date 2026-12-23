@@ -1,0 +1,74 @@
+// Synthetic December 2026 fixture on the isolated payroll-demo site. Never target a client site.
+const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:assert/strict');
+(async()=>{
+ if (!process.env.PAYROLL_UAT_PASSWORD) throw Error('Provide the local demo password.');
+ const browser=await chromium.launch({executablePath:process.env.PAYROLL_UAT_CHROMIUM || undefined,args:['--disable-gpu']});
+ const page=await browser.newPage({locale:'en-US',viewport:{width:1420,height:985}});
+ const url='http://127.0.0.1:18443';
+ const dir=process.env.PAYROLL_UAT_DIR || '.';
+ try{
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ page.on('response',r=>{if(r.status()>=400&&!r.url().includes('socket.io'))errors.push(r.url().split('?')[0])});
+ assert((await page.request.post(url+'/api/method/login',{form:{usr:'Administrator',pwd:process.env.PAYROLL_UAT_PASSWORD}})).ok());
+ await page.goto(url+'/app/payroll-readiness',{waitUntil:'domcontentloaded'});
+ page.setDefaultTimeout(15000);
+ await page.waitForSelector('.pr-count:visible');
+
+ const $=s=>page.locator(s);
+ const shot=async name=>{await page.evaluate(()=>{document.activeElement.blur();window.scrollTo(0,0)});await page.waitForTimeout(320);await page.screenshot({path:dir+'/'+name+'.png',fullPage:true})};
+ const expectText=async(s,t)=>assert((await $(s).innerText()).includes(t),t);
+ await expectText('.pr-caption','Month open');
+ await expectText('.pr-table','working day');
+ console.log('PASS open month, working day gaps');
+ await $('[type=month]').fill('2026-11');
+ await page.waitForSelector('.pr-caption:text("Completed month")');
+ await expectText('.pr-feedback','closed attendance');
+ await expectText('.pr-table','Suspended');
+ assert.equal(await $('tbody tr:visible').count(),5);
+ assert.equal(await $('.pr-card[data-k=Blocked] strong').innerText(),'3');
+ await shot('desktop');
+ const bounds=await $('.pr-refresh').boundingBox();
+ assert(await page.evaluate(({x,y})=>document.elementFromPoint(x+5,y+5).classList.contains('pr-refresh'),bounds));
+ console.log('PASS month switch, employee counts, hold, header');
+ await $('.pr-card[data-k=Blocked]').click();
+ assert.equal(await $('.pr-table tbody tr').count(),3);
+ await $('.pr-search').fill('Tara');
+ assert.equal(await $('.pr-table tbody tr').count(),1);
+ await $('.pr-table .pr-link').first().click();
+ await page.waitForSelector('.modal.show');
+ await expectText('.modal.show','IFSC');
+ await expectText('.modal.show','Missing bank account');
+ await shot('bank-check');
+ await page.keyboard.press('Escape');
+ await page.waitForSelector('.modal.show',{state:'hidden'});
+ console.log('PASS blocker filter, search, bank check detail');
+ await $('.pr-search').fill('unmatched-query');
+ assert(await $('.pr-download').isDisabled());
+ await $('.pr-search').fill('');
+ await $('.pr-card[data-k=""]').click();
+ await page.getByRole('button',{name:'Reconciliation',exact:true}).click();
+ await expectText('.pr-table','Comparable total \u00b7 3');
+ await shot('reconciliation');
+ await $('.pr-filter').selectOption('Matched');
+ const download=page.waitForEvent('download');
+ await $('.pr-download').click();
+ const csv=fs.readFileSync(await (await download).path(),'utf8');
+ assert(csv.includes('Difference Net pay'));
+ assert.equal(csv.trim().split('\n').length,4);
+ assert(!csv.includes('Kabir'));
+ assert(!csv.includes('XXXXXXXX'));
+ console.log('PASS empty search, 3 matched slips, filtered CSV, no stored identifiers');
+ await page.setViewportSize({width:390,height:844});
+ await page.getByRole('button',{name:'Checks',exact:true}).click();
+ await $('.pr-card[data-k=""]').click();
+ await shot('mobile');
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await $('.pr-refresh').click();
+ await page.waitForSelector('.pr-count:visible');
+ await expectText('.pr-count','5 of 5');
+ assert.deepEqual(errors,[]);
+ console.log('PASS mobile layout, refresh');
+ }catch(e){console.log(e.message.slice(0,380),(await page.locator('body').innerText()).slice(-450));process.exitCode=1}
+ finally{await browser.close()}
+})();

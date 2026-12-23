@@ -113,6 +113,8 @@ def review(company, month, employees, payroll_entry=None):
     period = _collect(lambda: _period(company, start, end, pending_names, conflicts), issues) if pending_names else None
     remaining = sorted(names - {name for conflict in conflicts for name in conflict['employees']}) if conflicts else []
     entry = _entry(company, start, end, period)
+    from sr_hrms.services.payroll_readiness import blockers
+    issues.extend(blockers(entry, names))
     _collect(lambda: validate_monthly_payroll_dates(entry), issues)
     if end > getdate(today()):
         issues.append('This month has not ended. Attendance cannot be finalised yet.')

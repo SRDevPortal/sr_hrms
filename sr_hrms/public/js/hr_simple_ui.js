@@ -44,6 +44,7 @@
     payroll: ["Monthly salary", "Set up salary and deductions first. Review attendance before calculating monthly payslips.", [
       ["1. Set employee salary", "Set salary, payment method, deductions and start date", "salary-structure-assignment"],
       ["2. Add monthly adjustments", "Record approved extra earnings or deductions", "additional-salary"],
+      ["Payroll readiness", "Check attendance, bank details and salary differences", "payroll-readiness"],
       ["3. Run monthly payroll", "Calculate, generate and review salary slips", "payroll-entry"],
       ["View salary slips", "Review earnings, deductions and take-home pay", "salary-slip"],
       ["Final settlement", "Complete employee clearance and exit settlement", "employee-separation"],

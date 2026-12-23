@@ -210,6 +210,7 @@ function open_payroll_guide(frm) {
 frappe.ui.form.on('Payroll Entry', {
     refresh(frm) {
         const allowed=frappe.session.user==='Administrator'||['HR HRO','HR Manager HRO','Admin HRO','Accounts Manager HRO'].some(r=>frappe.user.has_role(r));
+        if (allowed) frm.add_custom_button(__('Payroll readiness'), () => frappe.set_route('payroll-readiness'));
         if(allowed && (frm.is_new()||['Draft','Calculated','Generated'].includes(frm.doc.status))) {
             frm.add_custom_button(__('Run payroll guide'),()=>open_payroll_guide(frm));
             if(frm.is_new()&&!frm.__guide_opened){frm.__guide_opened=true;setTimeout(()=>open_payroll_guide(frm),300);}

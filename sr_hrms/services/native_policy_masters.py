@@ -56,7 +56,7 @@ class NativeSalaryComponent(ScopedLabel, SalaryComponentRules, SalaryComponent):
                 self.name = frappe.generate_hash(length=10)
 
     def before_validate(self):
-        if self.component_type in {'Earning', 'Deduction'}:
+        if self.get('component_type') in {'Earning', 'Deduction'}:
             # Older clients used this key for classification; installed India
             # payroll uses component_type for statutory subcategories instead.
             self.type, self.component_type = self.component_type, None

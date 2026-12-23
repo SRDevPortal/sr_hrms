@@ -71,6 +71,37 @@ frappe.ui.form.on("Employee", {
         },__('Actions'));
       }
     }
+    if (frappe.boot.hrms_change_linked_access && !frappe.boot.employee_owned_hrms_access
+        && frappe.boot.hro_user_type === 'Admin HRO'
+        && !frm.is_new() && frm.doc.user_id && frm.doc.user_id !== frappe.session.user) {
+      frm.add_custom_button(__('Change HRMS Access'), async () => {
+        if (frm.is_dirty()) return frappe.msgprint(__('Save employee changes first.'));
+        const args = {employee: frm.doc.name, modified: frm.doc.modified};
+        const {message: current} = await frappe.call({
+          method: 'sr_hrms.services.employee_access.linked_access', args,
+        });
+        if (frm.doc.name !== args.employee || frm.doc.modified !== args.modified) return;
+        const dialog = new frappe.ui.Dialog({
+          title: __('Change HRMS Access'),
+          fields: [
+            {fieldname: 'login', fieldtype: 'Data', label: __('Linked login'), read_only: 1, default: current.login},
+            {fieldname: 'role', fieldtype: 'Select', label: __('HRMS Access'), reqd: 1,
+              options: ['', 'Employee HRO', 'HR HRO', 'Admin HRO'], default: current.role},
+          ],
+          primary_action_label: __('Apply Access'),
+          primary_action: async ({role}) => {
+            dialog.disable_primary_action();
+            try {
+              await frappe.call({method: 'sr_hrms.services.employee_access.change_linked_access',
+                type: 'POST', args: {...args, login: current.login, previous: current.role, role}});
+              dialog.hide();
+              frappe.show_alert({message: __('HRMS access updated'), indicator: 'green'});
+            } finally { dialog.enable_primary_action(); }
+          },
+        });
+        dialog.show();
+      }, __('Actions'));
+    }
     if (frm.doc.custom_sr_status === 'Pending Onboarding' && !has_hr_profile_layout(frm)) {
       frm.dashboard.set_headline_alert(employee_onboarding_hint());
     }

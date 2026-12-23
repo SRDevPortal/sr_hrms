@@ -3,3 +3,77 @@
 .al-pdf[hidden]{display:none}.al-pdf-canvas{padding:16px;overflow:auto;max-height:820px;background:#e5eceb}.al-pdf canvas{display:block;margin:auto;background:white;box-shadow:0 2px 12px #183c4220}.al-pdf-zoom{padding:5px;border:1px solid #d4e0df;border-radius:6px}.al-pdf .al-toolbar{font-size:12px}
 
 .al-editor-dialog [data-fieldname="salary_rows"] .grid-field,.al-salary-template [data-fieldname="salary_rows"] .grid-field{overflow-x:auto;max-width:100%}.al-editor-dialog [data-fieldname="salary_rows"] .form-grid,.al-salary-template [data-fieldname="salary_rows"] .form-grid{min-width:550px}.al-editor-dialog [data-fieldname="salary_rows"] .grid-heading-row .static-area,.al-salary-template [data-fieldname="salary_rows"] .grid-heading-row .static-area{white-space:normal}
+
+/* Appointment register */
+.page-container:has(.al-library) > .page-head{display:none!important}
+.al-workspace:has(.al-library,.al-compose){--al-ink:#172d4c;--al-teal:#2455ce;padding-top:10px}
+.al-library .al-intro{padding-top:16px;margin-bottom:24px}
+.al-library .al-intro h1{font-size:28px;line-height:1.2}
+.al-library .al-intro p,.al-library .al-register small{color:#586b83}
+.al-library .btn{font-weight:600;font-size:14px;min-height:40px;padding:9px 15px}
+.al-library .btn-default{background:white;color:var(--al-ink);border:1px solid #d5deeb}
+.al-library [data-action=new]::before{content:'+';margin-right:7px;font-size:17px;line-height:1}
+.al-library .al-panel{border:1px solid #dae3f0;box-shadow:0 4px 15px #172d4c06}
+.al-library .al-status-bar{display:flex;gap:22px;overflow:auto;border-bottom:1px solid #dfe6f0;padding:0 22px}
+.al-library .al-status-bar button{padding:17px 0 14px;background:none;white-space:nowrap;font-weight:600;font-size:14px;color:#536782;border:none;border-bottom:3px solid transparent}
+.al-library .al-status-bar button span{display:inline-block;margin-left:8px;border-radius:7px;padding:2px 7px;background:#edf1f7;color:#435771;font-size:12px}
+.al-library .al-status-bar [aria-pressed=true]{color:#2455ce;border-color:#2455ce}
+.al-library .al-status-bar [aria-pressed=true] span{color:#fff;background:#2455ce}
+.al-library .al-status-bar button:hover{color:#183fb1}
+.al-library .al-toolbar{padding:16px 22px}
+.al-library .al-toolbar .form-control{height:40px;border:1px solid #d7e1ee;background:#fff;border-radius:8px;color:#1a304c}
+.al-library .al-search{max-width:320px}
+.al-library .al-register th{background:#f5f8fc;color:#516683;font-size:11px;letter-spacing:.05em;padding:12px 22px}
+.al-library .al-register td{color:#243b58;font-size:14px;padding:16px 22px;vertical-align:middle}
+.al-library .al-register tr:hover{background:#f8faff}
+.al-library .al-person{display:flex;align-items:center;gap:12px}
+.al-library .al-person>span{flex:none;display:grid;place-items:center;width:39px;height:39px;border-radius:50%;background:#e9efff;color:#3054b0;font-weight:650;font-size:13px}
+.al-library code{font-size:13px;color:#516580;background:transparent}
+.al-library .al-register small{display:block;margin-top:2px}
+.al-library [data-letter]{color:#2455ce;border:0;background:#eff4ff;min-height:36px}
+.al-library [data-letter]:hover{background:#e1ebff}
+.al-library td:last-child{text-align:right}
+.al-library .al-badge{color:#394e6c;background:#edf2fa;border:0;padding:5px 10px}
+.al-library [data-stage^=Pending] .al-badge{color:#955409;background:#fff2d9}
+.al-library [data-stage^=Awaiting] .al-badge{color:#513da4;background:#eeeaff}
+.al-library [data-stage=Completed] .al-badge{color:#076746;background:#dbf7ef}
+.al-library :is([data-stage=Expired],[data-stage=Declined],[data-stage=Cancelled]) .al-badge{color:#af344b;background:#ffe8ec}
+@media(max-width:950px){
+.al-library .al-intro{flex-wrap:wrap;padding-top:30px}
+.al-library .al-toolbar{padding:12px}
+.al-library .al-register td{padding:10px}
+.al-library .al-status-bar{padding:0 14px;gap:15px}
+}
+@media(max-width:700px){
+.al-library .al-intro h1{font-size:22px}
+.al-library .al-intro p{font-size:13px}
+.al-library .al-actions .btn{font-size:12px;padding:8px 10px}
+.al-library .al-toolbar [data-results]{display:none}
+.al-library .al-toolbar :is(.al-search,.al-filter){margin:0;max-width:none;width:100%}
+.al-library .al-register :is(table,tbody){display:block}
+.al-library .al-register thead{display:none}
+.al-library .al-register tr{display:grid;grid-template-columns:1fr auto;gap:10px;padding:15px;border-bottom:1px solid #eef2f8}
+.al-library .al-register td{display:block;padding:0;border:0;align-self:center}
+.al-library .al-register td:first-child{grid-column:1/-1}
+.al-library .al-register td:nth-child(3){text-align:right}
+.al-library .al-register td:nth-child(4){font-size:12px}
+.al-library .al-register td:last-child .btn{font-size:13px}
+}
+
+.af-builder{width:100%;color:#193151}
+.af-builder .af-head,.af-builder .af-actions,.af-builder .af-checks{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.af-builder .af-head{justify-content:space-between}
+.af-builder .af-head strong{font-size:16px}
+.af-builder p{font-size:13px;color:#506784;line-height:1.5;margin:10px 0}
+.af-builder .af-card{border:1px solid #dae4ef;border-radius:10px;margin-top:10px;padding:12px 15px;background:white}
+.af-builder .af-card summary{cursor:pointer;overflow-wrap:anywhere}
+.af-builder .af-card code{margin-left:10px;color:#254aaf;white-space:normal;overflow-wrap:anywhere;background:#edf4ff}
+.af-builder .af-grid,.al-compose .af-extra:not(:empty){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px;width:100%}
+.al-compose .af-extra:not(:empty){padding-top:14px;border-top:1px solid #dce4ef;flex:0 0 100%}
+.af-builder label,.al-compose .af-extra label{display:block;min-width:0;font-size:13px;font-weight:550;overflow-wrap:anywhere;margin:0}
+.af-builder .form-control,.al-compose .af-extra .form-control{display:block;width:100%;margin-top:5px;font-size:14px;font-weight:400;border:1px solid #d4deea;background:white;min-height:38px;border-radius:8px}
+.af-builder .af-checks label{display:flex;align-items:center;gap:6px;flex-direction:row-reverse}
+.af-builder .af-actions{margin-top:16px}
+.af-builder .af-actions button:last-child{color:#aa2540;margin-left:auto}
+.af-builder .af-checks input{margin:0}
+@media(max-width:640px){.af-builder .af-grid,.al-compose .af-extra:not(:empty){grid-template-columns:1fr}}

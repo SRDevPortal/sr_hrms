@@ -157,6 +157,8 @@ class Rules(Document):
                 self.append("employees", detail)
         self.flags.workflow_action = True
         self.status = "Calculated"
+        from sr_hrms.services.payroll_readiness import enforce
+        enforce(self)
         self._update_totals()
         self.save(ignore_permissions=True)
         return [row.employee for row in self.employees]
@@ -184,6 +186,8 @@ class Rules(Document):
             validate(self)
             if {row.employee for row in self.employees} != scope(self):
                 frappe.throw(_('Payroll rows must match the saved employee selection.'))
+        from sr_hrms.services.payroll_readiness import enforce
+        enforce(self)
         created = []
         for row in self.employees:
             if employee_gateway.exists("Salary Slip", {"payroll_entry": self.name, "employee": row.employee}):
@@ -216,6 +220,8 @@ class Rules(Document):
         allowed_status = "Approved" if settings.maker_checker_required else "Generated"
         if self.status != allowed_status:
             frappe.throw(_("Only {0} Payroll Entries can be submitted.").format(allowed_status))
+        from sr_hrms.services.payroll_readiness import enforce
+        enforce(self, verify=True)
         slips = employee_gateway.get_all("Salary Slip", filters={"payroll_entry": self.name}, pluck="name")
         if not slips:
             frappe.throw(_("Generate Salary Slips before submitting payroll."))
@@ -286,6 +292,8 @@ class Rules(Document):
         require_company_payroll_manager(self.company)
         if self.status != "Submitted":
             frappe.throw(_("Only Submitted Payroll Entries can be marked paid and locked."))
+        from sr_hrms.services.payroll_readiness import enforce
+        enforce(self, verify=True)
         self.flags.workflow_action = True
         self.status = "Paid/Locked"
         self.locked_by = frappe.session.user

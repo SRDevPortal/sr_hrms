@@ -27,3 +27,45 @@ function sr_esi_rule_hint(frm) {
         'Required before activation unless the formula already contains an explicit wage eligibility condition. Use esi_eligibility_wages and the company-approved limit.');
 }
 frappe.ui.form.on('Payroll Rule', {refresh: sr_esi_rule_hint, template_code: sr_esi_rule_hint});
+
+async function sr_esi_editor(frm) {
+    const label = __('ESIC base and rate');
+    frm.remove_custom_button(label);
+    const doc = frm.doc;
+    if (!doc.company || !['ESI_EMPLOYEE','ESI_EMPLOYER'].includes(doc.template_code) ||
+        (!frm.is_new() && doc.status !== 'Draft')) return;
+    const owner = doc.company;
+    const options = await frappe.xcall('sr_hrms.services.company_workflows.editor_options', {owner});
+    if (!options?.esi || frm.doc !== doc || doc.company !== owner) return;
+    frm.add_custom_button(label, () => {
+        const dialog = new frappe.ui.Dialog({
+            title: label,
+            fields: [
+                {fieldtype:'Select', fieldname:'base', label:__('Contribution base'),
+                    options:'Monthly gross\nMonthly CTC\nBasic + Other allowance', reqd:1},
+                {fieldtype:'Data', fieldname:'abbr', label:__('Other allowance abbreviation'),
+                    depends_on:"eval:doc.base=='Basic + Other allowance'"},
+                {fieldtype:'Float', fieldname:'rate', label:__('Rate (%)'), precision:5, reqd:1},
+                {fieldtype:'Small Text', fieldname:'condition', label:__('Eligibility condition'),
+                    default:doc.condition_expression || '', reqd:1,
+                    description:__('Use the approved wage and CTC conditions. Cost recovery is set on the assignment.')},
+            ],
+            primary_action_label: __('Apply to draft'),
+            async primary_action(v) {
+                if (frm.doc !== doc || doc.company !== owner || (!frm.is_new() && doc.status !== 'Draft'))
+                    frappe.throw(__('Reopen the draft first.'));
+                const other = (v.abbr || '').trim().toLowerCase();
+                if (!(v.rate > 0 && v.rate <= 100)) frappe.throw(__('Enter a rate above zero and up to 100%.'));
+                if (v.base === 'Basic + Other allowance' && !/^[a-z][a-z0-9_]*$/.test(other))
+                    frappe.throw(__('Enter a valid earnings component abbreviation.'));
+                const base = v.base === 'Monthly gross' ? 'monthly_gross' :
+                    v.base === 'Monthly CTC' ? '(annual_ctc / 12)' : '(basic + ' + other + ')';
+                await frm.set_value({calculation_method:'Formula', formula:base + ' * ' + v.rate + ' / 100',
+                    condition_expression:v.condition.trim()});
+                dialog.hide();
+            },
+        });
+        dialog.show();
+    });
+}
+frappe.ui.form.on('Payroll Rule', {refresh:sr_esi_editor, company:sr_esi_editor, template_code:sr_esi_editor});

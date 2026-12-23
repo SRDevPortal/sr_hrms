@@ -206,9 +206,45 @@
   function documents() {
     return `<p class="muted">PDF, JPEG or PNG. Files are stored privately. Mandatory documents need a valid upload. A missing-document explanation alone does not allow submission; HR must first approve a permitted exception.</p>`+app.documents.map(d=>`<article class="doc"><div class="doc-head"><div><h3>${esc(d.label)}</h3><small>${d.required?'Required':'If applicable'} · ${d.stage==='Joining'?'Due at joining':'HR approval required'}</small></div><span class="badge ${['Verified','Not Applicable','Waived'].includes(d.status)?'good':''}">${esc(d.status)}</span></div>${d.reason?`<p>${esc(d.reason)}</p>`:''}${d.candidate_reason?`<p class="muted">Your explanation: ${esc(d.candidate_reason)}</p>`:''}${d.versions.length?`<div class="actions"><button class="secondary download" data-code="${d.code}">Download latest (${esc(d.versions.at(-1).filename)})</button></div>`:''}${d.code==='physical_photos'?`<p class="muted">HR will record physical receipt: ${d.received_count||0} of 4.</p>`:editable()&&(app.status==='Draft'||d.status==='Rejected')&&!['Verified','Waived','Not Applicable'].includes(d.status)?`<label class="small">Upload / replace evidence<input type="file" accept=".pdf,.jpg,.jpeg,.png" data-upload="${d.code}"></label>${!d.required||d.waivable?`<div class="actions"><button class="secondary explain" data-code="${d.code}">Explain missing / not applicable</button></div>`:''}`:''}</article>`).join('');
   }
+  function agreements() {
+    if (!app.agreements?.length) return '';
+    return '<h3>Documents to sign</h3>' + app.agreements.map((row, i) => {
+      const t = row.text;
+      return `<article class="doc" data-agreement="${i}">
+        <h3>${esc(t.title)} · ${esc(t.version_label)}</h3>
+        <p class="muted">${esc(t.company)} · ${esc(t.candidate)}</p>
+        <div style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:22rem;overflow:auto" tabindex="0">${esc(t.body)}</div>
+        ${row.signed ? `<p>${esc(t.consent)}</p><p>Signed by ${esc(row.signed.name)} · ${esc(row.signed.at)}</p>
+          <button class="secondary" data-receipt>Download signed record</button>` :
+          editable() ? `<label><input type="checkbox" style="display:inline;width:auto"> ${esc(t.consent)}</label>
+          <label>Type your name exactly as invited<input type="text" autocomplete="off"></label>
+          <button data-sign>Sign document</button>` : '<p>Unsigned</p>'}
+      </article>`;
+    }).join('');
+  }
   function render() {
-    content.innerHTML=`<section class="card"><div class="doc-head"><div><h2>${esc(app.candidate_name)}</h2><p class="muted">${esc(app.email)} · Joining ${esc(app.joining_date)} · ${esc(app.category)}</p></div><span class="badge">${esc(app.status)}</span></div><div class="actions"><button class="secondary" id="refresh-status">Refresh status</button></div>${app.feedback?`<div class="notice">HR feedback: ${esc(app.feedback)}</div>`:''}${!editable()?'<p class="notice">Your submission is read-only. HR will contact you if updates are required.</p>':''}</section><nav class="steps" aria-label="Joining steps">${sections.map(([title],i)=>`<button class="${step===i?'active':''}" data-step="${i}">${i+1}. ${title}</button>`).join('')}</nav><section class="card"><h2>${sections[step][0]}</h2>${step<3?`<div class="grid">${sections[step][1].map(input).join('')}</div>${step===1?histories():''}`:step===3?documents():`<p>Review your information and document explanations before submitting. Submission does not activate your employee account.</p><p>${app.documents.filter(d=>d.status==='Verified').length} documents verified; ${app.documents.filter(d=>d.required&&['Missing','Rejected'].includes(d.status)).length} required items outstanding (including joining-day items).</p><label><input id="declaration" type="checkbox" style="display:inline;width:auto"> I confirm the information provided is accurate and ready for HR review.</label>`}<div id="join-action-message" class="notice" hidden tabindex="-1" aria-live="polite"></div><div class="actions">${editable()?'<button class="secondary" id="save-progress">Save progress</button>':''}${step>0?'<button class="secondary" id="back-step">Back</button>':''}${step<4?'<button id="next-step">Continue</button>':editable()?'<button id="submit-application">Submit for HR review</button>':''}</div></section>`;
+    content.innerHTML=`<section class="card"><div class="doc-head"><div><h2>${esc(app.candidate_name)}</h2><p class="muted">${esc(app.email)} · Joining ${esc(app.joining_date)} · ${esc(app.category)}</p></div><span class="badge">${esc(app.status)}</span></div><div class="actions"><button class="secondary" id="refresh-status">Refresh status</button></div>${app.feedback?`<div class="notice">HR feedback: ${esc(app.feedback)}</div>`:''}${!editable()?'<p class="notice">Your submission is read-only. HR will contact you if updates are required.</p>':''}</section><nav class="steps" aria-label="Joining steps">${sections.map(([title],i)=>`<button class="${step===i?'active':''}" data-step="${i}">${i+1}. ${title}</button>`).join('')}</nav><section class="card"><h2>${sections[step][0]}</h2>${step<3?`<div class="grid">${sections[step][1].map(input).join('')}</div>${step===1?histories():''}`:step===3?documents():`${agreements()}<p>Review your information and document explanations before submitting. Submission does not activate your employee account.</p><p>${app.documents.filter(d=>d.status==='Verified').length} documents verified; ${app.documents.filter(d=>d.required&&['Missing','Rejected'].includes(d.status)).length} required items outstanding (including joining-day items).</p><label><input id="declaration" type="checkbox" style="display:inline;width:auto"> I confirm the information provided is accurate and ready for HR review.</label>`}<div id="join-action-message" class="notice" hidden tabindex="-1" aria-live="polite"></div><div class="actions">${editable()?'<button class="secondary" id="save-progress">Save progress</button>':''}${step>0?'<button class="secondary" id="back-step">Back</button>':''}${step<4?'<button id="next-step">Continue</button>':editable()?'<button id="submit-application">Submit for HR review</button>':''}</div></section>`;
     if(!editable())content.querySelector('#declaration')?.closest('label').remove();
+    if (step === 4 && app.agreements?.length) {
+      content.querySelectorAll('[data-agreement]').forEach(card => {
+        const row = app.agreements[Number(card.dataset.agreement)];
+        card.querySelector('[data-sign]')?.addEventListener('click', () => run(async () => {
+          const consent = Number(card.querySelector('[type=checkbox]').checked);
+          const typed_name = card.querySelector('[type=text]').value;
+          if (!consent || !typed_name.trim()) throw new Error('Confirm consent and type your invited name.');
+          app = await call('sign_agreement', {session, revision:app.revision, digest:row.digest, typed_name, consent});
+          render();
+          notice('Signature recorded.');
+        }));
+        card.querySelector('[data-receipt]')?.addEventListener('click', () => {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([row.receipt], {type:'text/html;charset=UTF-8'}));
+          a.download = 'signed-' + row.digest.slice(0,12) + '.html';
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        });
+      });
+    }
     content.querySelector('#refresh-status').onclick=()=>run(async()=>{if(dirty&&!confirm('You have unsaved changes. Refresh status will replace them with the saved version. Continue?'))return;const latest=await call('candidate_view',{session});app=latest;dirty=false;render();notice('Application status refreshed.');});
     content.querySelectorAll('[data-add-history]').forEach(el=>el.onclick=()=>run(async()=>{await save();const key=el.dataset.addHistory;app.details[key]=[...(app.details[key]||[]),{}];dirty=true;render();}));
     content.querySelectorAll('[data-remove-history]').forEach(el=>el.onclick=()=>run(async()=>{const details={...app.details};content.querySelectorAll('[name]').forEach(input=>details[input.name]=input.value);captureHistory(details);details[el.dataset.removeHistory].splice(Number(el.dataset.row),1);app=await call('candidate_save',{session,revision:app.revision,details});render();}));

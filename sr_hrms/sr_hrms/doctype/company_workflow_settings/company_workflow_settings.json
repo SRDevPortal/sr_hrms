@@ -1,0 +1,100 @@
+{
+  "doctype": "DocType",
+  "module": "SR HRMS",
+  "name": "Company Workflow Settings",
+  "engine": "InnoDB",
+  "fields": [
+    {
+      "fieldname": "company",
+      "label": "Company",
+      "fieldtype": "Link",
+      "options": "Company",
+      "reqd": 1,
+      "unique": 1,
+      "in_list_view": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "enabled",
+      "label": "Enable selected workflows for this company",
+      "fieldtype": "Check",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "payroll_checks",
+      "label": "Require payroll readiness checks",
+      "fieldtype": "Check",
+      "description": "Block payroll for unresolved setup, bank transfer, attendance and employment errors. Reconcile slips before submission and payment. Review warnings remain advisory."
+    },
+    {
+      "fieldname": "assignment_import",
+      "label": "Allow exact salary assignment import in appointment letters",
+      "fieldtype": "Check",
+      "description": "Requires a template with salary structure enabled. Payroll permissions still apply."
+    },
+    {
+      "fieldname": "routing",
+      "label": "Select joining checklist by department or designation",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "routes",
+      "label": "Joining rules",
+      "fieldtype": "Table",
+      "options": "Joining Route Rule",
+      "depends_on": "eval:doc.routing",
+      "description": "Specific department and designation pairs win. Designation takes priority over department. Unmatched candidates use manual selection."
+    },
+    {
+      "fieldname": "signing",
+      "label": "Require individual signatures on new joining invitations",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "agreements",
+      "label": "Documents to sign",
+      "fieldtype": "Table",
+      "options": "Joining Consent Text",
+      "depends_on": "eval:doc.signing",
+      "description": "One plain-text document per row. New versions apply only to new invitations. Existing invitations retain their original text."
+    },
+    {
+      "fieldname": "esi_editor",
+      "fieldtype": "Check",
+      "label": "Show ESIC base and rate builder on draft payroll rules"
+    },
+    {
+      "fieldname": "field_editor",
+      "fieldtype": "Check",
+      "label": "Show mandatory field picker on joining templates"
+    }
+  ],
+  "field_order": [
+    "company",
+    "enabled",
+    "payroll_checks",
+    "assignment_import",
+    "routing",
+    "routes",
+    "signing",
+    "agreements",
+    "esi_editor",
+    "field_editor"
+  ],
+  "permissions": [
+    {
+      "role": "Admin HRO",
+      "read": 1,
+      "write": 1,
+      "create": 1
+    },
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1
+    }
+  ],
+  "autoname": "field:company",
+  "track_changes": 1
+}

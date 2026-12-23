@@ -12,20 +12,19 @@ from sr_hrms.services import assets
 FIELD='custom_hrms_branding'
 
 
+# Map historical style identifiers at the rendering boundary. Never rewrite issued snapshots.
+LEGACY_STYLES = {'sriaas': 'classic', 'buopso': 'grid', 'eternity': 'accent'}
+DESIGNS = ('classic', 'grid', 'accent', 'uploaded')
+
+
+def _style(value):
+    return LEGACY_STYLES.get(value, value) if isinstance(value, str) else None
+
+
 def install():
     from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
     create_custom_fields({'Letter Head':[dict(fieldname=FIELD,label='HRMS branding configuration',fieldtype='Code',options='JSON',hidden=1)],
         'Appointment Letter Template':[dict(fieldname='custom_letter_head',label='Letterhead',fieldtype='Link',options='Letter Head')]})
-    for name,style,color,legal in [('SRIAAS','sriaas','#245969','SR Institute of Advanced Ayurvedic Sciences Pvt. Ltd.'),('Buopso','buopso','#33744e','BUOPSO PRIVATE LIMITED'),('Eternity','eternity','#3b62a0','ETERNITY E COMMERCE PRIVATE LIMITED')]:
-        title='HRMS - '+name
-        if frappe.db.exists('Letter Head',title):continue
-        cfg=dict(brand=name,style=style,color=color,legal_name=legal,company=company() if name=='SRIAAS' and company()=='SRIAAS' else '',address='',cin='',email='',phone='',website='',logo='',watermark=1,opacity=6,margin=20,header_height=30,footer_height=30,repeat=1,revision=1)
-        if name=='Buopso':cfg.update(cin='U72900HR2020PTC122396',website='www.buopso.com',email='care@buopso.com',phone='8448116623',address='SCO 57, Sector 29, Gurugram - 122009, Haryana')
-        if name=='Eternity':cfg.update(cin='U52335HR2022PTC102481',email='care@siyaayurveda.com',phone='8448284854',address='Sector 44, Plot 44, Gurugram, Haryana 122007')
-        artwork=__import__('pathlib').Path(__file__).resolve().parents[1]/'public'/'images'/'letterheads'/(style+'.jpeg')
-        if artwork.exists():cfg.update(style='uploaded',background='data:image/jpeg;base64,'+base64.b64encode(artwork.read_bytes()).decode(),watermark=0,footer_height=40,company=company())
-        doc=frappe.get_doc(dict(doctype='Letter Head',letter_head_name=title,source='HTML',content='<p>'+escape(name)+'</p>',is_default=0))
-        doc.set(FIELD,json.dumps(cfg));doc.insert(ignore_permissions=True)
 
 
 def config(doc):return json.loads(doc.get(FIELD) or '{}')
@@ -36,17 +35,23 @@ def listing():
     assets.require_hr()
     result=[]
     for name in frappe.get_all('Letter Head',filters={FIELD:['is','set']},pluck='name'):
-        doc=frappe.get_doc('Letter Head',name);cfg=config(doc)
-        if (cfg.get('company') or '') not in ('',company()):continue
-        result.append(dict(cfg,name=name,modified=str(doc.modified),disabled=doc.disabled))
-    return dict(company=company(),items=result)
+        doc = frappe.get_doc('Letter Head', name)
+        cfg = config(doc)
+        if not cfg.get('brand') or cfg.get('company') not in ('', None, company()):
+            continue
+        result.append(dict(cfg, name=name, style=_style(cfg.get('style')), modified=str(doc.modified),
+                           disabled=doc.disabled, site_default=doc.is_default))
+    return dict(company=company(), items=result, designs=DESIGNS, can_delete=assets.is_admin())
 
 
 def snapshot(name):
-    if not name:return None
-    doc=frappe.get_doc('Letter Head',name);cfg=config(doc)
-    if doc.disabled or cfg.get('company')!=company():frappe.throw('Choose an enabled letterhead assigned to this company.')
-    return dict(cfg,name=name)
+    if not name:
+        return None
+    doc = frappe.get_doc('Letter Head', name)
+    cfg = config(doc)
+    if not company() or doc.disabled or cfg.get('company') != company():
+        frappe.throw('Choose an enabled letterhead assigned to this company.')
+    return dict(cfg, name=name)
 
 
 def validate(values):
@@ -54,9 +59,9 @@ def validate(values):
     for key in ('brand','legal_name','address','cin','email','phone','website'):
         out[key]=assets.text(v.get(key),key,key in ('brand','legal_name'),1000 if key=='address' else 200)
     if v.get('company') not in ('',None,company()):frappe.throw('Letterhead company is outside your HRMS scope.',frappe.PermissionError)
-    out['company']=v.get('company') or ''
-    out['style']=v.get('style')
-    if out['style'] not in ('sriaas','buopso','eternity','uploaded'):frappe.throw('Choose a supported letterhead design.')
+    out['company']=company()
+    out['style']=_style(v.get('style'))
+    if out['style'] not in DESIGNS:frappe.throw('Choose a supported letterhead design.')
     out['color']=v.get('color') or '#245969'
     if not re.fullmatch(r'#[0-9a-fA-F]{6}',out['color']):frappe.throw('Choose a six-digit hex colour.')
     for key,low,high,default in [('opacity',0,15,6),('margin',15,30,20),('header_height',25,45,30),('footer_height',25,45,30)]:
@@ -90,24 +95,100 @@ def validate(values):
     return out
 
 
+def _locked_head(name, modified):
+    if not isinstance(name, str) or not name.strip():
+        frappe.throw('Choose a letterhead.')
+    doc = frappe.get_doc('Letter Head', name, for_update=True)
+    cfg = config(doc)
+    if not cfg.get('brand') or cfg.get('company') not in ('', None, company()):
+        frappe.throw('Choose an HRMS letterhead for this company.', frappe.PermissionError)
+    if not modified or str(doc.modified) != str(modified):
+        frappe.throw('Letterhead changed. Reload before continuing.')
+    return doc, cfg
+
+
+def _check_active_links(name):
+    if frappe.db.exists('Appointment Letter Template', {'custom_letter_head': name}):
+        frappe.throw('Select another letterhead on the linked appointment or LOI template first.')
+    if frappe.db.multisql({
+        'mariadb': """SELECT 1 FROM `tabHR Clearance Case`
+            WHERE JSON_UNQUOTE(JSON_EXTRACT(details, '$.settings_snapshot.letter_head')) = %s
+            AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(details, '$.relieving.status')), '') != 'Issued' LIMIT 1""",
+        'postgres': """SELECT 1 FROM "tabHR Clearance Case"
+            WHERE details::jsonb #>> '{settings_snapshot,letter_head}' = %s
+            AND COALESCE(details::jsonb #>> '{relieving,status}', '') != 'Issued' LIMIT 1""",
+    }, (name,)):
+        frappe.throw('Choose another letterhead on the pending exit case first.')
+
+
 @frappe.whitelist(methods=['POST'])
-def save(values,name=None,modified=None):
-    assets.require_hr();frappe.get_doc('Company',company(),for_update=True)
-    cfg=validate(values)
+def remove(name, modified):
+    assets.require_hr()
+    from sr_hrms.single_company import require_admin
+    require_admin()
+    frappe.get_doc('Company', company(), for_update=True)
+    doc, cfg = _locked_head(name, modified)
+    if cfg.get('company') != company():
+        frappe.throw('Assign this letterhead to the company before deleting it.', frappe.PermissionError)
+    if cfg.get('default') or doc.is_default:
+        frappe.throw('Change the HRMS or ERP default before deleting this letterhead.')
+    _check_active_links(doc.name)
+    # Historical letters embed their artwork. Keep the source if it has been used.
+    if frappe.db.multisql({
+        'mariadb': """SELECT 1 FROM `tabEmployee Appointment Letter`
+            WHERE JSON_UNQUOTE(JSON_EXTRACT(details, '$.letterhead_snapshot.name')) = %s
+               OR JSON_UNQUOTE(JSON_EXTRACT(details, '$.template_snapshot.letterhead_snapshot.name')) = %s
+            UNION ALL SELECT 1 FROM `tabHR Clearance Case`
+            WHERE JSON_UNQUOTE(JSON_EXTRACT(details, '$.relieving.letterhead_snapshot.name')) = %s
+               OR JSON_CONTAINS(details, %s, '$.previous_letters') LIMIT 1""",
+        'postgres': """SELECT 1 FROM "tabEmployee Appointment Letter"
+            WHERE details::jsonb #>> '{letterhead_snapshot,name}' = %s
+               OR details::jsonb #>> '{template_snapshot,letterhead_snapshot,name}' = %s
+            UNION ALL SELECT 1 FROM "tabHR Clearance Case"
+            WHERE details::jsonb #>> '{relieving,letterhead_snapshot,name}' = %s
+               OR (details::jsonb -> 'previous_letters') @> %s::jsonb LIMIT 1""",
+    }, (doc.name, doc.name, doc.name, json.dumps([{'letterhead_snapshot': {'name': doc.name}}]))):
+        frappe.throw('This letterhead is used in a saved letter. Disable it instead.')
+    # Use normal link checks and the Frappe recycle bin after scoped HRMS authorization.
+    frappe.delete_doc('Letter Head', doc.name, ignore_permissions=True, ignore_missing=False)
+    return doc.name
+
+
+@frappe.whitelist(methods=['POST'])
+def save(values, name=None, modified=None):
+    assets.require_hr()
+    frappe.get_doc('Company', company(), for_update=True)
+    values = frappe.parse_json(values)
+    cfg = validate(values)
+    disabled = cint(bool(cint(values.get('disabled'))))
+    if disabled and cfg['default']:
+        frappe.throw('A disabled letterhead cannot be the company default.')
     if name:
-        doc=frappe.get_doc('Letter Head',name,for_update=True)
-        if (config(doc).get('company') or '') not in ('',company()):frappe.throw('Access denied.',frappe.PermissionError)
-        if str(doc.modified)!=str(modified):frappe.throw('Letterhead changed. Reload before saving.')
-    else:doc=frappe.new_doc('Letter Head');doc.letter_head_name=assets.text(frappe.parse_json(values).get('name'),'Template name',True,140)
-    cfg['revision']=cint(config(doc).get('revision'))+1
-    if cfg['default'] and not cfg['company']:frappe.throw('Assign a company before setting its default.')
+        doc, old = _locked_head(name, modified)
+        if disabled and not doc.disabled:
+            _check_active_links(doc.name)
+    else:
+        title = assets.text(values.get('name'), 'Template name', True, 140)
+        if frappe.db.exists('Letter Head', title):
+            frappe.throw('This letterhead name is in use. Choose a different name.')
+        doc = frappe.new_doc('Letter Head')
+        doc.letter_head_name = title
+        old = {}
+    cfg['revision'] = cint(old.get('revision')) + 1
     if cfg['default']:
         for row in listing()['items']:
-            if row['name']!=name and row.get('default') and row.get('company')==company():
-                other=frappe.get_doc('Letter Head',row['name']);old=config(other);old['default']=0;old['revision']=cint(old.get('revision'))+1;other.set(FIELD,json.dumps(old));other.save(ignore_permissions=True)
-    doc.source='HTML';doc.content=header(cfg);doc.footer=footer(cfg)
-    doc.set(FIELD,json.dumps(cfg));doc.disabled=cint(bool(cint(frappe.parse_json(values).get('disabled'))));doc.save(ignore_permissions=True)
-    return dict(cfg,name=doc.name,modified=str(doc.modified),disabled=doc.disabled)
+            if row['name'] != name and row.get('default') and row.get('company') == company():
+                other, previous = _locked_head(row['name'], row['modified'])
+                previous.update(default=0, revision=cint(previous.get('revision')) + 1)
+                other.set(FIELD, json.dumps(previous))
+                other.save(ignore_permissions=True)
+    doc.source = 'HTML'
+    doc.content = header(cfg)
+    doc.footer = footer(cfg)
+    doc.set(FIELD, json.dumps(cfg))
+    doc.disabled = disabled
+    doc.save(ignore_permissions=True)
+    return dict(cfg, name=doc.name, modified=str(doc.modified), disabled=doc.disabled)
 
 
 def default_name():
@@ -142,14 +223,14 @@ def decorate(markup,cfg,without=False):
 .lh-footer{{min-height:{fh}mm;font:10px/1.5 Arial;color:#263747;border-bottom:9px solid {color};padding:8px 0 10px;overflow-wrap:anywhere}}.lh-footer div:first-child{{font-weight:bold;font-size:12px}}
 .sheet>footer{{display:block!important;margin-top:auto!important;padding-top:10mm!important;border-top:0!important;position:relative;z-index:1}}
 .lh-watermark{{position:absolute;top:38%;left:15%;width:70%;text-align:center;opacity:{cfg['opacity']/100};pointer-events:none;z-index:-1;font:bold 70px Arial;color:{color}}}.lh-watermark img{{width:100%;max-height:90mm;object-fit:contain}}
-.lh-buopso .lh-rule{{height:25mm;background:repeating-linear-gradient(90deg,transparent 0,transparent 16px,#dce4df 16px,#dce4df 17px),repeating-linear-gradient(0deg,transparent 0,transparent 16px,#dce4df 16px,#dce4df 17px);opacity:.5}}.lh-buopso .lh-footer{{border-bottom-width:12px;border-image:linear-gradient(120deg,#182232 25%,#cdd1d3 25%,#cdd1d3 70%,{color} 70%) 1}}
-.lh-eternity .lh-footer{{border-right:12px solid {color}}}.lh-sriaas .lh-header{{border-top:0;border-bottom:5px solid {color}}}
+.lh-grid .lh-rule{{height:25mm;background:repeating-linear-gradient(90deg,transparent 0,transparent 16px,#dce4df 16px,#dce4df 17px),repeating-linear-gradient(0deg,transparent 0,transparent 16px,#dce4df 16px,#dce4df 17px);opacity:.5}}.lh-grid .lh-footer{{border-bottom-width:12px;border-image:linear-gradient(120deg,#182232 25%,#cdd1d3 25%,#cdd1d3 70%,{color} 70%) 1}}
+.lh-accent .lh-footer{{border-right:12px solid {color}}}.lh-classic .lh-header{{border-top:0;border-bottom:5px solid {color}}}
 @media print{{.sheet{{padding:0!important;min-height:0!important}}.lh-header,.lh-footer,.lh-watermark{{display:none!important}}}}
 @media screen and (max-width:650px){{.lh-header strong{{font-size:23px}}.lh-header img{{max-width:45mm}}}}
 ''';soup.head.append(css)
     sheets=soup.select('.sheet') or [soup.body]
     for i,sheet in enumerate(sheets):
-        sheet['class']=sheet.get('class',[])+['lh-'+cfg['style']]
+        sheet['class']=sheet.get('class',[])+['lh-'+_style(cfg['style'])]
         for h in sheet.select(':scope > header'):h.decompose()
         f=sheet.select_one(':scope > footer')
         if not f:f=soup.new_tag('footer');sheet.append(f)
@@ -217,12 +298,12 @@ def pdf_bytes(markup,cfg,without=False,document_note=''):
             _,height=para.wrap(w-2*m,1000)
             if height+(18 if document_note else 0)>(cfg['footer_height']-4)*mm:frappe.throw('Footer text exceeds the reserved area. Increase footer height or shorten contact details.')
             para.drawOn(c,m,12*mm+(18 if document_note else 0));c.rect(0,0,w,5*mm,fill=1,stroke=0)
-            if cfg['style']=='buopso':c.setFillColor(HexColor('#182232'));c.rect(0,0,w*.25,5*mm,fill=1,stroke=0)
-            if cfg['style']=='eternity':c.setFillColor(color);c.rect(w-5*mm,0,5*mm,35*mm,fill=1,stroke=0)
-            if cfg['style']=='sriaas':
+            if _style(cfg['style'])=='grid':c.setFillColor(HexColor('#182232'));c.rect(0,0,w*.25,5*mm,fill=1,stroke=0)
+            if _style(cfg['style'])=='accent':c.setFillColor(color);c.rect(w-5*mm,0,5*mm,35*mm,fill=1,stroke=0)
+            if _style(cfg['style'])=='classic':
                 c.setFillColor(color);p=c.beginPath();p.moveTo(w*.55,h-12*mm);p.lineTo(w,h-12*mm);p.lineTo(w,h-18*mm);p.lineTo(w*.52,h-18*mm);p.close();c.drawPath(p,fill=1,stroke=0)
                 c.setFillColor(HexColor('#396298'));c.rect(w*.65,0,w*.35,5*mm,fill=1,stroke=0)
-            elif cfg['style']=='buopso':
+            elif _style(cfg['style'])=='grid':
                 c.setStrokeColor(HexColor('#e3e8e5'));c.setLineWidth(.5)
                 for x in range(4):
                     for y in range(3):c.rect(w-60*mm+x*10*mm,h-30*mm+y*7*mm,8*mm,10*mm,fill=0,stroke=1)

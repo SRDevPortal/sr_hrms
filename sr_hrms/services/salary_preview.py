@@ -129,7 +129,7 @@ def assignment_breakdown(values):
                         if any(row.salary_component == recovered['salary_component'] for row in structure.deductions):
                             frappe.throw('Employer cost allocation is already present in deductions. Remove the duplicate before payroll.')
                         rule_recovery += recovered['amount']
-                        recovery_lines.append(dict(label=recovered['salary_component'],
+                        recovery_lines.append(dict(label=recovered['salary_component'], is_recovery=True,
                             category='Employee Deduction', calculation='Actual employer cost allocation',
                             detail=recovered['calculation_explanation'], amount=recovered['amount']))
                 elif category == 'Employee Deduction' and result.affects_net_pay: totals['deductions'] += amount
@@ -159,7 +159,7 @@ def assignment_breakdown(values):
                 amount=None if variable or unsupported else flt(amount, 2)))
     recovery = recovery_amount(a, employer_pf)
     if recovery:
-        lines.append(dict(label='Employer PF cost recovery', category='Employee Deduction',
+        lines.append(dict(label='Employer PF cost recovery', is_recovery=True, category='Employee Deduction',
             calculation='Actual employer PF share included in salary',
             detail='Separate cost recovery; not an additional statutory employee PF contribution.', amount=recovery))
         totals['deductions'] += recovery

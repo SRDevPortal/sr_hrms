@@ -1,5 +1,6 @@
 """Company-controlled attendance history. Recording is independent of visibility."""
 import json
+import re
 from contextvars import ContextVar
 import frappe
 from frappe.utils import now_datetime, getdate
@@ -95,7 +96,7 @@ def access():
 
 
 @frappe.whitelist()
-def history(from_date, to_date=None, employee=None, start=0):
+def history(from_date, to_date=None, employee=None, start=0, batch=None):
     company = current_company()
     if not can_view(company): frappe.throw('Your Admin has not granted attendance history access.', frappe.PermissionError)
     end = getdate(to_date or from_date); begin = getdate(from_date)
@@ -104,6 +105,10 @@ def history(from_date, to_date=None, employee=None, start=0):
     if employee:
         if frappe.db.get_value('Employee',employee,'company') != company: frappe.throw('Employee is outside your company.',frappe.PermissionError)
         filters['employee'] = employee
+    if batch:
+        if not re.fullmatch(r'[A-Za-z0-9]{12}', str(batch)):
+            frappe.throw('Enter the 12-character attendance batch ID.')
+        filters['reason'] = ['like', '%[Batch ' + batch + ']']
     rows = frappe.get_all('Attendance Audit Entry', filters=filters,
         fields=['name','attendance','employee','attendance_date','actor','changed_at','action','source','reason','before_values','after_values'],
         order_by='creation desc, name desc', limit_start=max(0,int(start)), limit_page_length=100)

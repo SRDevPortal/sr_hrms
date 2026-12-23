@@ -1,0 +1,43 @@
+{
+  "doctype": "DocType",
+  "module": "SR HRMS",
+  "name": "Joining Consent Text",
+  "engine": "InnoDB",
+  "fields": [
+    {
+      "fieldname": "title",
+      "label": "Document title",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "version_label",
+      "label": "Version",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "body",
+      "label": "Document text",
+      "fieldtype": "Long Text",
+      "reqd": 1
+    },
+    {
+      "fieldname": "consent",
+      "label": "Acceptance statement",
+      "fieldtype": "Small Text",
+      "reqd": 1
+    }
+  ],
+  "field_order": [
+    "title",
+    "version_label",
+    "body",
+    "consent"
+  ],
+  "permissions": [],
+  "istable": 1,
+  "editable_grid": 1
+}

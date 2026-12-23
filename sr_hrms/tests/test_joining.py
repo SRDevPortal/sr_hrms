@@ -378,7 +378,7 @@ class JoiningTests(unittest.TestCase):
             j.submit(session, self.app['revision'])
         with patch.object(j, 'scan_content'):
             for row in self.app['documents']:
-                if row['required'] and row['stage'] != 'Joining':
+                if row['required'] and row['stage'] != 'Joining' and row['status'] != 'Not Applicable':
                     self.app = j.upload(session, self.app['revision'], row['code'], 'synthetic.png',
                         base64.b64encode(('evidence-' + row['code']).encode()).decode())
         self.app = j.submit(session, self.app['revision'])
@@ -428,7 +428,7 @@ class JoiningTests(unittest.TestCase):
             date_of_birth='2000-01-01', gender='Male', mobile_no='9999999999',
             address='QA address', emergency_name='Friend', emergency_relationship='Friend',
             emergency_phone='9999999998', pan_number='ABCDE1234F', aadhaar_number='234567890123'))
-        for code in [i['code'] for i in self.app['documents'] if i['required'] and i['stage'] != 'Joining']:
+        for code in [i['code'] for i in self.app['documents'] if i['required'] and i['stage'] != 'Joining' and i['status'] != 'Not Applicable']:
             self.app = j.upload(session, self.app['revision'], code, 'fixture.png',
                 base64.b64encode(stream.getvalue()).decode())
         doc = frappe.get_doc(j.APP, self.app['name'])

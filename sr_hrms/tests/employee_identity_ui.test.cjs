@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const source = fs.readFileSync('public/js/native_employee_form.js', 'utf8');
-function fixture(roles, systemAdmin=false) {
+function fixture(roles, systemAdmin=false, boot={}) {
   const handlers=[], buttons=new Map(), calls=[], messages=[]; let dialog;
   const frappe={db:{get_value:async()=>({message:{custom_sr_training_enabled:0}})},boot:{employee_owned_hrms_access:true,hro_company:'UAT',hrms_system_admin:systemAdmin},
     session:{user:'actor@example.invalid'},user:{has_role:r=>roles.includes(r)},
@@ -12,9 +12,30 @@ function fixture(roles, systemAdmin=false) {
   const frm={doc:{name:'UAT-EMP',modified:'version1',user_id:'old@example.invalid',custom_sr_status:'Active'},
     is_new:()=>false,is_dirty:()=>false,set_df_property:()=>{},set_intro:()=>{},
     dashboard:{add_indicator:()=>{}},add_custom_button:(label,fn)=>buttons.set(label,fn),reload_doc:async()=>{}};
+  Object.assign(frappe.boot, boot);
+  frappe.show_alert = () => {};
   vm.runInNewContext(source,{frappe,__:x=>x});
   return {handlers,buttons,calls,messages,frm,getDialog:()=>dialog};
 }
+test('only opted-in login-based HRMS admins see the linked role action', async () => {
+  for (const [role, flag, visible] of [['Admin HRO',false,false],['HR HRO',true,false],['Admin HRO',true,true]]) {
+    const f=fixture([role],false,{employee_owned_hrms_access:false,hro_user_type:role,hrms_change_linked_access:flag});
+    f.handlers[0].refresh(f.frm);
+    assert.equal(f.buttons.has('Change HRMS Access'),visible);
+    if (!visible) continue;
+    f.frm.is_dirty=()=>true;
+    await f.buttons.get('Change HRMS Access')();
+    assert.equal(f.calls.length,0);
+    f.frm.is_dirty=()=>false;
+    await f.buttons.get('Change HRMS Access')();
+    assert.equal(f.calls[0].method,'sr_hrms.services.employee_access.linked_access');
+    await f.getDialog().primary_action({role:'HR HRO',password:'ignored'});
+    assert.equal(f.calls[1].method,'sr_hrms.services.employee_access.change_linked_access');
+    assert.equal(f.calls[1].args.role,'HR HRO');
+    assert.equal(f.calls[1].args.modified,'version1');
+    assert.equal('password' in f.calls[1].args,false);
+  }
+});
 for (const role of ['HR HRO', 'Admin HRO', 'HR Manager HRO', 'Employee HRO']) {
   test(`${role} employee code edit permission`, async () => {
     const f = fixture([role]);

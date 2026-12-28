@@ -55,6 +55,8 @@ class Rules(Document):
 
     def validate(self):
         if self.payroll_entry:
+            from sr_hrms.services.payroll_center import guard
+            guard(self.payroll_entry, self.company)
             parent_company = employee_gateway.get_value("Payroll Entry", self.payroll_entry, "company")
             if parent_company != self.company:
                 frappe.throw(_("Salary Slip and Payroll Entry must belong to the same company."))

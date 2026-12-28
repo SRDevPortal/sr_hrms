@@ -1,0 +1,57 @@
+{
+  "doctype": "DocType",
+  "name": "Payroll Review Event",
+  "module": "SR HRMS",
+  "autoname": "hash",
+  "field_order": [
+    "company",
+    "employee",
+    "month",
+    "kind",
+    "snapshot",
+    "reason"
+  ],
+  "fields": [
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "options": "Company",
+      "label": "company",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "employee",
+      "fieldtype": "Link",
+      "options": "Employee",
+      "label": "employee",
+      "reqd": 1
+    },
+    {
+      "fieldname": "month",
+      "fieldtype": "Data",
+      "label": "month",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "kind",
+      "fieldtype": "Data",
+      "label": "kind",
+      "reqd": 1
+    },
+    {
+      "fieldname": "snapshot",
+      "fieldtype": "Data",
+      "label": "snapshot",
+      "reqd": 1
+    },
+    {
+      "fieldname": "reason",
+      "fieldtype": "Small Text",
+      "label": "reason",
+      "reqd": 1
+    }
+  ],
+  "permissions": []
+}

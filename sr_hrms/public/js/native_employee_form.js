@@ -29,6 +29,7 @@ frappe.ui.form.on("Employee", {
   refresh(frm) {
     if (!frm.is_new() && (frappe.session.user === 'Administrator' || ['HR HRO', 'Admin HRO'].some(role => frappe.user.has_role(role)))) {
       const employee = frm.doc.name;
+      frm.add_custom_button(__('Employee 360°'), () => frappe.set_route('employee-360', employee));
       frappe.db.get_value('Company', frm.doc.company, ['custom_sr_training_enabled', 'custom_sr_training_designation']).then(({message:cfg}) => {
         if (frm.doc.name !== employee || !cfg?.custom_sr_training_enabled || cfg.custom_sr_training_designation !== frm.doc.designation) return;
         frm.add_custom_button(__('Training record'), async () => {
@@ -336,3 +337,136 @@ function render_work_leave_assignment(frm) {
   });
   load();
 }
+
+// Mirror the Employee controller's format check without changing the saved value.
+function employee_ifsc_hint(frm) {
+  const layout = $(frm.layout.wrapper);
+  layout.children('.er-bank-note').remove();
+  const field = frm.fields_dict.custom_sr_ifsc;
+  if (!field || !layout.children('.er-summary').length) return;
+  const input = field.$input;
+  field.$wrapper.find('.er-ifsc-error').remove();
+  field.$wrapper.removeClass('er-invalid');
+  const tab = layout.find('.form-tabs [data-fieldname="custom_sr_ui_payment_tab"]');
+  if (
+    !frm.get_perm(field.df.permlevel || 0, 'read') ||
+    field.df.hidden ||
+    field.df.hidden_due_to_dependency ||
+    field.$wrapper.closest('.hide-control,.hide').length ||
+    !tab.is(':visible')
+  )
+    return;
+  const raw = frm.doc.custom_sr_ifsc;
+  if (!raw || /^[A-Z]{4}0[A-Z0-9]{6}$/.test(raw.replace(/ /g, '').toUpperCase())) return;
+  const note = $('<div class="er-bank-note" role="status">').insertAfter(layout.children('.er-summary'));
+  $('<span>').text(__('The IFSC format needs correction before you can save this record.')).appendTo(note);
+  $('<button type="button" class="btn btn-default">')
+    .text(__('Review IFSC'))
+    .appendTo(note)
+    .on('click', () => {
+      const focus = () => {
+        field.$wrapper[0].scrollIntoView({ block: 'center' });
+        input?.trigger('focus');
+      };
+      if (tab.hasClass('active')) focus();
+      else tab.one('shown.bs.tab', focus).trigger('click');
+    });
+  field.$wrapper.addClass('er-invalid');
+  $('<small class="er-ifsc-error">')
+    .text(__('Enter four letters, the digit 0, then six letters or digits.'))
+    .appendTo(field.$wrapper);
+}
+
+// Reuse the Employee controls so permissions, field dependencies and saves stay native.
+function employee_record_summary(frm) {
+  const card = $(frm.layout.wrapper).children('.er-summary');
+  if (!card.length) return;
+  const value = (key) => {
+    const df = frm.fields_dict[key]?.df;
+    return df && !df.hidden && !df.hidden_due_to_dependency && frm.get_perm(df.permlevel || 0, 'read')
+      ? frm.doc[key]
+      : null;
+  };
+  const name =
+    ['first_name', 'middle_name', 'last_name'].map(value).filter(Boolean).join(' ') || value('employee_name');
+  const initials = (name || '')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word.charAt(0))
+    .join('');
+  card.find('.er-initials').text(initials.toUpperCase() || '+');
+  card.find('.er-name').text(name || __('New employee'));
+  card
+    .find('.er-meta')
+    .text(
+      [value('employee_number'), frm.is_new() ? null : frm.doc.name, value('company')]
+        .filter(Boolean)
+        .join(' · ')
+    );
+  const joined = value('date_of_joining');
+  card.find('.er-department').text(value('department') || '—');
+  card.find('.er-position').text(value('designation') || '—');
+  card.find('.er-joined').text(joined ? frappe.datetime.str_to_user(joined) : '—');
+}
+
+frappe.ui.form.on('Employee', {
+  refresh(frm) {
+    if (!has_hr_profile_layout(frm)) return;
+    const page = $(frm.page.wrapper);
+    if (!page.hasClass('er-page') && window.innerWidth >= 992) frm.page.sidebar.hide();
+    page.addClass('er-page');
+    const layout = $(frm.layout.wrapper);
+    layout.children('.er-summary').remove();
+    const card = $(
+      '<section class="er-summary"><span class="er-initials" aria-hidden="true"></span><div class="er-identity"><strong class="er-name"></strong><small class="er-meta"></small></div></section>'
+    );
+    for (const [key, label] of [
+      ['department', 'Department'],
+      ['position', 'Designation'],
+      ['joined', 'Joining date'],
+    ]) {
+      const group = $('<div class="er-detail">').appendTo(card);
+      $('<small>').text(__(label)).appendTo(group);
+      $('<b>')
+        .addClass('er-' + key)
+        .appendTo(group);
+    }
+    layout.prepend(card);
+    employee_record_summary(frm);
+    employee_ifsc_hint(frm);
+    const help = layout.children('.hr-simple-form-help');
+    if (!frm.is_new()) {
+      help.find('strong').text(__('Employee record'));
+      help
+        .find('p')
+        .text(
+          __(
+            'Save changes to update this employee. Work and leave assignments have their own Save assignments button.'
+          )
+        );
+    }
+    const tabs = {
+      custom_sr_ui_payment_tab: 'Bank & statutory',
+      custom_sr_ui_family_tab: 'Family & background',
+      custom_sr_work_leave_tab: 'Work & leave',
+    };
+    for (const [key, label] of Object.entries(tabs)) {
+      layout.find('.form-tabs button[data-fieldname="' + key + '"]').text(__(label));
+    }
+    frm.set_df_property(
+      'employee_number',
+      'description',
+      __('Unique within the company. Required for activation.')
+    );
+  },
+  custom_sr_ifsc: employee_ifsc_hint,
+  first_name: employee_record_summary,
+  middle_name: employee_record_summary,
+  last_name: employee_record_summary,
+  employee_number: employee_record_summary,
+  company: employee_record_summary,
+  department: employee_record_summary,
+  designation: employee_record_summary,
+  date_of_joining: employee_record_summary,
+});

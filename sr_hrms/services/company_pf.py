@@ -183,9 +183,11 @@ def policy_summary(employee, salary_structure, on_date, method='Company Rule'):
     policies=[]
     esi_policies=[]
     employee_component = False
+    legacy_pf = False
     for row in list(structure.earnings)+list(structure.deductions):
         if row.parentfield == 'deductions' and frappe.db.get_value('Salary Component', row.salary_component, 'is_pf'):
             employee_component = True
+            legacy_pf |= row.rule_mode != 'Approved Payroll Rule'
         if row.rule_mode != 'Approved Payroll Rule':continue
         rule=approved_rule(person.company,row.salary_component,on_date)
         if rule.template_code in ('ESI_EMPLOYEE', 'ESI_EMPLOYER'):
@@ -212,7 +214,7 @@ def policy_summary(employee, salary_structure, on_date, method='Company Rule'):
     from frappe.utils import getdate
     has_profile = any(not row.effective_to or getdate(row.effective_to) >= getdate(on_date) for row in profiles)
     defaults = frappe.db.get_value('Company Payroll Settings', {'company': person.company}, 'pf_cost_sharing_default')
-    return dict(pf_cost_sharing_default=defaults or 'Use existing setup', has_employee_pf_component=employee_component,
+    return dict(legacy_pf=legacy_pf, pf_cost_sharing_default=defaults or 'Use existing setup', has_employee_pf_component=employee_component,
         has_employer_pf_rule=any(r['side']=='Employer' for r in policies), has_payroll_profile=has_profile,
         employee_source=method if method!='Company Rule' else
         'Configured Company PF Policy' if configured else 'Legacy preset: 12% of Basic + HRA',

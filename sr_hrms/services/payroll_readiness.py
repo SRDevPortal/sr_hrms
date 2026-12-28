@@ -289,7 +289,7 @@ def inspect_employee(person, start, end, through, marks, india, config=None):
     return row
 
 
-def inspect_month(owner, start, end, names=None):
+def inspect_month(owner, start, end, names=None, attendance_rows=None):
     filters = {'company': owner}
     if names is not None:
         filters['name'] = ['in', sorted(names)]
@@ -302,8 +302,11 @@ def inspect_month(owner, start, end, names=None):
     from sr_hrms.services.payroll_coverage import discover
     closed = discover(owner, start, end, {p.name for p in people})
     marks, pending = defaultdict(Counter), defaultdict(set)
-    for a in frappe.get_all('Attendance', filters={'company': owner, 'attendance_date': ['between', [start, end]],
-            'docstatus': ['<', 2], 'custom_sr_archived': 0}, fields=['employee', 'attendance_date', 'attendance_status', 'processing_status']):
+    if attendance_rows is None:
+        attendance_rows = frappe.get_all('Attendance', filters={'company': owner,
+            'attendance_date': ['between', [start, end]], 'docstatus': ['<', 2], 'custom_sr_archived': 0},
+            fields=['employee', 'attendance_date', 'attendance_status', 'processing_status'])
+    for a in attendance_rows:
         if a.processing_status in ('Draft', 'Exception'):
             pending[a.employee].add('Attendance in draft or exception')
         if a.attendance_status:
@@ -446,10 +449,10 @@ def dashboard(month):
     return dashboard_rows(owner, month)
 
 
-def dashboard_rows(owner, month, names=None, roster=None):
+def dashboard_rows(owner, month, names=None, roster=None, marks=None):
     start = get_first_day(month + '-01')
     end = get_last_day(start)
-    rows = inspect_month(owner, start, end, names)
+    rows = inspect_month(owner, start, end, names, attendance_rows=marks)
     issues = reconcile(rows, owner, start, end, roster=roster)
     return dict(company=owner, month=month, currency=frappe.db.get_value('Company', owner, 'default_currency'),
                 strict=strict(owner), complete=end < getdate(today()), through=cutoff(owner, end),

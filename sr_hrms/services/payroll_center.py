@@ -92,7 +92,7 @@ def attendance(owner, start, end):
         order_by='attendance_date, name')
 
 
-def _describe(owner, start, end, rows, opts):
+def _describe(owner, start, end, rows, opts, marks=None):
     config = checks.center_config(owner)
     prior = add_months(start, -1)
     previous = defaultdict(list)
@@ -101,7 +101,7 @@ def _describe(owner, start, end, rows, opts):
                 'total_deduction','pf_employee_contribution','tds_amount','net_pay','currency']):
         previous[slip.employee].append(slip)
     currency = frappe.get_cached_value('Company', owner, 'default_currency')
-    people, alerts = attendance_summary(attendance(owner, start, end), opts.absence)
+    people, alerts = attendance_summary(marks if marks is not None else attendance(owner, start, end), opts.absence)
     alert_dates = {x['day'] for x in alerts}
     for r in rows:
         marks = people[r.employee]
@@ -162,11 +162,25 @@ def _batches(owner, start, end):
     return found
 
 
+def _page_size(roster, offset, start, end):
+    # Keep expensive salary simulations bounded, but avoid separate requests
+    # for every 25 employees outside the period. Preserve the roster order.
+    active = size = 0
+    for person in roster[offset:offset + 200]:
+        if checks.employment(person, start, end) != 'Excluded':
+            if active >= 25:
+                break
+            active += 1
+        size += 1
+    return size
+
+
 @frappe.whitelist()
 def overview(month, offset=None, roster_token=None):
     owner = company()
     start, end = dates(month)
     opts = rules(owner)
+    marks = None
     if offset is None:
         data = checks.dashboard(month)
     else:
@@ -174,26 +188,34 @@ def overview(month, offset=None, roster_token=None):
             frappe.throw('Invalid payroll page.')
         offset = int(offset)
         roster = frappe.get_all('Employee', filters={'company':owner}, order_by='employee_name, name',
-            fields=['name', 'modified'])
+            fields=['name', 'modified', 'status', 'custom_sr_status', 'date_of_joining',
+                    'custom_sr_last_working_date', 'relieving_date', 'custom_sr_archived'])
         token = digest([owner, month, today(), opts, roster])
         if offset and (roster_token != token or offset >= len(roster)):
             frappe.throw('Employees changed. Refresh payroll.')
         names = [p.name for p in roster]
-        limit = 25
+        limit = _page_size(roster, offset, start, end)
         subset = names[offset:offset + limit]
-        data = checks.dashboard_rows(owner, month, subset or None, names)
+        from sr_hrms.services.hr_policy import preview_policy_scope
+        marks = attendance(owner, start, end)
+        with preview_policy_scope(owner):
+            data = checks.dashboard_rows(owner, month, subset or None, names, marks=marks)
         data.update(roster_token=token, total=len(names),
                     next_offset=offset+limit if len(names)>offset+limit else None)
         cfg = checks.center_config(owner)
         if not offset and len(names)>limit and cfg.get('bank_controls') and cfg.bank_duplicate:
             # Only return the identities needing review. Never send bank data or account hashes.
             by_account = defaultdict(list)
+            modes = {}
+            for profile in frappe.get_all('Employee Payroll Profile', filters=dict(
+                    company=owner, status='Active', effective_from=['<=', end]),
+                    fields=['employee', 'payment_mode'], order_by='effective_from desc'):
+                modes.setdefault(profile.employee, profile.payment_mode)
             for person in frappe.get_all('Employee', filters={'company':owner},
                     fields=['name','custom_sr_payment_mode','salary_mode','custom_sr_status']):
                 if person.custom_sr_status in ('Exited', 'Pending Onboarding'):
                     continue
-                mode = frappe.db.get_value('Employee Payroll Profile', dict(company=owner,employee=person.name,
-                    status='Active',effective_from=['<=',end]), 'payment_mode', order_by='effective_from desc')
+                mode = modes.get(person.name)
                 if (mode or person.custom_sr_payment_mode or person.salary_mode) in ('Bank','Bank Transfer'):
                     number, code, _ = checks.bank_details(frappe.get_doc('Employee',person.name))
                     if number:
@@ -203,7 +225,7 @@ def overview(month, offset=None, roster_token=None):
     for row in data['rows']:
         if row.get('preview_note'):
             row.warnings.remove(row.preview_note)
-    data['alerts'] = _describe(owner, start, end, data['rows'], opts)
+    data['alerts'] = _describe(owner, start, end, data['rows'], opts, marks)
     data['batches'] = _batches(owner, start, end)
     for row in data['rows']:
         if row.get('preview_from') and row.result == 'Ready':

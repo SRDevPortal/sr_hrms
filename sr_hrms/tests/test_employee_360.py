@@ -51,3 +51,28 @@ class EmployeeOverviewTests(unittest.TestCase):
             with self.assertRaises(frappe.ValidationError):
                 overview._number(n, 'days', True)
         self.assertEqual(overview._number('0.5', 'days', True), .5)
+
+    def test_manual_allocation_eligibility(self):
+        person = frappe._dict(company='QA')
+        policy = [frappe._dict(leave_policy='P')]
+        master = frappe._dict(company='QA', disabled=0, docstatus=1, has_permission=lambda op: True,
+            enable_monthly_accrual=True, leave_policy_details=[frappe._dict(leave_type='EL', monthly_earned_leave=1)])
+        def state(balances):
+            return overview._allocation_state(person, date.today(), policy, balances)
+        with patch('frappe.has_permission', return_value=True), patch('frappe.get_doc', return_value=master), \
+                patch('frappe.get_list', side_effect=lambda dt, **kw: kw['filters']['name'][1]):
+            self.assertEqual(state([]), 'No manual allocation due')
+            master.leave_policy_details.append(frappe._dict(leave_type='SL'))
+            self.assertEqual(state([]), 'Missing')
+            self.assertEqual(state([frappe._dict(leave_type='SL')]), 'Set')
+            self.assertEqual(state([frappe._dict(leave_type='EL')]), 'Missing')
+            master.disabled = 1
+            self.assertEqual(state([]), 'Review')
+            policy.clear()
+            self.assertEqual(state([]), 'Review')
+
+    def test_allocation_race_returns_empty_choices(self):
+        with patch.object(overview, '_editor', return_value=frappe._dict(company='QA')), \
+                patch.object(overview, '_policy', return_value=(object(), None)), \
+                patch.object(overview, '_leave_options', return_value=[]):
+            self.assertEqual(overview.choices('E', overview.ALLOCATION, '2026-12-04'), [])

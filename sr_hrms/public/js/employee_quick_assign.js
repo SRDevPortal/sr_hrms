@@ -24,6 +24,10 @@ sr_hrms.assign_from_profile = function (data, item, current, load) {
       allocation = kind === 'Leave Allocation';
     const list = payroll ? [] : (await frappe.call({ method: api + 'choices', args, type: 'GET' })).message;
     if (!current()) return;
+    if (allocation && !list.length) {
+      await load();
+      return frappe.show_alert({message: __('No manual allocation due. Check current balances and accruals.'), indicator: 'blue'});
+    }
     if (!payroll && !list.length)
       return frappe.msgprint(__('No eligible options found. Check company setup and access.'));
     const fields = [];

@@ -492,7 +492,16 @@ body:has(.al-compose .ac-preview:modal) {
 }
 @media (max-width: 1150px) {
   .al-compose dialog.ac-preview:not(:modal) {
-    display: none;
+    position: relative;
+    inset: auto;
+    order: -1;
+    max-height: none;
+  }
+  .al-compose dialog.ac-preview:not(:modal) iframe {
+    height: clamp(240px, 38dvh, 400px);
+  }
+  .al-compose .ac-preview:not(:modal) .ac-pages {
+    flex-wrap: wrap;
   }
   .al-compose .ac-layout {
     max-width: 790px;

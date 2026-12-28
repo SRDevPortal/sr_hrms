@@ -67,7 +67,7 @@ frappe.pages['employee-360'].on_page_load = function(wrapper) {
         const stats=d.attendance?`<div class="stat360">${['Present','Absent','Half Day','Weekly Off'].map(k=>`<div class="panel360">${caption(k)}<strong>${c[k]||0}</strong></div>`).join('')}</div>`:'';
         const empUrl='/app/employee/'+encodeURIComponent(e.name);
         const checks=d.checks.map((r,i)=>`<div class="flexline item360"><span>${esc(r.label)}</span>
-            <div class="flexline">${tag(r.state,r.state!=='Set')}${r.url?link(r.url,'View'):`<button class="link360" data-setup="${i}">${r.can_assign?"Assign":"Review"}</button>`}</div></div>`).join('');
+            <div class="flexline">${tag(r.state,['Missing','Review'].includes(r.state))}${r.state==='No manual allocation due'?'':r.url?link(r.url,'View'):`<button class="link360" data-setup="${i}">${r.can_assign?"Assign":"Review"}</button>`}</div></div>`).join('');
         let body;
         if(tab==='Overview'){
             const info=[['Department',e.department],['Designation',e.designation],['Joining date',date(e.date_of_joining)],

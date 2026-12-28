@@ -99,14 +99,13 @@ def profile(employee, month):
             ('Salary assignment', salary, 'Salary Structure Assignment'), ('Payroll profile', payroll, 'Employee Payroll Profile')]:
         if rows is None or not in_scope:
             continue
-        if dt == ALLOCATION and rows and policy and len(policy) == 1 and frappe.has_permission('Leave Policy','read'):
-            master = frappe.get_doc('Leave Policy', policy[0].leave_policy)
-            if (master.company == person.company and not master.disabled and master.docstatus == 1
-                    and master.has_permission('read') and _leave_options(master, person, day)):
-                rows = []
         state = 'Missing' if not rows else 'Review' if len(rows) > 1 and dt != ALLOCATION else 'Set'
+        if dt == ALLOCATION:
+            state = _allocation_state(person, day, policy, balances)
+            if state == 'Missing':
+                rows = []  # A second eligible leave type still needs an allocation.
         checks.append(dict(label=title, state=state, doctype=dt, url=rows[0].url if len(rows)==1 else None,
-            can_assign=not rows and details['status'] in ('Active', 'On Leave') and
+            can_assign=state == 'Missing' and details['status'] in ('Active', 'On Leave') and
             person.has_permission('write') and frappe.has_permission(dt, 'create')))
     return dict(employee=details, records=archive['records'], documents=documents, checks=checks,
                 as_of=day, in_scope=in_scope, attendance=marks, counts=totals, leaves=leaves,
@@ -149,8 +148,21 @@ def _policy(person, day):
     return policy, rows[0]
 
 
-def _leave_options(policy, person, day):
-    allocated = effective(_rows(person, ALLOCATION, 'from_date to_date leave_type', status='Active'), day)
+def _allocation_state(person, day, policy, balances):
+    if not policy or len(policy) != 1 or not frappe.has_permission('Leave Policy', 'read'):
+        return 'Set' if balances else 'Review'
+    master = frappe.get_doc('Leave Policy', policy[0].leave_policy)
+    if (master.company != person.company or master.disabled or master.docstatus != 1
+            or not master.has_permission('read') or not frappe.has_permission('Leave Type', 'read')):
+        return 'Review'
+    if _leave_options(master, person, day, balances):
+        return 'Missing'
+    return 'Set' if balances else 'No manual allocation due'
+
+
+def _leave_options(policy, person, day, allocated=None):
+    if allocated is None:
+        allocated = effective(_rows(person, ALLOCATION, 'from_date to_date leave_type', status='Active'), day)
     existing = {a.leave_type for a in allocated or []}
     types = [d.leave_type for d in policy.leave_policy_details if d.leave_type not in existing
              and not (policy.enable_monthly_accrual and d.monthly_earned_leave)]
@@ -179,7 +191,7 @@ def choices(employee, kind, day):
         policy, _ = _policy(person, getdate(day))
         options = _leave_options(policy, person, getdate(day))
         if not options:
-            frappe.throw('No manual allocation is due. Check existing balances or monthly accrual.')
+            return []
         query.update(name=['in', options])
     rows = frappe.get_list(master, filters=query, fields=['name', label], order_by=label+' asc', limit_page_length=0)
     return [dict(value=r.name, label=r.get(label) or r.name) for r in rows]

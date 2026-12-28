@@ -253,7 +253,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     // Frappe detects the asset type from the final extension, including the query string.
     await frappe.require([
       '/assets/sr_hrms/js/appointment_fields.js',
-      '/assets/sr_hrms/css/appointment_compose.css?editor=5.css',
+      '/assets/sr_hrms/css/appointment_compose.css?editor=6.css',
       '/assets/sr_hrms/js/appointment_offer.js?editor=4.js',
     ]);
     const choices=await api('offer_options');
@@ -465,7 +465,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
         showPage(!v.employee?'letter':selectSalary?'salary':part);
         pane.addClass('has-document');
         state.text(!v.employee?'Template preview · Select an employee to fill in the details.':p.missing.length?'Missing details · '+p.missing.map(k=>extra.label(k)).join(', '):hint||'Ready for review');
-        if(requested==='salary'&&narrow.matches&&pages.salary)expandPreview();
+        if(requested==='salary'&&narrow.matches&&pages.salary&&!pane[0].matches(':modal'))pane[0].scrollIntoView({block:'center'});
       }catch(e){
         if(n===previewSequence)emptyPreview('Preview unavailable','Check the letter details, custom fields and salary rows, then retry.',true);
       }

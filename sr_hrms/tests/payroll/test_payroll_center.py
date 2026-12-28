@@ -283,3 +283,35 @@ class PayrollSafeguards(unittest.TestCase):
         for target in ('On hold', 'Pending'):
             with self.assertRaises(frappe.ValidationError):
                 pc._payment(frappe._dict(status='Submitted'), {}, dict(rows=[row]), 'A', target, 'test')
+
+
+class OverviewPaging(unittest.TestCase):
+    def test_mixed_roster(self):
+        start, end = pc.dates('2026-12')
+        for step in (1, 8, 1000):
+            roster = [frappe._dict(status='Active' if i % step == 0 else 'Pending Onboarding')
+                      for i in range(664)]
+            offset = pages = 0
+            while offset < len(roster):
+                size = pc._page_size(roster, offset, start, end)
+                self.assertTrue(0 < size <= 200)
+                self.assertLessEqual(sum(r.status == 'Active' for r in roster[offset:offset+size]), 25)
+                offset += size
+                pages += 1
+            self.assertEqual(offset, len(roster))
+            self.assertEqual(pages, 27 if step == 1 else 4)
+
+    def test_policy_scope_restores_and_isolates(self):
+        from sr_hrms.services import hr_policy
+        with patch('frappe.db.exists', return_value=False), patch('frappe.get_all', return_value=[]) as lookup:
+            with hr_policy.preview_policy_scope('A'):
+                self.assertIsNone(hr_policy.policy_for('A', '2026-12-01'))
+                lookup.assert_not_called()
+                hr_policy.policy_for('B', '2026-12-01')
+                self.assertEqual(lookup.call_count, 1)
+            hr_policy.policy_for('A', '2026-12-01')
+            self.assertEqual(lookup.call_count, 2)
+        with patch('frappe.db.exists', return_value=True), patch('frappe.get_all', return_value=[]) as lookup:
+            with hr_policy.preview_policy_scope('A'):
+                hr_policy.policy_for('A', '2026-12-01')
+                lookup.assert_called_once()

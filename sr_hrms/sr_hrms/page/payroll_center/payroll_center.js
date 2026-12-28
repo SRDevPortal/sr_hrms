@@ -193,29 +193,89 @@ frappe.pages['payroll-center'].on_page_load = function (wrapper) {
         [r.employee_name, r.employee, r.department].join(' ').toLowerCase().includes(query.toLowerCase())
     );
   }
+  // Keep all payroll actions unavailable until every page has passed the roster check.
+  async function loadPreview(period, id) {
+    const plan = await call('preview_plan', { month: period });
+    if (id !== revision) return;
+    const results = new Map();
+    const parts = [];
+    const total = plan.rows.length;
+    const panel = find('.pc-main').html(`
+      <section class="pc-panel pc-loading">
+        <div class="pc-row"><strong>Checking payroll</strong>
+          <input type="search" aria-label="Find employee" placeholder="Find employee" value="${esc(query)}">
+        </div>
+        <progress aria-label="Payroll checks" max="${total || 1}" value="0"></progress>
+        <div class="pc-row"><span role="status" class="pc-progress"></span>
+          <small>Selection opens after all checks finish.</small></div>
+        <div class="pc-table"></div>
+      </section>`);
+    find('.pc-company').text(plan.company);
+    find('.pc-message').empty();
+    function showPending() {
+      const matched = plan.rows.filter((r) => [r.employee_name, r.employee, r.department]
+        .join(' ').toLowerCase().includes(query.toLowerCase()));
+      panel.find('progress').val(results.size);
+      panel.find('.pc-progress').text(`${results.size} of ${total} checked ? Showing ${Math.min(30, matched.length)} of ${matched.length}`);
+      panel.find('.pc-table').html(table(['Employee', 'Department', 'Preliminary check'],
+        matched.slice(0, 30).map(r => {
+          const checked = results.get(r.employee);
+          const status = checked ? (checked.errors[0] || checked.warnings[0] || 'Checked')
+            : r.state === 'Excluded' ? 'Outside payroll period' : 'Checking?';
+          return [esc(r.employee_name) + '<small>' + esc(r.employee) + '</small>',
+            esc(r.department || '?'), esc(status)];
+        })));
+    }
+    panel.find('input').on('input', function (event) {
+      event.stopPropagation();
+      query = this.value;
+      showPending();
+    });
+    showPending();
+    let cursor = 0;
+    let failed = false;
+    async function loadPage() {
+      while (!failed && id === revision && cursor < plan.offsets.length) {
+        const index = cursor++;
+        const offset = plan.offsets[index];
+        const part = await call('overview', { month: period, offset, roster_token: plan.roster_token });
+        if (failed || id !== revision) return;
+        if (part.roster_token !== plan.roster_token || part.total !== total ||
+            (part.next_offset ?? total) !== (plan.offsets[index + 1] ?? total) ||
+            part.rows.length !== (plan.offsets[index + 1] ?? total) - offset ||
+            part.rows.some((r, i) => r.employee !== plan.rows[offset + i].employee)) {
+          throw new Error('Payroll roster changed');
+        }
+        parts[index] = part;
+        for (const row of part.rows) results.set(row.employee, row);
+        showPending();
+      }
+    }
+    try {
+      await Promise.all([loadPage(), loadPage()]);
+    } catch (error) {
+      failed = true;
+      throw error;
+    }
+    if (id !== revision) return;
+    if (results.size !== total) throw new Error('Incomplete payroll roster');
+    const info = parts[0];
+    info.rows = parts.flatMap(part => part.rows);
+    info.issues = [...new Set(parts.flatMap(part => part.issues))];
+    info.next_offset = null;
+    return info;
+  }
   async function refresh() {
     const id = ++revision;
     data = batch = null;
     selected.clear();
-    find('.pc-main').empty();
+    find('.pc-main, .pc-caption').empty();
     find('.pc-message').text(month() ? 'Checking attendance, salary setup and slips…' : 'Choose a month.');
     if (!month()) return;
     try {
       const period = month();
-      const info = await call('overview', { month: period, offset: 0 });
+      const info = await loadPreview(period, id);
       if (id !== revision) return;
-      while (info.next_offset) {
-        find('.pc-message').text(`Checked ${info.rows.length} of ${info.total} employees…`);
-        const part = await call('overview', {
-          month: period,
-          offset: info.next_offset,
-          roster_token: info.roster_token,
-        });
-        if (id !== revision) return;
-        info.rows.push(...part.rows);
-        info.issues = [...new Set([...info.issues, ...part.issues])];
-        info.next_offset = part.next_offset;
-      }
       const shared = new Set(info.shared || []);
       for (const row of info.rows) {
         if (shared.has(row.employee) && row.bank === 'Valid format') {
@@ -244,7 +304,11 @@ frappe.pages['payroll-center'].on_page_load = function (wrapper) {
       );
       render();
     } catch (e) {
-      if (id === revision) find('.pc-message').text('Unable to load payroll. Check access and refresh.');
+      if (id === revision) {
+        data = null;
+        find('.pc-main').empty();
+        find('.pc-message').text('Checks did not finish. Refresh to reload all employees before running payroll.');
+      }
     }
   }
   function render() {

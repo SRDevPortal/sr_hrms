@@ -6,7 +6,7 @@ import math
 from datetime import date
 
 import frappe
-from sr_hrms.services import employee_gateway
+from sr_hrms.services import employee_gateway, payroll_preview_reads
 from sr_hrms.single_company import effective_roles
 from frappe import _
 from frappe.utils import add_days, date_diff, flt, getdate, get_first_day, get_last_day, today
@@ -79,6 +79,7 @@ def validate_monthly_payroll_dates(doc):
         frappe.throw(_("Payment Date cannot be before End Date."))
 
 
+@payroll_preview_reads.cached
 def get_active_salary_assignment(employee, company, start_date, end_date):
     rows = employee_gateway.get_all(
         "Salary Structure Assignment",
@@ -109,6 +110,7 @@ def get_active_salary_assignment(employee, company, start_date, end_date):
     return None
 
 
+@payroll_preview_reads.cached
 def get_salary_assignment_segments(employee, company, start_date, end_date):
     period_start, period_end = getdate(start_date), getdate(end_date)
     rows = employee_gateway.get_all(
@@ -147,6 +149,7 @@ def get_salary_assignment_segments(employee, company, start_date, end_date):
     return segments
 
 
+@payroll_preview_reads.cached
 def get_active_payroll_profile(employee, company, start_date, end_date):
     rows = employee_gateway.get_all(
         "Employee Payroll Profile",
@@ -191,6 +194,7 @@ def get_active_payroll_profile(employee, company, start_date, end_date):
     )
 
 
+@payroll_preview_reads.cached
 def get_active_work_schedule(employee, company, start_date, end_date):
     rows = employee_gateway.get_all(
         "Work Schedule Assignment",
@@ -1298,6 +1302,7 @@ def _eval_node(node, context):
     frappe.throw(_("Only numbers, known salary variables, and + - * / are allowed in salary formulas."))
 
 
+@payroll_preview_reads.cached
 def _holiday_dates(holiday_list, start_date, end_date):
     if not holiday_list:
         return set()
@@ -1396,6 +1401,7 @@ def _present_fraction(attendance_status):
     return 0
 
 
+@payroll_preview_reads.cached
 def _attendance_map(employee, start_date, end_date):
     rows = employee_gateway.get_all(
         "Attendance",
@@ -1406,6 +1412,7 @@ def _attendance_map(employee, start_date, end_date):
     return {str(row.attendance_date): row.attendance_status for row in rows}
 
 
+@payroll_preview_reads.cached
 def _leave_map(employee, start_date, end_date):
     if frappe.db.exists('Short Leave Request', {'employee': employee, 'status': 'Pending Approval',
             'attendance_date': ['between', [start_date, end_date]]}):

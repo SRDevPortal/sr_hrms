@@ -7,8 +7,13 @@ from sr_hrms.services.attendance.rules import require_company_hr_manager
 
 
 def effective_day(employee, day, base):
-    rows = frappe.get_all('Work Schedule Exception', filters={'employee': employee,
-        'attendance_date': day, 'status': 'Active'}, fields=['day_type', 'shift_type', 'expected_working_hours'], limit_page_length=2)
+    from sr_hrms.services.payroll_preview_reads import current
+    preview = current()
+    if preview is not None and employee in preview.employees and preview.start <= getdate(day) <= preview.end:
+        rows = preview.exceptions.get((employee, getdate(day)), [])
+    else:
+        rows = frappe.get_all('Work Schedule Exception', filters={'employee': employee,
+            'attendance_date': day, 'status': 'Active'}, fields=['day_type', 'shift_type', 'expected_working_hours'], limit_page_length=2)
     if len(rows) > 1:
         frappe.throw('Multiple active roster exceptions require HR review.')
     if not rows:

@@ -175,6 +175,31 @@ def _page_size(roster, offset, start, end):
     return size
 
 
+def _roster(owner, month, opts):
+    roster = frappe.get_all('Employee', filters={'company':owner}, order_by='employee_name, name',
+        fields=['name', 'employee_name', 'department', 'modified', 'status', 'custom_sr_status', 'date_of_joining',
+                'custom_sr_last_working_date', 'relieving_date', 'custom_sr_archived'])
+    token = digest([owner, month, today(), opts, roster])
+    return roster, token
+
+
+@frappe.whitelist()
+def preview_plan(month):
+    """Return a searchable roster without salary amounts or payment details."""
+    owner = company()
+    start, end = dates(month)
+    roster, token = _roster(owner, month, rules(owner))
+    offsets = [0]
+    while offsets[-1] < len(roster):
+        nxt = offsets[-1] + _page_size(roster, offsets[-1], start, end)
+        if nxt >= len(roster):
+            break
+        offsets.append(nxt)
+    return dict(company=owner, roster_token=token, offsets=offsets, rows=[
+        dict(employee=p.name, employee_name=p.employee_name, department=p.department,
+             state=checks.employment(p, start, end)) for p in roster])
+
+
 @frappe.whitelist()
 def overview(month, offset=None, roster_token=None):
     owner = company()
@@ -187,18 +212,16 @@ def overview(month, offset=None, roster_token=None):
         if not re.fullmatch(r'[0-9]{1,8}', str(offset)):
             frappe.throw('Invalid payroll page.')
         offset = int(offset)
-        roster = frappe.get_all('Employee', filters={'company':owner}, order_by='employee_name, name',
-            fields=['name', 'modified', 'status', 'custom_sr_status', 'date_of_joining',
-                    'custom_sr_last_working_date', 'relieving_date', 'custom_sr_archived'])
-        token = digest([owner, month, today(), opts, roster])
-        if offset and (roster_token != token or offset >= len(roster)):
+        roster, token = _roster(owner, month, opts)
+        if (offset or roster_token is not None) and (roster_token != token or (offset and offset >= len(roster))):
             frappe.throw('Employees changed. Refresh payroll.')
         names = [p.name for p in roster]
         limit = _page_size(roster, offset, start, end)
         subset = names[offset:offset + limit]
         from sr_hrms.services.hr_policy import preview_policy_scope
         marks = attendance(owner, start, end)
-        with preview_policy_scope(owner):
+        from sr_hrms.services import payroll_preview_reads
+        with preview_policy_scope(owner), payroll_preview_reads.page(owner, subset, start, end):
             data = checks.dashboard_rows(owner, month, subset or None, names, marks=marks)
         data.update(roster_token=token, total=len(names),
                     next_offset=offset+limit if len(names)>offset+limit else None)

@@ -178,14 +178,21 @@ def inspect_employee(person, start, end, through, marks, india, config=None):
                 del frappe.local.message_log[before:]
 
     base = dict(company=owner, employee=emp, from_date=['<=', right])
-    salaries = frappe.get_all('Salary Structure Assignment',
-        filters=dict(base, status=['in', ['Active', 'Approved']]),
-        fields=['from_date', 'to_date', 'salary_structure', 'custom_sr_archived'])
+    from sr_hrms.services.payroll_preview_reads import current
+    preview = current()
+    if (preview is not None and preview.company == owner and emp in preview.employees
+            and preview.start == start and preview.end == end):
+        salaries = [r for r in preview.assignments[emp] if r.from_date <= right]
+        works = [r for r in preview.schedules[emp] if r.from_date <= right]
+    else:
+        salaries = frappe.get_all('Salary Structure Assignment',
+            filters=dict(base, status=['in', ['Active', 'Approved']]),
+            fields=['from_date', 'to_date', 'salary_structure', 'custom_sr_archived'])
+        works = frappe.get_all('Work Schedule Assignment', filters=dict(base, status='Active'),
+            fields=['from_date', 'to_date', 'work_schedule', 'custom_sr_archived'])
     problem = coverage(salaries, left, right)
     if problem:
         fail(problem + ' in salary assignment coverage')
-    works = frappe.get_all('Work Schedule Assignment', filters=dict(base, status='Active'),
-        fields=['from_date', 'to_date', 'work_schedule', 'custom_sr_archived'])
     works = [w for w in works if not w.to_date or w.to_date >= left]
     if len(works) != 1 or coverage(works, left, right) or works[0].custom_sr_archived:
         fail('One active work schedule must cover the employment period')

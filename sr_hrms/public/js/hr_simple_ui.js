@@ -19,7 +19,6 @@
   }
   const tasks = {
     people: ["Employees & joining", "Create the employee first, then complete their work, leave and salary setup.", [
-      ["Employee 360°", "Review employee details, setup, attendance, salary and history", "employee-360"],
       ["Employees", "Open an employee and use Work & Leave Assignment for working days, shift and leave policy", "employee"],
       ["Set employee salary", "Set salary, payment method, PF and TDS", "salary-structure-assignment"],
       ["Review profile changes", "Review employee requests to change their details", "employee-profile-change-request"],
@@ -43,7 +42,6 @@
       ["Adjust leave balance", "Record a correction with a clear reason", "leave-balance-adjustment"],
     ]],
     payroll: ["Monthly salary", "Set up salary and deductions first. Review attendance before calculating monthly payslips.", [
-      ["Payroll Center", "Review exceptions, prepare salaries and confirm payments", "payroll-center"],
       ["1. Set employee salary", "Set salary, payment method, deductions and start date", "salary-structure-assignment"],
       ["2. Add monthly adjustments", "Record approved extra earnings or deductions", "additional-salary"],
       ["Payroll readiness", "Check attendance, bank details and salary differences", "payroll-readiness"],

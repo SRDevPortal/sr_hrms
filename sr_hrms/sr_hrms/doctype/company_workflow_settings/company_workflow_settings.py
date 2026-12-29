@@ -11,18 +11,6 @@ class CompanyWorkflowSettings(Document):
             frappe.throw("Choose the configured HRMS company.", frappe.PermissionError)
         if not self.enabled:
             return
-        if self.get('center_rules'):
-            if not (0 < self.absence_alert <= 100 and 0 < self.net_alert <= 100):
-                frappe.throw('Set both payroll thresholds above 0 and at most 100%.')
-            if self.get('bank_controls') and not (1 <= (self.bank_min or 0) <= (self.bank_max or 0) <= 64):
-                frappe.throw('Choose minimum and maximum account lengths between 1 and 64.')
-            if (self.ot_alert or 0) < 0 or not 0 <= (self.deduction_alert or 0) <= 100:
-                frappe.throw('Enter non-negative overtime hours and a deduction percentage up to 100.')
-            for step in self.approval_steps:
-                if step.department and frappe.db.get_value('Department', step.department, 'company') != self.company:
-                    frappe.throw('Select an approval department from this company.')
-                if (step.minimum_net or 0) < 0 or not frappe.db.get_value('User', step.approver, 'enabled'):
-                    frappe.throw('Select an enabled approver and a non-negative threshold.')
         if self.routing:
             if not self.routes:
                 frappe.throw("Add a joining rule before enabling routing.")

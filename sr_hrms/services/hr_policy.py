@@ -1,32 +1,11 @@
 """Effective-dated rules. No active version means existing company rules apply."""
-from contextlib import contextmanager
-from contextvars import ContextVar
 import calendar
 import json
 import frappe
 from frappe.utils import getdate, flt, add_months, add_days, today
 
 
-_empty_policy_company = ContextVar('empty_policy_company', default=None)
-
-
-@contextmanager
-def preview_policy_scope(company):
-    """Avoid per-day policy lookups only for an empty company in this read-only preview."""
-    if (frappe.db.exists('HR Policy Assignment', dict(company=company, status='Active'))
-            or frappe.db.exists('HR Policy Settings', dict(company=company, status='Active'))):
-        yield
-        return
-    token = _empty_policy_company.set(company)
-    try:
-        yield
-    finally:
-        _empty_policy_company.reset(token)
-
-
 def policy_for(company, day, employee=None):
-    if company and _empty_policy_company.get() == company:
-        return None
     if employee:
         from sr_hrms.services.policy_assignment import assigned_policy
         assigned = assigned_policy(company, employee, getdate(day))

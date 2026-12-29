@@ -147,7 +147,7 @@ def assignment_breakdown(values):
             if is_hra(component): context.hra += amount
             if component.abbr and component.abbr.lower() != 'hra': context[component.abbr.lower()] = amount
             if rule and rule.affects_taxable_income: context.taxable_income += amount
-            lines.append(dict(component=component.name, label=component.salary_component or component.component_name or component.name,
+            lines.append(dict(label=component.salary_component or component.component_name or component.name,
                 category=category, calculation=expression, detail=detail,
                 rule=rule.name if rule else None,
                 pf_wages=(result.pf_wages if rule and not (variable or unsupported)

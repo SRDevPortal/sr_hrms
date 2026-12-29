@@ -31,16 +31,14 @@ class TestBharatAnnexure(FrappeTestCase):
             rule.activate();components[label]=component.name
         expected={}
         for pf,esi,ctc,gross,net,employer in [(1,1,20000,17550,15600,2450),(1,0,20000,18200,16400,1800),
-                                            (0,1,20000,19350,19200,650),(0,0,25000,25000,25000,0),
-                                            (1,0,27000,24570,22140,2430),(1,0,60000,57000,54000,3000)]:
-            employee=f._employee_with_payroll(original_joining_date=f.period_start,
-                                              current_company_joining_date=f.period_start)
+                                            (0,1,20000,19350,19200,650),(0,0,25000,25000,25000,0)]:
+            employee=f._employee_with_payroll()
             earnings=['Basic','HRA','Other']+(['Employer PF'] if pf else [])+(['Employer ESI'] if esi else [])
             deductions=(['Employee PF'] if pf else [])+(['Employee ESI'] if esi else [])
             def rows(labels,kind):
                 return [dict(salary_component=components[label],component_type=kind,rule_mode='Approved Payroll Rule') for label in labels]
             structure=gateway.get_doc(dict(doctype='Salary Structure',company=f.company.name,
-                structure_name=f'Annexure {pf} {esi} {ctc}',is_active='Yes',currency='INR',
+                structure_name=f'Annexure {pf} {esi}',is_active='Yes',currency='INR',
                 earnings=rows(earnings,'Earning'),deductions=rows(deductions,'Deduction'))).insert()
             assignment=gateway.get_doc('Salary Structure Assignment',{'employee':employee.name})
             assignment.update(dict(from_date=f.period_start,salary_structure=structure.name,salary_basis='Annual CTC',annual_ctc=ctc*12,
@@ -50,7 +48,7 @@ class TestBharatAnnexure(FrappeTestCase):
             self.assertEqual(assignment.monthly_gross,gross)
             expected[employee.name]=(gross,net,employer,ctc)
         slips=f._payroll_entry().generate_salary_slips()
-        self.assertEqual(len(slips),6)
+        self.assertEqual(len(slips),4)
         for name in slips:
             slip=gateway.get_doc('Salary Slip',name)
             with self.subTest(employee=slip.employee):

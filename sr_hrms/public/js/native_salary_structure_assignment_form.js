@@ -229,18 +229,6 @@ async function render_company_pf_summary(frm) {
             }
         }
         field.$wrapper.html(salary_pf_summary_html(data, frm.doc));
-        if (frm.is_new() && data.legacy_pf && frm.doc.pf_cost_mode !== 'Use existing setup') {
-            const notice = $('<div class="alert alert-warning">').text(
-                __('This template already calculates PF. Keep its existing formula or choose a template with approved employee and employer PF rules.')
-            );
-            $('<button type="button" class="btn btn-default btn-sm ml-2">')
-                .text(__('Keep existing PF setup')).on('click', async () => {
-                    if (frm.doc.salary_structure !== salary_structure || !frm.is_new()) return;
-                    await frm.set_value('pf_cost_mode', 'Use existing setup');
-                    await render_company_pf_summary(frm);
-                }).appendTo(notice);
-            field.$wrapper.prepend(notice);
-        }
     } catch (error) {
         if (frm._company_pf_preview_key === key) {
             const message = '<div class="text-danger">PF/ESIC configuration unavailable: ' + frappe.utils.escape_html(salary_preview_error(error)) + '</div>';

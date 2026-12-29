@@ -194,15 +194,9 @@ def cancel_settlement(name, reason):
 
 
 def add_encashment(doc):
-    preview = (getattr(doc, 'flags', None) or {}).get('readiness_preview')
-    if not preview:
-        employee_gateway.get_doc("Employee HRO", doc.employee, for_update=True)
+    employee_gateway.get_doc("Employee HRO", doc.employee, for_update=True)
     # Payroll must not silently omit encashment when the scheduled job was delayed.
-    if not preview and getdate(doc.end_date) == getdate(today()):
-        from sr_hrms.services.payroll_center import inside
-        from sr_hrms.services.payroll_readiness import last_day_enabled
-        preview = bool(inside.get() and last_day_enabled(doc.company, doc.end_date))
-    if not preview and policy_for(doc.company, get_first_day(doc.end_date), doc.employee):
+    if policy_for(doc.company, get_first_day(doc.end_date), doc.employee):
         for allocation in employee_gateway.get_all("Leave Allocation", filters={"employee": doc.employee,
                 "company": doc.company, "status": "Active", "from_date": ["<=", doc.end_date],
                 "to_date": [">=", get_first_day(doc.end_date)]}, pluck="name"):
@@ -214,9 +208,9 @@ def add_encashment(doc):
         if is_demo_month(doc.company, doc.end_date) and getdate(row.month) < get_first_day(doc.start_date):
             continue
         linked = active_slip(row.name)
-        if linked and linked[0][0] != (doc.flags.get('preview_existing') if preview else doc.name): continue
+        if linked and linked[0][0] != doc.name: continue
         component = employee_gateway.get_value("Salary Component", {"company": doc.company, "component_name": "Leave Encashment"})
-        if not component and not preview:
+        if not component:
             component = employee_gateway.get_doc(dict(doctype="Salary Component", company=doc.company, component_name="Leave Encashment",
                 component_type="Earning", payroll_category="Earning", affects_gross=1, affects_net_pay=1, is_taxable=1)).insert(ignore_permissions=True).name
         doc.append("earnings", dict(salary_component=component, component_name="Leave Encashment", component_type="Earning",

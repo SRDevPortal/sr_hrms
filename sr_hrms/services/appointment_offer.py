@@ -45,89 +45,14 @@ def split_default(doc):
     return bool(isinstance(raw, dict) and raw.get("offer_ctc_split"))
 
 
-def template_labels(doc):
-    raw = frappe.parse_json(doc.get("salary_breakup") or "null")
-    return raw.get("offer_labels", {}) if isinstance(raw, dict) else {}
-
-
-def label_components():
-    """Use component IDs so payroll renames do not change letter labels."""
-    active = [s.name for s in structures()]
-    if not active:
-        return []
-    rows = frappe.get_all("Salary Detail",
-        filters={"parenttype": "Salary Structure", "parent": ["in", active],
-                 "parentfield": ["in", ["earnings", "deductions"]]},
-        fields=["parent", "salary_component", "parentfield", "payroll_rule"], order_by="parentfield desc, idx asc")
-    if not rows:
-        return []
-    rules = list({r.payroll_rule for r in rows if r.payroll_rule})
-    categories = {r.name: r.category for r in frappe.get_all("Payroll Rule",
-        filters={"company": company(), "name": ["in", rules]}, fields=["name", "category"])} if rules else {}
-    components = {c.name: c for c in frappe.get_all("Salary Component",
-        filters={"company": company(), "name": ["in", list({r.salary_component for r in rows})]},
-        fields=["name", "salary_component", "component_name", "payroll_category"])}
-    result = []
-    for row in rows:
-        c = components.get(row.salary_component)
-        if c:
-            result.append(dict(structure=row.parent, component=c.name,
-                label=c.salary_component or c.component_name or c.name,
-                group=categories.get(row.payroll_rule) or ("Employee Deduction" if row.parentfield == "deductions" else c.payroll_category or "Earning")))
-    return result
-
-
-def validate_labels(values):
-    if not isinstance(values, dict):
-        frappe.throw("Enter salary labels by component.")
-    labels = {}
-    for key, value in values.items():
-        if (not isinstance(value, str) or len(value.strip()) > 100
-                or not value.isprintable() or "<" in value or ">" in value):
-            frappe.throw("Use plain text up to 100 characters for each letter label.")
-        if value.strip():
-            labels[key] = value.strip()
-    if labels:
-        rows = label_components()
-        if labels.keys() - {r["component"] for r in rows}:
-            frappe.throw("Review salary labels. A component is no longer in an active company structure.")
-        seen = {}
-        for row in rows:
-            component = row["component"]
-            label = labels.get(component, row["label"])
-            key = (row["structure"], row["group"], label.strip().casefold())
-            if seen.setdefault(key, component) != component:
-                frappe.throw("Use distinct letter labels within each salary group.")
-    return labels
-
-
-def apply_labels(lines, template_name):
-    if not template_name:
-        return
-    from sr_hrms.services.appointments import TEMPLATE
-    if not isinstance(template_name, str):
-        frappe.throw("Select an appointment template.")
-    doc = frappe.get_doc(TEMPLATE, template_name)
-    if doc.company != company() or doc.letter_kind != "Appointment Letter":
-        frappe.throw("Invalid appointment template.", frappe.PermissionError)
-    labels = template_labels(doc)
-    for line in lines:
-        if line.get("component") in labels:
-            line["label"] = labels[line["component"]]
-
-
 def save_defaults(doc, values):
     previous, existing = template_salary(doc)
     structure = values.get("offer_structure", previous) or None
     if doc.letter_kind != "Appointment Letter":
         structure = None
     split = bool(structure and values.get("offer_ctc_split", split_default(doc)) in (1,"1"))
-    previous_labels = template_labels(doc)
-    labels = values.get("offer_labels", previous_labels) if structure else {}
-    if split != split_default(doc) or labels != previous_labels:
+    if split != split_default(doc):
         require_admin()
-    if labels != previous_labels:
-        labels = validate_labels(labels)
     if structure != previous:
         require_admin()
         if structure and structure not in {r.name for r in structures()}:
@@ -137,8 +62,6 @@ def save_defaults(doc, values):
         salary = dict(salary or {}, offer_structure=structure)
     if split:
         salary["offer_ctc_split"] = 1
-    if labels:
-        salary["offer_labels"] = labels
     return json.dumps(salary)
 
 
@@ -221,7 +144,7 @@ def validate_pf_share(line, currency):
         )
 
 
-def assigned_quote(employee, day, current, label_template=None):
+def assigned_quote(employee, day, current):
     """Read the dated assignment server-side, including cost sharing and overrides."""
     from sr_hrms.services.company_workflows import settings_for
 
@@ -238,7 +161,6 @@ def assigned_quote(employee, day, current, label_template=None):
     result = salary_preview.assignment_breakdown(values)
     if result["warnings"] or result["incomplete"] or result["totals"]["additions"] or result["notices"]:
         frappe.throw("Resolve incomplete payroll inputs or warnings before importing fixed amounts.")
-    apply_labels(result["lines"], label_template)
     rows, rules = [], {}
     for line in result["lines"]:
         if line["category"] not in GROUPS or line["amount"] is None:
@@ -259,8 +181,6 @@ def assigned_quote(employee, day, current, label_template=None):
             frappe.throw("Assignment totals do not reconcile. Review payroll settings.")
     inputs = dict(source="assignment", structure=assigned.salary_structure, basis="Annual",
                   amount=salary["totals"]["ctc"]["annual"], pf="", esi="")
-    if label_template:
-        inputs["label_template"] = label_template
     record = dict(inputs=inputs, rules=rules, employee=employee, day=str(getdate(day)),
                   assignment=current.name, assignment_modified=str(assigned.modified),
                   structure_modified=str(frappe.db.get_value("Salary Structure", assigned.salary_structure, "modified")))
@@ -271,10 +191,9 @@ def assigned_quote(employee, day, current, label_template=None):
 def calculate(employee, day, options):
     if not isinstance(options, dict):
         frappe.throw("Enter salary calculation inputs.")
-    label_template = options.get("label_template")
     current = assignment(employee, day)
     if options.get("source") == "assignment":
-        return assigned_quote(employee, day, current, label_template)
+        return assigned_quote(employee, day, current)
     structure = options.get("structure")
     if not isinstance(structure, str) or structure not in {r.name for r in structures()}:
         frappe.throw("Choose an active salary structure for this company.")
@@ -341,9 +260,6 @@ def calculate(employee, day, options):
         expected["gross"] -= expected["recovery"]
         expected["deductions"] -= expected["recovery"]
         result["lines"] = [line for line in result["lines"] if not line.get("is_recovery")]
-    apply_labels(result["lines"], label_template)
-    if label_template:
-        inputs["label_template"] = label_template
     rows, rules, deferred, codes = [], {}, [], []
     for line in result["lines"]:
         if line["category"] not in GROUPS:
@@ -425,10 +341,6 @@ def attach(doc, details, values, old):
             frappe.throw("Confirm joining date and both CTC amounts before saving.")
         if offer.get("inputs", {}).get("source") != "assignment" and bool(details["template_snapshot"].get("offer_ctc_split")) != bool(offer.get("inputs", {}).get("ctc_split")):
             frappe.throw("Calculation basis has changed. Recalculate the offer.")
-        snapshot = details["template_snapshot"]
-        expected_template = snapshot["name"] if snapshot.get("offer_labels") else None
-        if offer.get("inputs", {}).get("label_template") != expected_template:
-            frappe.throw("Salary label settings changed. Recalculate the offer.")
         details["offer"] = checked(
             doc.employee, details["values"]["joining_date"], offer, details["salary_breakup"]
         )

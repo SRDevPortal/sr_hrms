@@ -28,8 +28,7 @@ class ActivationTests(unittest.TestCase):
         doc = frappe.get_doc(joining.APP, app['name'])
         doc.details = json.dumps(dict(first_name='Activation', last_name='Test',date_of_birth='1995-01-01',gender='Male',
             mobile_no='9999999999',address='Synthetic address',emergency_name='Test Contact',
-            emergency_relationship='Friend',emergency_phone='9999999998',
-            pan_number='ABCDE1234F', aadhaar_number='234567890123'))
+            emergency_relationship='Friend',emergency_phone='9999999998'))
         doc.documents = '[]'
         doc.status = 'Approved'
         joining.save(doc, 'Synthetic activation fixture')

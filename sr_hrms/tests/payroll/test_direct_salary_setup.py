@@ -27,7 +27,6 @@ class DirectSalarySetupTests(FrappeTestCase):
         frappe.set_user(hr.name)
         doc = gateway.get_doc(dict(doctype='Salary Structure Assignment', company=self.company.name,
             employee=employee.name, salary_structure=self.structure.name, from_date=self.period_start,
-            pf_cost_mode='Use existing setup', esi_cost_mode='Use existing setup',
             salary_basis='Monthly Gross', monthly_gross=27000, status='Draft', manage_payroll_profile=1,
             pf_override_method='Company Rule', payroll_pf_wage_limit_applicable=0))
         return employee, doc
@@ -57,14 +56,6 @@ class DirectSalarySetupTests(FrappeTestCase):
         self.assertEqual(doc.reload().status,'Active')
         self.assertEqual(doc.docstatus,1)
 
-    def test_legacy_formula_requires_explicit_compatible_choice(self):
-        from sr_hrms.services.company_pf import policy_summary
-        employee, doc = self.new_setup()
-        self.assertTrue(policy_summary(employee.name, self.structure.name, self.period_start)['legacy_pf'])
-        doc.pf_cost_mode = 'Both shares from salary'
-        with self.assertRaisesRegex(frappe.ValidationError, 'legacy PF'):
-            doc.insert()
-
     def test_employee_and_invalid_or_overlapping_setup_denied(self):
         employee, doc = self.new_setup()
         doc.monthly_gross=-1
@@ -72,7 +63,7 @@ class DirectSalarySetupTests(FrappeTestCase):
         doc.monthly_gross=27000
         doc.insert()
         duplicate = gateway.get_doc(dict(doctype='Salary Structure Assignment',company=self.company.name,
-            employee=employee.name,salary_structure=self.structure.name,pf_cost_mode='Use existing setup',esi_cost_mode='Use existing setup',from_date=self.period_start,
+            employee=employee.name,salary_structure=self.structure.name,from_date=self.period_start,
             monthly_gross=27000,status='Draft'))
         with self.assertRaises(frappe.ValidationError):duplicate.insert()
         frappe.set_user('Administrator')
@@ -96,7 +87,7 @@ class DirectSalarySetupTests(FrappeTestCase):
         original=gateway.get_doc('Salary Slip',slips[0]).net_pay
         previous=gateway.get_value('Salary Structure Assignment',{'employee':employee.name},'name')
         revision=gateway.get_doc(dict(doctype='Salary Structure Assignment',company=self.company.name,
-            employee=employee.name,salary_structure=self.structure.name,pf_cost_mode='Use existing setup',esi_cost_mode='Use existing setup',from_date=add_days(self.period_end,1),
+            employee=employee.name,salary_structure=self.structure.name,from_date=add_days(self.period_end,1),
             monthly_gross=110000,status='Draft',manage_payroll_profile=1,pf_override_method='Company Rule')).insert()
         self.assertEqual(revision.status,'Active')
         self.assertEqual(str(gateway.get_value('Salary Structure Assignment',previous,'to_date')),str(self.period_end))

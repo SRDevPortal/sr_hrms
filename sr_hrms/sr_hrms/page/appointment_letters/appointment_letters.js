@@ -129,8 +129,6 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     await frappe.require('/assets/sr_hrms/js/appointment_fields.js');
     const t=name?await api('get_template',{name}):{body:overview.sample,policies:overview.sample_policies,policies_heading:'Employment policies',accent_color:'#166b65',expiry_days:30,signatory:frappe.session.user,font_size:14,page_size:'A4',letter_heading:'Appointment letter'};
     const defaults=await api('offer_options');
-    const components=defaults.can_configure ? await api('offer_label_components') : [];
-    const labels=new Map(Object.entries(t.offer_labels || {}));
     const heads=(await frappe.call({method:'sr_hrms.services.letterheads.listing'})).message;
     const fields=[{fieldtype:'HTML',options:'<a href="/app/letterhead-studio">Manage letterheads</a>'},{fieldname:'custom_letter_head',fieldtype:'Select',label:'Letterhead',options:[{value:'',label:'Company default / existing branding'},...heads.items.filter(x=>x.company===heads.company&&!x.disabled).map(x=>({value:x.name,label:x.brand}))]},{fieldtype:'Section Break',label:'Company identity'},
       {fieldname:'title',fieldtype:'Data',label:'Template name',reqd:1},
@@ -161,8 +159,6 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       {fieldname:'offer_ctc_split',fieldtype:'Check',label:'Split CTC before calculating PF and ESIC',
         description:'Use the full CTC for the component split. Employer shares are included once.',
         read_only:!defaults.can_configure,depends_on:'eval:doc.offer_structure && doc.letter_kind!=="Letter of Intent"'},
-      {fieldname:'letter_label_editor',fieldtype:'HTML',hidden:!defaults.can_configure,
-        depends_on:'eval:doc.offer_structure && doc.letter_kind!=="Letter of Intent"'},
       {fieldtype:'Section Break',label:'Approval & delivery'},
       {fieldname:'signatory',fieldtype:'Link',options:'User',label:'Authorized HR / Admin signatory',reqd:1},
       {fieldname:'signatory_title',fieldtype:'Data',label:'Signatory designation',reqd:1},
@@ -179,50 +175,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
       {fieldname:'approved_wording',fieldtype:'Check',label:'I confirm this wording is approved for use'},
       {fieldtype:'HTML',options:'<small>Signing method: authenticated login, explicit consent and typed electronic acknowledgement. No external e-sign provider is used.</small>'}];
     fields.forEach(f=>{if(f.fieldname&&t[f.fieldname]!==undefined)f.default=t[f.fieldname];if(f.fieldname==='letter_kind')f.default=t.letter_kind||'Appointment Letter';});
-    const d=dialog(name?'Edit company template':'Create company template',fields,async v=>{v.letter_fields=customFields();v.salary_breakup=salaryValue(d);if(!defaults.can_configure){delete v.offer_structure;delete v.offer_ctc_split;}else{v.offer_labels=Object.fromEntries(labels);}await api('save_template',{values:v,name,revision:t.revision});overview=await api('overview');if(current)await open(current.name);frappe.show_alert({message:'Template saved',indicator:'green'});});
-    if(defaults.can_configure){
-      const editor=d.fields_dict.letter_label_editor.$wrapper;
-      const drawLabels=()=>{
-        editor.empty();
-        const selected=d.get_value('offer_structure');
-        if(!selected || d.get_value('letter_kind')==='Letter of Intent')return;
-        $('<h5>').text('Salary labels on this letter').appendTo(editor);
-        $('<p class="text-muted">').text('Leave blank to use the payroll name. Labels apply to this template wherever the same component is used.').appendTo(editor);
-        const seen=new Set();
-        function renderRows(target,rows){
-          for(const row of rows){
-            if(seen.has(row.component))continue;
-            seen.add(row.component);
-            const item=$('<label class="row align-items-center mb-2">').css('display','flex').appendTo(target);
-            const name=$('<span class="col-sm-6">').css('overflow-wrap','anywhere').appendTo(item);
-            $('<small class="text-muted d-block">').text(row.group).appendTo(name);
-            $('<span>').text(row.label).appendTo(name);
-            const box=$('<span class="col-sm-6">').appendTo(item);
-            $('<input class="form-control" type="text" maxlength="100" placeholder="Letter label">')
-              .val(labels.get(row.component)||'').on('input',function(){
-                const value=this.value.trim();
-                if(value)labels.set(row.component,value);
-                else labels.delete(row.component);
-              }).appendTo(box);
-          }
-        }
-        renderRows(editor,components.filter(row=>row.structure===selected));
-        const others=components.filter(row=>!seen.has(row.component));
-        if(others.length){
-          const more=$('<details>').appendTo(editor);
-          $('<summary class="mb-2">').text('Components from other active structures').appendTo(more);
-          renderRows(more,others);
-        }
-        for(const id of labels.keys()){
-          if(seen.has(id))continue;
-          const warning=$('<p class="text-muted">').text('Inactive component ? '+labels.get(id)+' ').appendTo(editor);
-          $('<button type="button" class="btn btn-xs btn-default">').text('Remove label')
-            .on('click',()=>{labels.delete(id);warning.remove();}).appendTo(warning);
-        }
-      };
-      for(const field of ['offer_structure','letter_kind'])d.fields_dict[field].df.onchange=drawLabels;
-      drawLabels();
-    }
+    const d=dialog(name?'Edit company template':'Create company template',fields,async v=>{v.letter_fields=customFields();v.salary_breakup=salaryValue(d);if(!defaults.can_configure){delete v.offer_structure;delete v.offer_ctc_split;}await api('save_template',{values:v,name,revision:t.revision});overview=await api('overview');if(current)await open(current.name);frappe.show_alert({message:'Template saved',indicator:'green'});});
     const customFields=window.appointmentFields.builder(d,t);
     d.$wrapper.addClass('al-salary-template');salarySummary(d);d.$wrapper.on('input change click','.form-control,.grid-remove-rows,.grid-add-row',()=>setTimeout(()=>salarySummary(d),100));
     if(t.logo_data)d.$wrapper.find('.al-logo-status').text('A company logo is configured.');
@@ -253,8 +206,8 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
     // Frappe detects the asset type from the final extension, including the query string.
     await frappe.require([
       '/assets/sr_hrms/js/appointment_fields.js',
-      '/assets/sr_hrms/css/appointment_compose.css?editor=6.css',
-      '/assets/sr_hrms/js/appointment_offer.js?editor=4.js',
+      '/assets/sr_hrms/css/appointment_compose.css?editor=5.css',
+      '/assets/sr_hrms/js/appointment_offer.js?editor=3.js',
     ]);
     const choices=await api('offer_options');
     const masterOptions=await api('editor_options');
@@ -465,7 +418,7 @@ frappe.pages['appointment-letters'].on_page_load = function(wrapper) {
         showPage(!v.employee?'letter':selectSalary?'salary':part);
         pane.addClass('has-document');
         state.text(!v.employee?'Template preview · Select an employee to fill in the details.':p.missing.length?'Missing details · '+p.missing.map(k=>extra.label(k)).join(', '):hint||'Ready for review');
-        if(requested==='salary'&&narrow.matches&&pages.salary&&!pane[0].matches(':modal'))pane[0].scrollIntoView({block:'center'});
+        if(requested==='salary'&&narrow.matches&&pages.salary)expandPreview();
       }catch(e){
         if(n===previewSequence)emptyPreview('Preview unavailable','Check the letter details, custom fields and salary rows, then retry.',true);
       }

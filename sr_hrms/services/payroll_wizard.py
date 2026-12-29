@@ -206,15 +206,11 @@ def calculate(company, month, employees, token, payroll_entry=None):
         entry.custom_sr_attendance_coverage = json.dumps(current['attendance_coverage'], sort_keys=True)
         entry.insert()
     entry.calculate_salary_days()
-    return _salary_review(entry.name, settle=True)
+    return salary_review(entry.name)
 
 
 @frappe.whitelist()
 def salary_review(payroll_entry):
-    return _salary_review(payroll_entry, settle=False)
-
-
-def _salary_review(payroll_entry, settle):
     entry = g.get_doc('Payroll Entry', payroll_entry)
     require_company_payroll_manager(entry.company)
     entry.check_permission('read')
@@ -227,7 +223,6 @@ def _salary_review(payroll_entry, settle):
             slip = g.get_doc('Salary Slip', saved) if saved else g.get_doc(dict(doctype='Salary Slip', employee=detail.employee, company=entry.company,
                 payroll_entry=entry.name, start_date=entry.start_date, end_date=entry.end_date, payment_date=entry.payment_date))
             if not saved:
-                slip.flags.readiness_preview = not settle
                 calculate_salary_slip(slip)
             return dict(employee=detail.employee, employee_name=detail.employee_name, payable_days=detail.payable_days,
                 gross=slip.gross_pay, deductions=slip.total_deduction, net=slip.net_pay,

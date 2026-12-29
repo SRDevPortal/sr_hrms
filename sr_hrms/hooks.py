@@ -31,8 +31,7 @@ from sr_hrms.asset_version import asset_url
 _hrms_css_version = sha256((Path(__file__).parent / "public/css/hrms.css").read_bytes()).hexdigest()[:12]
 _workspace_css_version = sha256((Path(__file__).parent / "public/css/workspace.css").read_bytes()).hexdigest()[:12]
 app_include_css = [f"/assets/sr_hrms/css/hrms.css?v={_hrms_css_version}",
-                   f"/assets/sr_hrms/css/workspace.css?v={_workspace_css_version}",
-                   asset_url("css/payroll_profile.css"), asset_url("css/employee_record.css")]
+                   f"/assets/sr_hrms/css/workspace.css?v={_workspace_css_version}"]
 _route_compat_version = sha256((Path(__file__).parent / "public/js/attendance_route_compat.js").read_bytes()).hexdigest()[:12]
 app_include_js = ["sr_hrms.bundle.js", asset_url("js/single_company.js"),
                   f"/assets/sr_hrms/js/attendance_route_compat.js?v={_route_compat_version}"]
@@ -44,7 +43,6 @@ doctype_list_js = {"User": "public/js/user_list.js", "Employee": "public/js/nati
     "Salary Structure Assignment": "public/js/native_salary_structure_assignment_list.js"}
 doctype_js = {"Employee": "public/js/native_employee_form.js"}
 app_include_js.append(asset_url('js/employee_file.js'))
-app_include_js.append(asset_url('js/employee_quick_assign.js'))
 app_include_js.append(asset_url('js/profile_documents.js'))
 doctype_js["User"] = "public/js/native_user_form.js"
 after_request = ["sr_hrms.services.clearance_links.preserve_login_destination"]

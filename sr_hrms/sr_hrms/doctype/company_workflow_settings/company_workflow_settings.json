@@ -27,45 +27,6 @@
       "description": "Block payroll for unresolved setup, bank transfer, attendance and employment errors. Reconcile slips before submission and payment. Review warnings remain advisory."
     },
     {
-      "fieldname": "center_rules", "fieldtype": "Check", "label": "Enable custom Payroll Center controls",
-      "description": "Applies to new Payroll Center runs. The default guide is preserved unless approval steps are required."
-    },
-    {
-      "fieldname": "absence_alert", "fieldtype": "Percent", "label": "Automatic absence alert threshold (%)", "default": "80", "depends_on":"eval:doc.center_rules"
-    },
-    {
-      "fieldname": "net_alert", "fieldtype": "Percent", "label": "Net pay change alert (%)", "default": "10", "depends_on":"eval:doc.center_rules"
-    },
-    {
-      "fieldname": "hold_bank", "fieldtype": "Check", "label": "Hold bank payments instead of blocking calculation", "depends_on":"eval:doc.center_rules"
-    },
-    {"fieldname":"last_day_run","label":"Allow Payroll Center on the last calendar day after attendance review","fieldtype":"Check","depends_on":"eval:doc.center_rules"},
-    {"fieldname":"bank_controls","label":"Use custom bank account checks","fieldtype":"Check","depends_on":"eval:doc.center_rules"},
-    {"fieldname":"bank_min","label":"Minimum account length","fieldtype":"Int","default":"9","depends_on":"eval:doc.center_rules && doc.bank_controls"},
-    {"fieldname":"bank_max","label":"Maximum account length","fieldtype":"Int","default":"18","depends_on":"eval:doc.center_rules && doc.bank_controls"},
-    {"fieldname":"bank_numeric","label":"Digits only","fieldtype":"Check","default":"1","depends_on":"eval:doc.center_rules && doc.bank_controls"},
-    {"fieldname":"bank_ifsc","label":"Require Indian IFSC","fieldtype":"Check","default":"1","depends_on":"eval:doc.center_rules && doc.bank_controls"},
-    {"fieldname":"bank_duplicate","label":"Warn about shared bank accounts","fieldtype":"Check","default":"1","depends_on":"eval:doc.center_rules && doc.bank_controls"},
-    {"fieldname":"bank_recheck","label":"Require independent review of changed bank details","fieldtype":"Check","depends_on":"eval:doc.center_rules && doc.bank_controls"},
-    {"fieldname":"ot_alert","label":"Overtime alert in hours","fieldtype":"Float","depends_on":"eval:doc.center_rules"},
-    {"fieldname":"deduction_alert","label":"Deduction alert as a percentage of gross","fieldtype":"Percent","depends_on":"eval:doc.center_rules"},
-    {
-      "fieldname": "all_together", "fieldtype": "Check", "label": "Require one batch for all eligible employees", "depends_on":"eval:doc.center_rules"
-    },
-    {
-      "fieldname": "review_missing", "fieldtype": "Check", "label": "Allow HR to acknowledge missing dates before attendance processing", "depends_on":"eval:doc.center_rules"
-    },
-    {
-      "fieldname":"guided_confirmation","label":"Require confirmation of automatic absences and flagged salary changes","fieldtype":"Check","depends_on":"eval:doc.center_rules","default":"0"
-    },
-    {
-      "fieldname":"inline_corrections","label":"Allow HR managers to correct attendance from Payroll Center","fieldtype":"Check","depends_on":"eval:doc.center_rules","default":"0"
-    },
-    {
-      "fieldname": "approval_steps", "fieldtype": "Table", "options":"Payroll Approval Step", "label": "Ordered payroll approvers", "depends_on":"eval:doc.center_rules",
-      "description":"Each matching user must have payroll manager access. Leave department blank for all. The creator cannot approve their own batch."
-    },
-    {
       "fieldname": "assignment_import",
       "label": "Allow exact salary assignment import in appointment letters",
       "fieldtype": "Check",
@@ -112,7 +73,6 @@
     "company",
     "enabled",
     "payroll_checks",
-    "center_rules", "absence_alert", "net_alert", "hold_bank", "last_day_run", "bank_controls", "bank_min", "bank_max", "bank_numeric", "bank_ifsc", "bank_duplicate", "bank_recheck", "ot_alert", "deduction_alert", "all_together", "review_missing", "guided_confirmation", "inline_corrections", "approval_steps",
     "assignment_import",
     "routing",
     "routes",

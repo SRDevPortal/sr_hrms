@@ -16,13 +16,6 @@
     const original = settings.onload;
     settings.onload = function (listview) {
         original?.call(this, listview);
-        if (frappe.session.user === 'Administrator' || ['HR HRO', 'Admin HRO'].some(r => frappe.user.has_role(r))) {
-            listview.page.add_inner_button(__('Employee 360°'), () => {
-                const selected = listview.get_checked_items();
-                if (selected.length > 1) return frappe.msgprint(__('Select one employee at a time.'));
-                frappe.set_route('employee-360', ...(selected.length ? [selected[0].name] : []));
-            });
-        }
         const ownedAccess = Boolean(frappe.boot.employee_owned_hrms_access);
         const canSync = frappe.session.user === 'Administrator' || frappe.user.has_role('Admin HRO') ||
             (ownedAccess ? frappe.boot.hrms_system_admin : frappe.user.has_role('HR HRO'));

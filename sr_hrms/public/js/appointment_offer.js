@@ -39,11 +39,9 @@ window.appointmentOffer = function (d, letter, choices, api, setSalary, refresh,
     override = false,
     initialized = false;
   const keys = ['structure', 'amount', 'basis', 'pf', 'esi'];
-  const labelOptions = () => template?.offer_labels ? {label_template: template.name} : {};
   const inputs = () => ({
     ...Object.fromEntries(keys.map((k) => [k, field(k).val()])),
     ctc_split: Number(!!template?.offer_ctc_split),
-    ...labelOptions(),
   });
   const context = () => ({ employee: get('employee'), day: get('joining_date') });
   const fingerprint = () => JSON.stringify([context(), get('template'), inputs()]);
@@ -222,7 +220,7 @@ window.appointmentOffer = function (d, letter, choices, api, setSalary, refresh,
     const args = request();
     result.text('Calculating…');
     try {
-      const out = await api('calculate_offer', { ...args, options: importAssigned ? {source:'assignment', ...labelOptions()} : inputs() });
+      const out = await api('calculate_offer', { ...args, options: importAssigned ? {source:'assignment'} : inputs() });
       if (n !== sequence || key !== fingerprint()) return;
       candidate = { key, salary: out.salary };
       render(out.salary, out.lines, importAssigned);

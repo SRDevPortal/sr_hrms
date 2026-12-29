@@ -78,18 +78,9 @@ class RuntimeStaffPermissionTests(unittest.TestCase):
                 audience='Everyone', recipient=self.fixture.user, reviewer=self.hr))
             for action in ('read', 'write', 'create', 'delete', 'submit', 'cancel'):
                 with self.subTest(doctype=dt, action=action):
-                    hr = bool(frappe.has_permission(dt, action, doc=doc, user=self.hr))
-                    admin = bool(frappe.has_permission(dt, action, doc=doc, user=self.admin))
-                    # Workflow configuration is admin-only. Attendance evidence needs
-                    # a separate audit grant, which the ordinary HR fixture lacks.
-                    if dt == 'Company Workflow Settings':
-                        self.assertFalse(hr)
-                        self.assertEqual(admin, action in ('read', 'write', 'create'))
-                    elif dt == 'Attendance Audit Entry':
-                        self.assertFalse(hr)
-                        self.assertEqual(admin, action == 'read')
-                    else:
-                        self.assertEqual(hr, admin)
+                    self.assertEqual(
+                        bool(frappe.has_permission(dt, action, doc=doc, user=self.hr)),
+                        bool(frappe.has_permission(dt, action, doc=doc, user=self.admin)))
             if meta.has_field('company'):
                 doc.company = 'Forbidden synthetic company'
                 for user in (self.hr, self.admin):

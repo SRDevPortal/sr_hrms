@@ -12,41 +12,13 @@ from sr_hrms.services.schedule_exceptions import effective_day
 from sr_hrms.single_company import company as site_company
 
 
-def center_config(owner):
-    cfg = settings_for(owner)
-    return cfg if cfg and cfg.get('center_rules') else frappe._dict()
-
-
-def last_day_enabled(owner, end):
-    return (getdate(end) == getdate(today()) == get_last_day(end)
-            and bool(center_config(owner).get('last_day_run')))
-
-
-def cutoff(owner, end):
-    return end if last_day_enabled(owner, end) else min(end, getdate(today()) - timedelta(days=1))
-
-
-def bank_details(doc):
-    raw = doc.get_password('custom_sr_bank_account_number', raise_exception=False) or doc.get('bank_ac_no')
-    number = re.sub(r'\s+', '', raw or '')
-    code = (doc.get('custom_sr_ifsc') or doc.get('ifsc_code') or '').strip().upper()
-    return number, code, doc.get('custom_sr_account_holder_name') or doc.employee_name
-
-
-def bank_errors(account, ifsc, india=True, config=None):
+def bank_errors(account, ifsc, india=True):
     errors = []
     account = re.sub(r'\s+', '', account or '')
     if not account:
         errors.append('Missing bank account')
     elif not re.fullmatch(r'[A-Za-z0-9-]+', account) or not re.search('[1-9]', account) or re.match('^[Xx]{3}', account):
         errors.append('Check bank account format')
-    if config and config.get('bank_controls'):
-        if account and not errors:
-            if not config.bank_min <= len(account) <= config.bank_max:
-                errors.append(f'Bank account must contain {config.bank_min} to {config.bank_max} characters')
-            if config.bank_numeric and not re.fullmatch('[0-9]+', account):
-                errors.append('Bank account must contain digits only')
-        india = bool(config.bank_ifsc)
     if india and not re.fullmatch('[A-Z]{4}0[A-Z0-9]{6}', (ifsc or '').strip().upper()):
         errors.append('Missing or invalid IFSC')
     return errors
@@ -99,19 +71,14 @@ def missing_days(employee, work, start, end, marks):
     return gaps
 
 
-def simulate(employee, company, start, end, through=None, project=False):
+def simulate(employee, company, start, end):
     detail = engine.calculate_employee_payroll_detail(employee, frappe._dict(
-        company=company, start_date=start, end_date=end), through=through, project=project)
+        company=company, start_date=start, end_date=end))
     if not detail:
         frappe.throw('Employment dates do not cover this payroll.')
     slip = gateway.get_doc(dict(doctype='Salary Slip', employee=employee, company=company,
                                 start_date=start, end_date=end, payment_date=end))
     engine._copy_detail_to_slip(slip, frappe._dict(detail))
-    slip.flags.readiness_preview = True
-    slip.flags.preview_through = through
-    slip.flags.preview_project = project
-    slip.flags.preview_existing = frappe.db.get_value('Salary Slip', dict(company=company,
-        employee=employee, start_date=start, end_date=end, status=['!=','Cancelled']), 'name')
     engine.calculate_salary_slip(slip)
     return slip
 
@@ -134,7 +101,7 @@ def amounts(slip):
 
 
 def components(slip):
-    return sorted((kind, line.salary_component or '', flt(line.amount, 2))
+    return sorted((kind, line.salary_component, flt(line.amount, 2))
                   for kind in ('earnings', 'deductions') for line in slip.get(kind) or [])
 
 
@@ -143,7 +110,7 @@ def compare(expected, actual):
             for key in METRICS if flt(flt(actual.get(key)) - flt(expected.get(key)), 2)}
 
 
-def inspect_employee(person, start, end, through, marks, india, config=None):
+def inspect_employee(person, start, end, through, marks, india):
     from sr_hrms.services.payroll_rules import approved_rule, validate_esi_eligibility
 
     emp, owner = person.name, person.company
@@ -178,21 +145,14 @@ def inspect_employee(person, start, end, through, marks, india, config=None):
                 del frappe.local.message_log[before:]
 
     base = dict(company=owner, employee=emp, from_date=['<=', right])
-    from sr_hrms.services.payroll_preview_reads import current
-    preview = current()
-    if (preview is not None and preview.company == owner and emp in preview.employees
-            and preview.start == start and preview.end == end):
-        salaries = [r for r in preview.assignments[emp] if r.from_date <= right]
-        works = [r for r in preview.schedules[emp] if r.from_date <= right]
-    else:
-        salaries = frappe.get_all('Salary Structure Assignment',
-            filters=dict(base, status=['in', ['Active', 'Approved']]),
-            fields=['from_date', 'to_date', 'salary_structure', 'custom_sr_archived'])
-        works = frappe.get_all('Work Schedule Assignment', filters=dict(base, status='Active'),
-            fields=['from_date', 'to_date', 'work_schedule', 'custom_sr_archived'])
+    salaries = frappe.get_all('Salary Structure Assignment',
+        filters=dict(base, status=['in', ['Active', 'Approved']]),
+        fields=['from_date', 'to_date', 'salary_structure', 'custom_sr_archived'])
     problem = coverage(salaries, left, right)
     if problem:
         fail(problem + ' in salary assignment coverage')
+    works = frappe.get_all('Work Schedule Assignment', filters=dict(base, status='Active'),
+        fields=['from_date', 'to_date', 'work_schedule', 'custom_sr_archived'])
     works = [w for w in works if not w.to_date or w.to_date >= left]
     if len(works) != 1 or coverage(works, left, right) or works[0].custom_sr_archived:
         fail('One active work schedule must cover the employment period')
@@ -217,8 +177,8 @@ def inspect_employee(person, start, end, through, marks, india, config=None):
     bank_issues = []
     if mode in ('Bank Transfer', 'Bank'):
         doc = frappe.get_doc('Employee', emp)
-        account, code, _ = bank_details(doc)
-        bank_issues = bank_errors(account, code, india, config)
+        account = doc.get_password('custom_sr_bank_account_number', raise_exception=False) or doc.get('bank_ac_no')
+        bank_issues = bank_errors(account, doc.get('custom_sr_ifsc') or doc.get('ifsc_code'), india)
         row.bank = 'Check' if bank_issues else 'Valid format'
     elif mode:
         row.bank = mode
@@ -246,25 +206,10 @@ def inspect_employee(person, start, end, through, marks, india, config=None):
             fail('ESIC enabled without both approved contribution rules')
         if profile and not profile.esi_applicable and esi:
             warn('ESIC rules present but profile is off. Confirm eligibility')
-    row.payment_mode = mode
-    row.bank_issues = bank_issues
     if not row.errors and left <= through:
-        cutoff = through if through < end else None
-        slip = check(simulate, emp, owner, start, end, cutoff)
+        slip = check(simulate, emp, owner, start, end)
         if slip:
             row.expected = amounts(slip)
-            row.monthly_gross = flt(slip.monthly_gross, 2)
-            row.overtime_hours = flt(slip.flags.get('preview_ot_hours'), 2)
-            row.pending_days = max((right - through).days, 0)
-            if row.pending_days:
-                projected = check(simulate, emp, owner, start, end, cutoff, True)
-                if projected:
-                    row.projected = amounts(projected)
-            row.breakdown = [dict(kind=kind, label=line.component_name or line.salary_component,
-                amount=flt(line.amount, 2), explanation=line.calculation_explanation or line.formula or '')
-                for kind in ('earnings', 'deductions') for line in slip.get(kind) or []]
-            row.days = {k: flt(slip.get(k), 2) for k in ('present_days','paid_leave_days','unpaid_days',
-                'weekly_off_days','holiday_days','absent_days','payroll_month_days','payable_days')}
             row.lines = components(slip)
             if slip.pf_employee_contribution or slip.pf_employer_contribution:
                 row.pf = 'Calculated'
@@ -284,19 +229,13 @@ def inspect_employee(person, start, end, through, marks, india, config=None):
             if slip.net_pay < 0:
                 warn('Review negative net pay')
     if left > through:
-        row.preview_from = left
-        row.joined = person.date_of_joining
-        row.preview_date = left + timedelta(days=1)
-        if config and config.get('last_day_run'):
-            row.preview_date = min(row.preview_date, end)
-        row.preview_note = f'Salary preview from {row.preview_date:%d %b %Y}'
-        warn(row.preview_note)
+        warn('No completed employment dates in this month')
     row.errors = list(dict.fromkeys(row.errors + bank_issues))
     row.warnings = list(dict.fromkeys(row.warnings))
     return row
 
 
-def inspect_month(owner, start, end, names=None, attendance_rows=None):
+def inspect_month(owner, start, end, names=None):
     filters = {'company': owner}
     if names is not None:
         filters['name'] = ['in', sorted(names)]
@@ -304,16 +243,12 @@ def inspect_month(owner, start, end, names=None, attendance_rows=None):
         fields='name employee_name department company date_of_joining relieving_date custom_sr_last_working_date status custom_sr_status custom_sr_archived custom_sr_payment_mode salary_mode custom_sr_uan_masked custom_sr_esic_ip_number_masked'.split())
     if names is not None and set(names) != {p.name for p in people}:
         frappe.throw('Invalid payroll selection.', frappe.PermissionError)
-    through = cutoff(owner, end)
-    config = center_config(owner)
+    through = min(end, getdate(today()) - timedelta(days=1))
     from sr_hrms.services.payroll_coverage import discover
     closed = discover(owner, start, end, {p.name for p in people})
     marks, pending = defaultdict(Counter), defaultdict(set)
-    if attendance_rows is None:
-        attendance_rows = frappe.get_all('Attendance', filters={'company': owner,
-            'attendance_date': ['between', [start, end]], 'docstatus': ['<', 2], 'custom_sr_archived': 0},
-            fields=['employee', 'attendance_date', 'attendance_status', 'processing_status'])
-    for a in attendance_rows:
+    for a in frappe.get_all('Attendance', filters={'company': owner, 'attendance_date': ['between', [start, end]],
+            'docstatus': ['<', 2], 'custom_sr_archived': 0}, fields=['employee', 'attendance_date', 'attendance_status', 'processing_status']):
         if a.processing_status in ('Draft', 'Exception'):
             pending[a.employee].add('Attendance in draft or exception')
         if a.attendance_status:
@@ -331,24 +266,16 @@ def inspect_month(owner, start, end, names=None, attendance_rows=None):
             pending[emp].add('Resolve ' + doctype)
     india = frappe.db.get_value('Company', owner, 'country') == 'India'
     rows = []
-    shared = defaultdict(list)
     for p in people:
-        row = inspect_employee(p, start, end, through, marks[p.name], india, config)
-        if config.get('bank_controls') and config.bank_duplicate and row.bank == 'Valid format':
-            account, code, _ = bank_details(frappe.get_doc('Employee', p.name))
-            shared[(account.upper(), code)].append(row)
+        row = inspect_employee(p, start, end, through, marks[p.name], india)
         row.closed = p.name in closed
         if row.state != 'Excluded':
             row.errors.extend(sorted(pending[p.name]))
         rows.append(row)
-    for group in shared.values():
-        if len(group) > 1:
-            for row in group:
-                row.warnings.append('Shared bank account. Verify the beneficiaries before paying.')
     return rows
 
 
-def reconcile(rows, owner, start, end, entry=None, roster=None):
+def reconcile(rows, owner, start, end, entry=None):
     filters = dict(company=owner, start_date=start, end_date=end, docstatus=['<', 2],
                    status=['!=', 'Cancelled'])
     if entry:
@@ -363,8 +290,6 @@ def reconcile(rows, owner, start, end, entry=None, roster=None):
         'Payroll Entry', filters=dict(company=owner, start_date=start, end_date=end, payroll_type='Regular',
             docstatus=['<', 2], status=['not in', ['Reversed', 'Cancelled', 'Draft', 'Calculated']]), pluck='name')]
     for saved in entries:
-        if saved.status == 'Calculated':
-            continue
         members = {x.employee for x in saved.employees}
         expected.update(members)
         actual = [s for group in slips.values() for s in group if s.payroll_entry == saved.name]
@@ -373,7 +298,7 @@ def reconcile(rows, owner, start, end, entry=None, roster=None):
         for key, field in [('gross_pay', 'total_gross_pay'), ('total_deduction', 'total_deductions'), ('net_pay', 'total_net_pay')]:
             if flt(sum(flt(s.get(key)) for s in actual) - flt(saved.get(field)), 2):
                 problems.append(f'{saved.name} • Check {field.replace("_", " ")}')
-    if set(slips) - (set(roster) if roster is not None else {r.employee for r in rows}):
+    if set(slips) - {r.employee for r in rows}:
         problems.append('Unmatched salary slips outside the employee list')
     for row in rows:
         lines = row.pop('lines', None)
@@ -425,16 +350,9 @@ def blockers(entry, names, verify=False):
     start, end = getdate(entry.start_date), getdate(entry.end_date)
     rows = inspect_month(entry.company, start, end, names)
     issues = reconcile(rows, entry.company, start, end, entry) if verify else []
-    from sr_hrms.services.payroll_center import inside
-    cfg = settings_for(entry.company) if inside.get() is not None else None
     for row in rows:
         if row.state == 'Excluded':
             row.errors.append('Employee is outside payroll scope')
-        if cfg and cfg.get('center_rules'):
-            if cfg.hold_bank and entry.status != 'Submitted':
-                row.errors = [issue for issue in row.errors if issue not in (row.bank_issues or [])]
-            if cfg.review_missing and inside.get() == 'checking' and not row.closed:
-                row.errors = [issue for issue in row.errors if 'working day(s) without attendance' not in issue]
         issues.extend(f'{row.employee} • {issue}' for issue in row.errors)
     return issues
 
@@ -453,15 +371,10 @@ def dashboard(month):
     engine.require_company_payroll_manager(owner)
     if not isinstance(month, str) or not re.fullmatch(r'(?:19|20)[0-9]{2}-(?:0[1-9]|1[0-2])', month):
         frappe.throw('Choose a valid payroll month.')
-    return dashboard_rows(owner, month)
-
-
-def dashboard_rows(owner, month, names=None, roster=None, marks=None):
     start = get_first_day(month + '-01')
     end = get_last_day(start)
-    rows = inspect_month(owner, start, end, names, attendance_rows=marks)
-    issues = reconcile(rows, owner, start, end, roster=roster)
+    rows = inspect_month(owner, start, end)
+    issues = reconcile(rows, owner, start, end)
     return dict(company=owner, month=month, currency=frappe.db.get_value('Company', owner, 'default_currency'),
-                strict=strict(owner), complete=end < getdate(today()), through=cutoff(owner, end),
-                last_day=last_day_enabled(owner, end),
+                strict=strict(owner), complete=end < getdate(today()), through=min(end, getdate(today()) - timedelta(days=1)),
                 rows=rows, issues=issues)

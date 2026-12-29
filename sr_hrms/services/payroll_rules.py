@@ -8,7 +8,7 @@ from datetime import date
 from decimal import ROUND_DOWN, ROUND_HALF_EVEN, ROUND_HALF_UP, ROUND_UP, Decimal
 
 import frappe
-from sr_hrms.services import employee_gateway, payroll_preview_reads
+from sr_hrms.services import employee_gateway
 from frappe import _
 from frappe.utils import add_days, date_diff, flt, getdate
 
@@ -431,7 +431,6 @@ def _eval_node(node, context):
     frappe.throw(_("Unsupported payroll expression."))
 
 
-@payroll_preview_reads.cached
 def approved_rule(company, salary_component, on_date):
     rows = employee_gateway.get_all(
         "Payroll Rule",
@@ -453,7 +452,6 @@ def approved_rule(company, salary_component, on_date):
     return employee_gateway.get_doc("Payroll Rule", matching[0].name)
 
 
-@payroll_preview_reads.cached
 def approved_rule_segments(company, salary_component, start_date, end_date):
     start_date, end_date = getdate(start_date), getdate(end_date)
     rows = employee_gateway.get_all(

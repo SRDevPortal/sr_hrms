@@ -225,8 +225,10 @@ def active_slip(request_name, exclude=None):
 
 
 def add_double_pay(doc):
-    # Lock the same employee as approval/cancellation to prevent double consumption.
-    employee_gateway.get_doc("Employee HRO", doc.employee, for_update=True)
+    preview = (getattr(doc, 'flags', None) or {}).get('readiness_preview')
+    # Only writers consume the benefit and need to serialize with approval and cancellation.
+    if not preview:
+        employee_gateway.get_doc("Employee HRO", doc.employee, for_update=True)
     requests = employee_gateway.get_all("Holiday Work Request", filters={
         "employee": doc.employee, "company": doc.company, "status": "Approved",
         "benefit_type": "Double pay", "work_date": ["<=", doc.end_date],
@@ -238,7 +240,7 @@ def add_double_pay(doc):
         from sr_hrms.services.payroll_demo import is_demo_month
         if is_demo_month(doc.company, doc.end_date) and getdate(request.work_date) < getdate(doc.start_date):
             continue
-        if active_slip(request.name, doc.name):
+        if active_slip(request.name, doc.flags.get('preview_existing') if preview else doc.name):
             continue
         from sr_hrms.services.premium_week import assert_payable
         assert_payable(doc.employee, doc.company, request.work_date)
@@ -246,7 +248,12 @@ def add_double_pay(doc):
         component = employee_gateway.get_value("Salary Component", {
             "company": doc.company, "component_name": component_name,
         }, "name")
-        if not component:
+        if not component and preview:
+            scoped_name = f"{component_name} [{hashlib.sha256(doc.company.encode()).hexdigest()[:12]}]"
+            component = employee_gateway.get_value('Salary Component', {
+                'company': doc.company, 'component_name': scoped_name,
+            }, 'name')
+        if not component and not preview:
             # Native HRMS enforces salary_component uniqueness across companies.
             # Retain existing legacy components, but scope new system components.
             scoped_name = f"{component_name} [{hashlib.sha256(doc.company.encode()).hexdigest()[:12]}]"

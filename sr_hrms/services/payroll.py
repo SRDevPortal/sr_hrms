@@ -6,7 +6,7 @@ import math
 from datetime import date
 
 import frappe
-from sr_hrms.services import employee_gateway
+from sr_hrms.services import employee_gateway, payroll_preview_reads
 from sr_hrms.single_company import effective_roles
 from frappe import _
 from frappe.utils import add_days, date_diff, flt, getdate, get_first_day, get_last_day, today
@@ -71,11 +71,15 @@ def validate_monthly_payroll_dates(doc):
             frappe.throw(_("Regular payroll must cover one complete calendar month."))
     from sr_hrms.services.payroll_demo import is_demo_month
     if doc.end_date and getdate(doc.end_date) >= getdate(today()) and not is_demo_month(doc.company, doc.end_date):
-        frappe.throw(_("Payroll can be calculated only after the month is completed."))
+        from sr_hrms.services.payroll_center import inside
+        from sr_hrms.services.payroll_readiness import last_day_enabled
+        if not inside.get() or not last_day_enabled(doc.company, doc.end_date):
+            frappe.throw(_("Payroll can be calculated only after the month is completed."))
     if doc.payment_date and getdate(doc.payment_date) < getdate(doc.end_date):
         frappe.throw(_("Payment Date cannot be before End Date."))
 
 
+@payroll_preview_reads.cached
 def get_active_salary_assignment(employee, company, start_date, end_date):
     rows = employee_gateway.get_all(
         "Salary Structure Assignment",
@@ -106,6 +110,7 @@ def get_active_salary_assignment(employee, company, start_date, end_date):
     return None
 
 
+@payroll_preview_reads.cached
 def get_salary_assignment_segments(employee, company, start_date, end_date):
     period_start, period_end = getdate(start_date), getdate(end_date)
     rows = employee_gateway.get_all(
@@ -144,6 +149,7 @@ def get_salary_assignment_segments(employee, company, start_date, end_date):
     return segments
 
 
+@payroll_preview_reads.cached
 def get_active_payroll_profile(employee, company, start_date, end_date):
     rows = employee_gateway.get_all(
         "Employee Payroll Profile",
@@ -188,6 +194,7 @@ def get_active_payroll_profile(employee, company, start_date, end_date):
     )
 
 
+@payroll_preview_reads.cached
 def get_active_work_schedule(employee, company, start_date, end_date):
     rows = employee_gateway.get_all(
         "Work Schedule Assignment",
@@ -208,7 +215,7 @@ def get_active_work_schedule(employee, company, start_date, end_date):
     return None
 
 
-def calculate_employee_payroll_detail(employee_name, payroll_entry):
+def calculate_employee_payroll_detail(employee_name, payroll_entry, *, through=None, project=False):
     if frappe.db.exists('Attendance Permission Request', dict(employee=employee_name,
             company=payroll_entry.company, status='Pending Approval',
             attendance_date=['between', [payroll_entry.start_date, payroll_entry.end_date]])):
@@ -283,10 +290,16 @@ def calculate_employee_payroll_detail(employee_name, payroll_entry):
         approved_off_work_days=0,
     )
 
+    pending = 0
     for day in iter_dates(employee_start, employee_end):
+        unelapsed = through is not None and day > through
+        if unelapsed:
+            pending += 1
+            if not project:
+                continue
         leave = leave_map.get(str(day), frappe._dict(paid=0, lwp=0, comp_off=0))
         attendance_status = attendance_map.get(str(day))
-        present = _present_fraction(attendance_status)
+        present = 1 if unelapsed else _present_fraction(attendance_status)
         if present == 0.5:
             counts.half_day_count += 1
 
@@ -337,7 +350,9 @@ def calculate_employee_payroll_detail(employee_name, payroll_entry):
             _holiday_dates(schedule.holiday_list, period_start, period_end),
             employee=employee.name,
         )
-        paid_working_days = counts.present_days + counts.paid_leave_days + sum(flt(v.get('weekly_off')) for v in leave_map.values())
+        paid_working_days = counts.present_days + counts.paid_leave_days + sum(
+            flt(v.get('weekly_off')) for day, v in leave_map.items()
+            if through is None or project or getdate(day) <= through)
         salary_proration_factor = paid_working_days / full_working_days if full_working_days else 0
     else:
         salary_proration_factor = payable_days / payroll_calendar_days if payroll_calendar_days else 0
@@ -374,7 +389,7 @@ def calculate_employee_payroll_detail(employee_name, payroll_entry):
         "comp_off_balance": flt(comp_off.balance, 2),
         "approved_weekly_off_holiday_work_days": flt(counts.approved_off_work_days, 2),
         "payable_days": flt(payable_days, 2),
-        "unpaid_days": flt(max(payroll_calendar_days - payable_days, 0), 2),
+        "unpaid_days": flt(max((counts.calendar_days - pending if through is not None and not project else payroll_calendar_days) - payable_days, 0), 2),
         "salary_proration_factor": salary_proration_factor,
         "pf_applicable": profile.pf_applicable,
         "tds_applicable": profile.tds_applicable,
@@ -531,6 +546,8 @@ def calculate_salary_slip(doc):
     employer_recovery_lines = []
     recurring_taxable = 0
     extras_added = False
+    doc.flags.preview_ot_hours = context.overtime_hours
+
     def add_period_extras():
         nonlocal extras_added
         if extras_added:
@@ -806,7 +823,8 @@ def calculate_structure_segments(doc, segments):
     doc.earnings, doc.deductions = [], []
     for segment in segments:
         detail = calculate_employee_payroll_detail(doc.employee, frappe._dict(company=doc.company,
-            start_date=segment.start, end_date=segment.end))
+            start_date=segment.start, end_date=segment.end),
+            through=doc.flags.get('preview_through'), project=doc.flags.get('preview_project', False))
         if settings.proration_basis == "Working Days":
             denominator = flt(doc.scheduled_working_days)
             numerator = detail['present_days'] + detail['paid_leave_days']
@@ -816,6 +834,8 @@ def calculate_structure_segments(doc, segments):
         detail['salary_proration_factor'] = numerator / denominator if denominator else 0
         detail['payroll_month_days'] = doc.payroll_month_days
         part = employee_gateway.get_doc(doc.as_dict())
+        part.flags.readiness_preview = doc.flags.get('readiness_preview')
+        part.flags.preview_existing = doc.flags.get('preview_existing')
         part.flags.salary_segment_detail = detail
         part.flags.segment_share = (date_diff(segment.end, segment.start)+1) / flt(doc.payroll_month_days)
         calculate_salary_slip(part)
@@ -1282,6 +1302,7 @@ def _eval_node(node, context):
     frappe.throw(_("Only numbers, known salary variables, and + - * / are allowed in salary formulas."))
 
 
+@payroll_preview_reads.cached
 def _holiday_dates(holiday_list, start_date, end_date):
     if not holiday_list:
         return set()
@@ -1380,6 +1401,7 @@ def _present_fraction(attendance_status):
     return 0
 
 
+@payroll_preview_reads.cached
 def _attendance_map(employee, start_date, end_date):
     rows = employee_gateway.get_all(
         "Attendance",
@@ -1390,6 +1412,7 @@ def _attendance_map(employee, start_date, end_date):
     return {str(row.attendance_date): row.attendance_status for row in rows}
 
 
+@payroll_preview_reads.cached
 def _leave_map(employee, start_date, end_date):
     if frappe.db.exists('Short Leave Request', {'employee': employee, 'status': 'Pending Approval',
             'attendance_date': ['between', [start_date, end_date]]}):

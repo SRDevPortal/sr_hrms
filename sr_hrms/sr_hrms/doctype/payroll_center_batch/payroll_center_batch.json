@@ -1,0 +1,38 @@
+{
+  "doctype": "DocType",
+  "module": "SR HRMS",
+  "name": "Payroll Center Batch",
+  "autoname": "field:payroll_entry",
+  "track_changes": 1,
+  "permissions": [],
+  "field_order": [
+    "payroll_entry",
+    "company",
+    "state_json"
+  ],
+  "fields": [
+    {
+      "fieldname": "payroll_entry",
+      "label": "Payroll entry",
+      "fieldtype": "Link",
+      "options": "Payroll Entry",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "company",
+      "label": "Company",
+      "fieldtype": "Link",
+      "options": "Company",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "state_json",
+      "label": "State",
+      "fieldtype": "Long Text",
+      "reqd": 1,
+      "in_list_view": 1
+    }
+  ]
+}

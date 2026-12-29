@@ -167,6 +167,7 @@ def view(doc):
         d.pop('email_queue',None)
         d.pop('offer', None)
         d['template_snapshot'].pop('offer_structure', None)
+        d['template_snapshot'].pop('offer_labels', None)
         d['template_snapshot'].pop('letter_fields', None)
         for entry in d.get('history', []):
             if entry.get('action') == 'Manual salary override':
@@ -217,7 +218,10 @@ def get_template(name):
     result = {k:doc.get(k) for k in ('name','title','body','company_address','signatory','signatory_title','signatory_image','signatory_display_name','accent_color','expiry_days','email_notifications','approved_wording','revision','logo_data','letter_heading','footer_text','font_size','page_size','hide_employee_code','heading_alignment','policies','policies_heading','layout_version','letter_kind','custom_letter_head')}
     from sr_hrms.services import letterheads
     result['letterhead_snapshot']=letterheads.snapshot(doc.get('custom_letter_head') or letterheads.default_name())
-    from sr_hrms.services.appointment_offer import template_salary, split_default
+    from sr_hrms.services.appointment_offer import template_salary, split_default, template_labels
+    labels = template_labels(doc)
+    if labels:
+        result['offer_labels'] = labels
     if split_default(doc):
         result['offer_ctc_split'] = 1
     options = json.loads(doc.get('letter_options') or '{}')
@@ -871,6 +875,14 @@ def pdf(name, without_letterhead=0):
     frappe.local.response.filename = 'Appointment-'+doc.name+'.pdf'
     frappe.local.response.filecontent = pdf_bytes(doc,bool(cint(without_letterhead)))
     frappe.local.response.type = 'pdf'
+
+
+@frappe.whitelist()
+def offer_label_components():
+    from sr_hrms.single_company import require_admin
+    from sr_hrms.services.appointment_offer import label_components
+    require_admin()
+    return label_components()
 
 
 @frappe.whitelist()

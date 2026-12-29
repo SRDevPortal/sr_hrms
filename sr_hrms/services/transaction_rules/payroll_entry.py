@@ -40,6 +40,12 @@ class Rules(Document):
         self.payment_date = self.payment_date or self.end_date
 
     def validate(self):
+        if self.is_new():
+            from sr_hrms.services.payroll_center import guard_creation
+            guard_creation(self)
+        else:
+            from sr_hrms.services.payroll_center import guard
+            guard(self.name, self.company)
         validate_company_immutable(self)
         validate_monthly_payroll_dates(self)
         from sr_hrms.services.attendance.period_scope import payroll_period
@@ -264,7 +270,9 @@ class Rules(Document):
     @frappe.whitelist(methods=["POST"])
     def withdraw_for_recalculation(self, reason):
         require_company_payroll_manager(self.company)
-        if self.status not in {"Generated", "Reviewed"} or not (reason or "").strip():
+        from sr_hrms.services.payroll_center import inside
+        approved_return = self.status == 'Approved' and inside.get() == self.name
+        if (self.status not in {"Generated", "Reviewed"} and not approved_return) or not (reason or "").strip():
             frappe.throw(_("A Generated or Reviewed payroll and a reason are required."))
         slips = employee_gateway.get_all("Salary Slip", filters={"payroll_entry": self.name}, pluck="name")
         for slip_name in slips:
